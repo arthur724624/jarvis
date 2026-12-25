@@ -55,7 +55,7 @@ export function parseDesktop(input){
   return items.length===1?{type:'launch',query:items[0]}:{type:'multiple',items};
 }
 
-export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answer,stopAudio}){
+export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answer,stopAudio,runTool}){
   const call=(op,fields={})=>api('desktop',{op,...fields});
   const trusted=new Set();
   let job=null,request=0,waiting=false;
@@ -86,13 +86,17 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
         controller.signal.throwIfAborted();
         const line=node('div',step.label+'…','jobline');
         box.append(line);
-        const data=step.legacy?await api('action',{name:step.legacy},controller.signal):
+        const data=step.local?await runTool(step.local,controller.signal):
+          step.legacy?await api('action',{name:step.legacy},controller.signal):
           await api('desktop',{op:'execute',confirmed:true,step:step.action},controller.signal);
         controller.signal.throwIfAborted();
         line.textContent=step.label+' · '+data.message;
         messages.push(line.textContent);
         if(data.window)target=data.window;
-        if(data.verified===false&&step.action?.op!=='search')break;
+        if(data.verified===false&&step.action?.op!=='search'){
+          if(messages.length<steps.length)messages.push('当前步骤未能验证，已停止后续操作。');
+          break;
+        }
       }
       if(job!==controller)return;
       job=null;answer(messages.join('\n'),false);
@@ -102,7 +106,7 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
       if(target)$('response').append(button('继续操作此窗口',()=>windowMenu(target),'evidence','grid'));
     }catch(err){
       if(job!==controller)return;
-      job=null;close();answer([...messages,err.message].join('\n'),false);
+      job=null;close();answer([...messages,err.message,'后续步骤已停止。'].join('\n'),false);
     }
   }
   function confirmSteps(steps,title='确认电脑操作'){
@@ -121,7 +125,7 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
       trust=node('input');trust.type='checkbox';trust.checked=trusted.has(first.action.app);
       line.append(trust,node('span','本页内再次按完整名称打开此软件时免确认'));box.append(line);
     }
-    box.append(button('取消',()=>{waiting=false;close()},'secondary'),
+    box.append(button('取消',()=>{waiting=false;close();answer('已取消，未执行电脑操作。',false)},'secondary'),
       button('确认执行',()=>{
         if(trust){
           if(trust.checked)trusted.add(first.action.app);
@@ -185,6 +189,64 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
   function launchStep(app,verb,filter){
     return {label:'启动 '+app.name+(verb?' → '+verbNames[verb]:'')+(filter?' → 查找「'+filter+'」':''),action:{op:'launch',app:app.id,verb},filter};
   }
+  async function reviewPlan(steps,text,signal){
+    if(active()||!Array.isArray(steps)||steps.length<2||steps.length>5)throw Error('请将请求拆成 2 至 5 步。');
+    const rows=steps.some(step=>step.tool==='launch')?await api('desktop',{op:'apps'},signal):[];
+    signal.throwIfAborted();
+    if(active()||$('modal').open)throw Error('当前有其他操作，已取消本次计划。');
+    const box=dialog('确认多步计划');
+    box.append(node('div',text,'log'),node('p','按下方顺序执行。请核对每一步，若有错误可以直接取消。'));
+    const fields=[];
+    for(const [i,step] of steps.entries()){
+      const block=node('div','','planStep');
+      const add=(title,permission)=>{
+        const line=node('div','','row');
+        line.append(node('span',(i+1)+'　'+title),node('small',permission));block.append(line);
+      };
+      if(step.tool==='performance'){
+        add('检查电脑性能','只读');
+        fields.push(()=>({label:'检查电脑性能',local:{tool:'performance'}}));
+      }else if(step.tool==='reminder'){
+        add('保存提醒','需确认');
+        const title=node('input');title.maxLength=240;title.value=step.title;title.setAttribute('aria-label','提醒内容');
+        const date=node('input');date.type='datetime-local';date.step='1';date.required=true;date.setAttribute('aria-label','提醒时间');
+        if(step.due){
+          const d=new Date(step.due*1000);
+          date.value=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,19);
+        }
+        block.append(title,date);
+        fields.push(()=>{
+          const due=Date.parse(date.value)/1000;
+          if(!title.value.trim()||!Number.isFinite(due)||due*1000<=Date.now()||due>=4102444800)
+            throw Error('请核对第 '+(i+1)+' 步的提醒内容，并选择未来的时间。');
+          return {label:'提醒 · '+title.value.trim(),local:{tool:'reminder',title:title.value.trim(),due}};
+        });
+      }else if(step.tool==='launch'){
+        add('打开 '+step.query,'需确认');
+        const hits=matches(rows,step.query),select=node('select');
+        select.setAttribute('aria-label','选择已安装软件');
+        select.add(new Option(hits.length?'选择匹配的软件':'未匹配，请手动选择已安装软件',''));
+        const options=hits.length?hits:rows;
+        for(const item of options)select.add(new Option(item.name,item.id));
+        if(hits.length===1)select.selectedIndex=1;
+        block.append(select);
+        fields.push(()=>{
+          const chosen=options.find(item=>item.id===select.value);
+          if(!chosen)throw Error('请核对第 '+(i+1)+' 步的软件名称。');
+          return launchStep(chosen);
+        });
+      }else{close();throw Error('不支持的工具，整组操作未执行。')}
+      box.append(block);
+    }
+    waiting=true;
+    box.append(node('small','执行中可按 Esc 或点停止。已完成的操作不会撤回。'),
+      button('取消全部',()=>{waiting=false;close();answer('已取消计划，未执行任何步骤。',false)},'secondary'),
+      button('确认执行 '+steps.length+' 步',()=>{
+        if(!waiting||job)return;
+        const validated=fields.map(get=>get());
+        return execute(validated);
+      },'primary'));
+  }
   function selectWindow(w,command){
     if(command.type==='append')return inputFor(w,null,command.text);
     if(command.type==='controls')return controls(w,command.filter);
@@ -209,7 +271,7 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
       if(hits.length===1){
         if(!appTab)return selectWindow(hits[0],cmd);
         const hit=hits[0],step=launchStep(hit,cmd.verb,cmd.filter);
-        if(!cmd.verb&&!cmd.filter&&trusted.has(hit.id)&&clean(hit.name)===clean(cmd.query))return execute([step]);
+        if(!cmd.proposed&&!cmd.verb&&!cmd.filter&&trusted.has(hit.id)&&clean(hit.name)===clean(cmd.query))return execute([step]);
         return confirmSteps([step]);
       }
     }
@@ -269,5 +331,5 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
     }
   }
   $('desktop').onclick=()=>browse().catch(failure);
-  return {active,cancel,confirmSteps,route,browse};
+  return {active,cancel,confirmSteps,route,browse,reviewPlan};
 }

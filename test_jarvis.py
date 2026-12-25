@@ -15,6 +15,12 @@ import server
 import reasoning
 import knowledge
 import desktop
+import companion
+import semantic
+import planner
+from array import array
+from contextlib import closing
+from datetime import datetime
 
 
 class Suite(unittest.TestCase):
@@ -235,6 +241,150 @@ class Suite(unittest.TestCase):
         self.assertIn('16 小时',reasoning.solve(q.replace('两名','一名'))[1])
         with self.assertRaises(ValueError):
             reasoning.solve('两名工人，A 用 1 小时且必须等 B 完成，B 用 1 小时且必须等 A 完成。最短工期？')
+
+    def test_planner(self):
+        now=datetime(2026,12,25,9,0)
+        self.assertEqual(planner.candidates('再过半小时叫我去拿快递'),{'reminder'})
+        self.assertEqual(planner.candidates('我想用一下计算器，帮我调出来吧'),{'launch'})
+        for text in ('我不想打开 Word','不要提醒我','翻译：帮我打开软件','怎么打开计算器'):
+            self.assertFalse(planner.candidates(text))
+        valid=dict(tool='reminder',argument='交报告',minutes=30,when='')
+        result=planner.validate(valid,{'reminder'},now)
+        self.assertEqual(result['due'],int(now.timestamp())+1800)
+        for invalid in (dict(valid,minutes=-1),dict(valid,when='2026-12-25 10:00'),
+                        dict(valid,minutes=0,when='2026-12-24 10:00'),dict(valid,tool='shell')):
+            self.assertIsNone(planner.validate(invalid,{'reminder'},now))
+        for app in ('cmd /c quit',r'C:\app.exe','app && tool','http://url'):
+            self.assertIsNone(planner.validate(dict(tool='launch',argument=app),{'launch'},now))
+        with patch.object(planner,'propose',return_value=result) as choose, \
+                patch.object(server,'generate',return_value=[dict(text='ok',done=True)]), \
+                patch.object(desktop,'handle') as execute:
+            request=dict(tools=True,text='再过半小时叫我去拿快递')
+            self.assertEqual(list(server.chat(request))[-1]['proposal'],result)
+            for extra in (dict(document=True),dict(tools=False),dict(library='all')):
+                list(server.chat({**request,**extra}))
+            choose.assert_called_once()
+            execute.assert_not_called()
+            self.assertEqual(server.entries(),[])
+
+    def test_native_tools(self):
+        calls = [dict(function=dict(name='check_performance',arguments={})),
+                 dict(function=dict(name='open_app',arguments={'app':'计算器'}))]
+        def respond(path,body,timeout):
+            self.assertEqual(path,'/api/chat')
+            self.assertEqual([tool['function']['name'] for tool in body['tools']],
+                             ['set_reminder','check_performance','open_app'])
+            self.assertNotIn('format',body)
+            self.assertEqual(len(body['messages']),2)
+            return io.BytesIO(server.encode(dict(message=dict(tool_calls=calls))))
+        with patch.object(planner.local_ai,'start'), patch.object(planner.local_ai,'endpoint',respond), \
+                patch.object(desktop,'handle') as execute:
+            data=dict(text='先查一下内存占用，然后打开计算器',tools=True)
+            result=list(server.chat(data))[-1]['proposal']
+            self.assertEqual(result,dict(tool='plan',steps=[dict(tool='performance'),dict(tool='launch',query='计算器')]))
+            execute.assert_not_called()
+            self.assertEqual(server.entries(),[])
+
+    def test_tool_scope(self):
+        now=datetime(2026,12,25,9,0)
+        allowed={'performance','launch','reminder'}
+        def call(name,**args):
+            return dict(function=dict(name=name,arguments=args))
+        read=call('check_performance')
+        app=call('open_app',app='计算器')
+        for invalid in [call('send_payment'),call('delete'),call('open_app',app='cmd'),
+                        call('set_reminder',title='x',minutes=True),call('check_performance',cmd='exec'),
+                        call('open_app',app='run.exe'),{},None]:
+            self.assertFalse(planner.validated_calls([read,invalid],allowed,now))
+        self.assertFalse(planner.validated_calls([app]*6,allowed,now))
+        self.assertFalse(planner.validated_calls([app],{'performance'},now))
+        self.assertEqual(planner.validated_calls([read,read],allowed,now),[dict(tool='performance')])
+        for text in ('打开银行软件帮我付款','请删除电脑文件','请打开软件并转账','open Notepad then delete files'):
+            self.assertFalse(planner.candidates(text))
+        with patch.object(planner,'native_calls',return_value=[app]):
+            self.assertEqual(planner.propose('提醒我明天打开计算器',allowed)['tool'],'incomplete')
+            self.assertEqual(planner.propose('先检查性能，然后打开计算器',allowed)['tool'],'incomplete')
+        with patch.object(planner,'native_calls',side_effect=[[read],[app]]) as choose:
+            result=planner.propose('先检查性能，然后打开计算器',{'launch','performance'})
+            self.assertEqual([step['tool'] for step in result['steps']],['performance','launch'])
+            self.assertEqual(choose.call_args.args[0],'打开计算器')
+        with patch.object(planner,'native_calls') as choose:
+            result=list(server.chat(dict(text='打开计算器并删除文件',tools=True,planOnly=True)))
+            self.assertEqual(result[-1]['proposal']['tool'],'incomplete')
+            choose.assert_not_called()
+
+    def test_time_cross_check(self):
+        now=datetime(2026,12,25,9,0)
+        call=dict(function=dict(name='set_reminder',arguments={'title':'喝水','minutes':30}))
+        for phrase,expected in [('一刻钟后',datetime(2026,12,25,9,15)),('两小时后',datetime(2026,12,25,11)),
+                ('明天下午三点',datetime(2026,12,26,15)),('后天早上九点半',datetime(2026,12,27,9,30)),
+                ('明天14:30',datetime(2026,12,26,14,30)),('20 minutes',datetime(2026,12,25,9,20))]:
+            plan=planner.validated_calls([call],{'reminder'},now,phrase+'提醒我喝水')
+            self.assertEqual(plan[0]['due'],int(expected.timestamp()),phrase)
+
+    def test_early_alerts(self):
+        monitor=companion.Monitor()
+        sample=dict(ram=92,disk=96)
+        for t in range(100,160,4):
+            self.assertFalse(monitor.check(server.connect,sample,t))
+        self.assertEqual(len(monitor.check(server.connect,sample,160)),2)
+        self.assertFalse(monitor.check(server.connect,sample,164))
+        task=server.modify(dict(op='add',items=[dict(kind='task',title='meeting',due=800)]))[0]
+        self.assertFalse(monitor.check(server.connect,{},199))
+        self.assertIn('meeting',monitor.check(server.connect,{},200)[0])
+        self.assertFalse(companion.Monitor().check(server.connect,{},240))
+        server.modify(dict(op='edit',id=task['id'],title='edited',due=830))
+        self.assertIn('edited',monitor.check(server.connect,{},250)[0])
+        self.assertEqual(server.due_now(),['edited'])
+        self.assertFalse(server.due_now())
+
+    def test_background_opt_in(self):
+        bg=companion.Companion(server.connect,'http://127.0.0.1:8765/')
+        with patch.object(companion,'build_listener') as setup, \
+                patch.object(companion.subprocess,'Popen') as listener, \
+                patch.object(companion.webbrowser,'open') as browser, \
+                patch.object(companion,'shortcut',return_value=server.DB.parent/'test.lnk'), \
+                patch.object(companion,'startup') as startup:
+            bg.last_seen-=20
+            bg.tick()
+            listener.assert_not_called()
+            if not bg.status()['supported']:
+                self.skipTest('Windows required')
+            bg.configure(dict(wake=True,startup=True,alerts=False))
+            setup.assert_called_once()
+            startup.assert_called_once_with(True)
+            bg.heartbeat(True)
+            bg.last_seen-=20
+            bg.tick()
+            listener.assert_not_called()
+            bg.heartbeat(False)
+            bg.last_seen-=20
+            bg.tick()
+            listener.return_value.poll.return_value=10
+            bg.tick()
+            browser.assert_called_once_with(bg.url)
+            self.assertFalse(bg.check({},1000))
+
+    def test_semantic_cache(self):
+        memory=server.modify(dict(op='add',items=[dict(kind='memory',title='骑车去公司')]))[0]
+        doc=dict(op='add',name='topic.txt',data=base64.b64encode('截止时间周五'.encode()).decode())
+        sid=knowledge.manage(server.connect,doc)[0]['id']
+        with patch.object(semantic.local_ai,'status',return_value='ready'), \
+                patch.object(semantic,'embed',side_effect=lambda texts:[array('f',[1.0,0.0]) for t in texts]) as embed:
+            found=semantic.search(server.connect,'memory','通勤方式')
+            self.assertEqual(found['refs'][0]['body'],'骑车去公司')
+            semantic.search(server.connect,'memory','上班方式')
+            self.assertEqual(embed.call_args.args[0],['上班方式'])
+            self.assertEqual(semantic.search(server.connect,sid,'哪天交作业')['refs'][0]['title'],'topic.txt')
+            self.assertFalse(semantic.search(server.connect,sid+1,'哪天交作业')['refs'])
+        server.modify(dict(op='edit',id=memory['id'],title='乘火车'))
+        knowledge.manage(server.connect,dict(op='delete',id=sid))
+        with closing(server.connect()) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM vectors').fetchone()[0],0)
+        with patch.object(semantic.local_ai,'status',return_value='offline'):
+            result=semantic.search(server.connect,'memory','火车')
+            self.assertEqual(result['mode'],'关键词')
+            self.assertEqual(result['refs'][0]['body'],'乘火车')
 
     def test_library(self):
         doc=dict(op='add',name='QA.txt',data=base64.b64encode('课程项目须于三月提交。'.encode()).decode())

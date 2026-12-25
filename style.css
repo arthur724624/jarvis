@@ -191,6 +191,11 @@ section+section{margin-top:24px}
   [data-assistant=friday] .left section+section{order:-1;margin:0 0 30px}
 }
 #workText{resize:vertical;tab-size:4;font:14px/1.6 Consolas,monospace}
+#notice{white-space:pre-line;overflow-wrap:anywhere;max-height:35vh;overflow:auto}
+.planStep{display:grid;gap:9px;padding:12px 0;border-bottom:1px solid var(--line)}
+.planStep .row{justify-content:space-between}
+.planStep .row span{color:var(--ice);font-weight:550}
+.planStep input,.planStep select{min-width:0;font-size:14px}
 .method .evidence{margin:0;padding:2px 6px;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:1000px){
   #assistants{position:static;transform:none;margin-left:12px}

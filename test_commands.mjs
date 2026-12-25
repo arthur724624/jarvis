@@ -22,7 +22,16 @@ assert.equal(chooseVoice(voices,'friday',true,true).name,'Huihui');
 assert.equal(chooseVoice(voices,'jarvis',true,true).name,'Kangkang');
 assert.equal(chooseVoice(voices,'friday',false,true),undefined);
 assert.match(performanceReport({cpu:91,disk:97},[[1000,99],[13000,91]]),/平均 95%，峰值 99%.*磁盘空间紧张/s);
-import {commands,reminder,calendar} from './commands.js';
+import {commands,reminder,calendar,toolRoute} from './commands.js';
+for(const q of ['先查一下内存占用，然后打开计算器','帮我打开记事本，再过十分钟提醒我休息','半小时后提醒我交作业，顺便查一下磁盘空间','检查电脑性能，十五分钟后提醒我喝水，然后打开记事本']){
+  assert.equal(toolRoute(q),'plan',q);
+}
+for(const q of ['不要打开记事本','打开软件后删除文件','打开银行软件帮我付款','先查电脑性能，然后别打开 Word']){
+  assert.equal(toolRoute(q),'blocked',q);
+}
+for(const q of ['提醒我明天打开记事本','请打开记事本和计算器','打开计算器并最大化','帮我开个记事本吧','我想用一下计算器，帮我调出来吧']){
+  assert.equal(toolRoute(q),'',q);
+}
 import {parseDesktop,matches,emergency} from './desktop.js';
 assert.deepEqual(parseDesktop('打开计算器并最大化'),{type:'launch',query:'计算器',verb:'maximize'});
 assert.deepEqual(parseDesktop('打开 Discord 和 Word'),{type:'multiple',items:['Discord','Word']});

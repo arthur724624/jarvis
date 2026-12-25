@@ -117,6 +117,8 @@ def manage(connect,data):
                            [(sid,place,body,' '.join(tokens(title+' '+body))) for place,body in chunks])
         elif op=='delete':
             sid=int(data['id'])
+            db.execute("""DELETE FROM vectors WHERE kind='passage'
+                          AND item IN (SELECT rowid FROM passages WHERE source=?)""",(sid,))
             db.execute('DELETE FROM passages WHERE source=?',(sid,))
             db.execute('DELETE FROM sources WHERE id=?',(sid,))
         elif op!='list':

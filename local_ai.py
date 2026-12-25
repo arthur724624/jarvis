@@ -13,6 +13,7 @@ HOME = Path(__file__).resolve().parent / '.local-ai'
 EXE = HOME / 'ollama.exe'
 MODEL = 'qwen3.5:2b'
 DEEP_MODEL = 'qwen3.5:4b'
+EMBED_MODEL = 'qwen3-embedding:0.6b'
 HOST = '127.0.0.1:11439'
 BASE = 'http://' + HOST
 _lock = threading.Lock()
@@ -117,9 +118,11 @@ if __name__ == '__main__':
     import argparse
     p = argparse.ArgumentParser()
     p.add_argument('--pull', action='store_true')
-    p.add_argument('--deep', action='store_true')
+    models = p.add_mutually_exclusive_group()
+    models.add_argument('--deep', action='store_true')
+    models.add_argument('--embed', action='store_true')
     args = p.parse_args()
-    model = DEEP_MODEL if args.deep else MODEL
+    model = EMBED_MODEL if args.embed else DEEP_MODEL if args.deep else MODEL
     if args.pull:
         HOST = '127.0.0.1:11440'
         BASE = 'http://' + HOST

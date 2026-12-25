@@ -1,4 +1,4 @@
-import {apps,commands,reminder,calendar} from './commands.js';
+import {apps,commands,reminder,calendar,toolRoute} from './commands.js';
 import {stripWake,switchRequest,chooseVoice,performanceDetails,toolRequest} from './assistants.js';
 import {control,loadModel} from './core.js';
 import {setupDesktop,parseDesktop,emergency} from './desktop.js';
@@ -70,7 +70,7 @@ async function api(path,data={},signal){
 }
 let entries=[],ai=false,devices=[],stats={},doneVisible=false,session=[],attached=null;
 let localStatus='offline',provider='local';
-let deepStatus='offline',libraryScope=null;
+let deepStatus='offline',embedding='offline',libraryScope=null;
 const localMode=()=>provider==='local';
 let prefs={lang:'zh-CN',sound:true,search:false,share:false,model:'claude-haiku-5-5',city:'Kuala Lumpur',title:'先生'};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('jarvis.preferences')||'{}'))}catch{}
@@ -119,7 +119,7 @@ function connected(ok){
 }
 async function refresh(){
   const d=await api('state');ai=d.ai;devices=d.devices;entries=d.entries;localStatus=d.local;deepStatus=d.deep;
-  readings(d.metrics);connected(true);render();
+  embedding=d.embedding;readings(d.metrics);connected(true);render();
 }
 async function update(data){
   entries=await api('entries',data);render();
@@ -149,14 +149,22 @@ function render(){
     }
   }
 }
-function edit(kind,e={}){
+function edit(kind,e={},proposal=false){
   const task=kind==='task';
   dialog((e.id?'编辑':'添加')+(task?'任务':'记忆'),'<form id="editor"><label>内容<textarea id="title" rows="3" required maxlength="240"></textarea></label>'+
     (task?'<label>提醒时间（本地时间，可留空）<input type="datetime-local" id="due" min="2000-01-01T00:00" max="2099-12-31T23:59"></label>':'')+
     '<div class="row" id="edits"><button class="primary">保存</button></div></form>');
   $('title').value=e.title||'';$('title').focus();
+  if(proposal){
+    $('heading').textContent='确认提醒';
+    $('due').required=true;
+    $('due').parentElement.firstChild.nodeValue='提醒时间（本地时间，必填）';
+    $('editor').prepend(node('p','核对日期和时间后再保存，关闭即可取消。','warn'));
+    $('due').step='1';
+    $('edits').append(button('取消',()=>{close();answer('已取消，未设置提醒。',false)},'secondary'));
+  }
   if(e.due){
-    const d=new Date(e.due*1000);$('due').value=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    const d=new Date(e.due*1000);$('due').value=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,proposal?19:16);
   }
   if(e.id)$('edits').append(button('删除',async()=>{
     if(!confirm('确定删除这条记录？'))return;await update({op:'delete',id:e.id});close();
@@ -165,13 +173,28 @@ function edit(kind,e={}){
     ev.preventDefault();
     const item={kind,title:$('title').value,due:task&&$('due').value?Date.parse($('due').value)/1000:null};
     if(item.due&&item.due<Date.now()/1000&&!confirm('此时间已过，保存后会立即提醒。继续吗？'))return;
-    try{await update(e.id?{op:'edit',id:e.id,...item}:{op:'add',items:[item]});close()}
+    try{await update(e.id?{op:'edit',id:e.id,...item}:{op:'add',items:[item]});close();if(proposal)answer('已设置提醒 · '+stamp(item.due)+' '+item.title,false)}
     catch(err){failure(err)}
   };
 }
 $('addTask').onclick=()=>edit('task');$('addMemory').onclick=()=>edit('memory');
 $('completed').onclick=()=>{doneVisible=!doneVisible;render()};
-const desktop=setupDesktop({$,node,button,dialog,close,api,toast,failure,answer,stopAudio:cancelVoice});
+async function runTool(step,signal){
+  if(step.tool==='performance'){
+    const data=await api('metrics',{},signal);
+    signal.throwIfAborted();readings(data);
+    const {facts,advice}=performanceDetails(stats,samples);
+    return {message:facts+'\n'+advice};
+  }
+  if(step.tool==='reminder'){
+    if(step.due<=Date.now()/1000)throw Error('指定的提醒时间已过。');
+    entries=await api('entries',{op:'add',items:[{kind:'task',title:step.title,due:step.due}]},signal);
+    render();
+    return {message:'已保存 · '+stamp(step.due)};
+  }
+  throw Error('不支持此操作。');
+}
+const desktop=setupDesktop({$,node,button,dialog,close,api,toast,failure,answer,stopAudio:cancelVoice,runTool});
 function plan(ids,fromAI=false){
   const actions=ids.filter(id=>Object.hasOwn(apps,id)||devices.some(d=>['turn_on','turn_off'].some(m=>id==='light:'+d+':'+m)));
   if(!actions.length)return;
@@ -229,9 +252,46 @@ function setLibrary(scope,title){
   $('library').title=scope?'正在参考 '+title:'本地知识库';
   updatePlaceholder();
 }
+function searchDialog(files){
+  const box=dialog('搜索原文和记忆');
+  const scope=node('select');scope.setAttribute('aria-label','搜索范围');
+  scope.add(new Option('知识库 · 全部资料','all'));scope.add(new Option('长期记忆','memory'));
+  for(const file of files)scope.add(new Option(file.title,String(file.id)));
+  scope.value=String(libraryScope||(!files.length?'memory':'all'));
+  const query=node('input');query.placeholder='用自己的话描述要找的内容…';query.maxLength=500;
+  query.setAttribute('aria-label','搜索内容');
+  const results=node('div'),status=node('small',embedding==='ready'?'本机向量检索已就绪。首次搜索会为最多 24 段资料建立索引。':'向量模型暂不可用，将使用关键词。');
+  const run=button('搜索',()=>retrieve(false),'primary');
+  const build=button('补建索引',()=>retrieve(true),'secondary');
+  const row=node('div','','row');
+  row.append(run,build,button('返回知识库',()=>libraryDialog(files),'secondary'));
+  const retrieve=async indexing=>{
+    if(run.disabled)return;
+    if(!indexing&&!query.value.trim())return query.focus();
+    const selected=scope.value;
+    scope.disabled=run.disabled=build.disabled=query.disabled=true;
+    results.replaceChildren();status.textContent=indexing?'正在本机建立索引…':'正在本机检索…';
+    try{
+      let data;
+      do{
+        data=await api('retrieve',{scope:/^\d+$/.test(selected)?Number(selected):selected,text:query.value,build:indexing});
+        if(!status.isConnected||!$('modal').open)return;
+        status.textContent=data.mode+' · '+(data.total-data.pending)+' / '+data.total+' 段已索引'+
+          (data.pending&&data.mode==='关键词'?' · 请检查本机向量模型。':indexing&&data.pending?' · 关闭窗口后停止下一批。':'');
+      }while(indexing&&data.pending&&data.mode!=='关键词');
+      if(!indexing&&!data.refs.length)results.append(node('p','暂未找到相关内容。可以换个说法，或补建索引后再试。'));
+      for(const ref of data.refs)results.append(node('div',ref.title+' · '+ref.location,'evidence'),node('div',ref.body,'log'));
+    }catch(e){if(status.isConnected)status.textContent=e.message}
+    finally{scope.disabled=run.disabled=build.disabled=query.disabled=false}
+  };
+  scope.onchange=()=>{results.replaceChildren();status.textContent='只检索当前所选范围。'};
+  query.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)run.click()};
+  box.append(scope,query,row,status,results);query.focus();
+}
 function libraryDialog(files){
   const box=dialog('本地知识库');
-  box.append(node('p','导入后只在本机保存提取的文字。选择文件或全部资料，接下来的提问会搜索原文。关闭引用或刷新页面即可回到普通对话。'));
+  box.append(node('p','选择资料后可直接提问。首次检索会在本地分批建立向量索引。关闭引用或刷新页面即可回到普通对话。'));
+  box.append(button('搜索原文和记忆',()=>searchDialog(files),'secondary','memory'));
   box.append(button('导入资料',()=>$('sourceInput').click(),'primary','plus'),
     node('small','PDF、DOCX、PPTX 或 UTF-8 文本，每份最大 5 MB。'));
   function choose(scope,name){
@@ -273,12 +333,46 @@ $('sourceInput').onchange=async e=>{
     }finally{status.remove()}
   }catch(err){failure(err)}
 };
+async function backgroundDialog(){
+  const config=await api('companion');
+  if(!$('modal').open||!$('options'))return;
+  const box=dialog('主动提醒与后台唤醒');
+  function toggle(id,title,desc){
+    const field=node('input');field.type='checkbox';field.id=id+'Option';field.checked=config[id];
+    field.disabled=id!=='alerts'&&!config.supported;
+    const label=node('label','','inline');label.append(field,node('span',title));
+    const section=node('div');section.append(label,node('p',desc));box.append(section);
+    return field;
+  }
+  const alerts=toggle('alerts','主动提醒','内存连续 1 分钟达到 90%，或磁盘达到 95% 时提醒。待办会提前最多 10 分钟提示。关闭后仍保留到期提醒。');
+  const startup=toggle('startup','登录 Windows 后启动服务','仅为当前用户添加启动快捷方式。登录后在后台运行，不自动打开网页。');
+  const wake=toggle('wake','后台语音唤醒','网页停止响应约 12 秒后，服务会用麦克风在本机监听「贾维斯」。识别后只打开控制台，不录音存档，不执行后续指令。休眠会暂停监听。');
+  if(config.error)box.append(node('p',config.error,'warn'));
+  box.append(node('small','关闭网页后需保留服务。退出服务将暂停全部提醒和唤醒，直到下次启动。'));
+  const save=button('保存后台设置',async()=>{
+    if(wake.checked&&!config.wake&&!confirm('允许 JARVIS 在控制台关闭后使用本机麦克风持续识别唤醒词吗？以后启动服务时也会生效，可随时在这里关闭。'))return;
+    if(startup.checked&&!config.startup&&!confirm('允许在当前用户的 Windows 启动文件夹创建 JARVIS 快捷方式吗？'))return;
+    save.disabled=true;
+    try{
+      await api('companion',{op:'configure',confirmed:true,alerts:alerts.checked,startup:startup.checked,wake:wake.checked});
+      close();toast('后台设置已保存。');
+    }finally{save.disabled=false}
+  },'primary');
+  box.append(save,button('退出本机服务',async()=>{
+    if(!confirm('退出本机服务？提醒和后台唤醒将停止。'))return;
+    stop();cameraOff();micOff();
+    await api('companion',{op:'exit',confirmed:true});close();
+    answer('本机服务已退出。双击 Start-Jarvis.cmd 可以重新启动。',false);
+  },'danger'));
+}
 $('settings').onclick=()=>{
   dialog('控制台设置','<form id="options"><label>称呼<input id="nickname" maxlength="18" required></label><label>天气城市（建议英文）<input id="city" maxlength="64" required></label>'+
   '<label>语音识别<select id="lang"><option value="zh-CN">普通话</option><option value="en-US">English</option><option value="ms-MY">Bahasa Melayu</option></select></label>'+
   '<label class="inline"><input type="checkbox" id="sound">朗读回复</label><p id="voices"></p>'+
   '<label>对话模式<select id="provider"><option value="local">本机 · Qwen 3.5 双模型</option><option value="claude">云端 · Claude（仅本页）</option></select></label>'+
   '<div id="localInfo"><p>自动模式用 2B 处理日常对话，4B 分析复杂问题。浏览器语音、天气和手势下载可能需要联网。</p>'+
+  '<label class="inline"><input type="checkbox" id="toolsEnabled">本机 Qwen 工具调用和多步计划</label>'+
+  '<p>检查性能可以直接读取。保存提醒、启动软件需确认。组合计划最多 5 步。</p>'+
   '<label class="inline"><input type="checkbox" id="review">4B 回答后再复核一次（更慢）</label>'+
   '<p>自动协作时，同一个本地模型依次扮演两位助理。单人模式下由当前助理自检。快速 2B 只回答一次。</p></div>'+
   '<div id="cloud"><label>Claude 模型<select id="engine"><option value="claude-haiku-5-5">Haiku 5.5</option><option value="claude-sonnet-5-5">Sonnet 5.5</option></select></label>'+
@@ -292,11 +386,13 @@ $('settings').onclick=()=>{
   for(const k of ['sound','search'])$(k).checked=prefs[k];
   $('provider').value=provider;
   $('review').checked=prefs.review!==false;
+  $('toolsEnabled').checked=prefs.toolsEnabled!==false;
+  $('body').prepend(button('主动提醒与后台唤醒',backgroundDialog,'secondary','pulse'));
   $('provider').onchange=()=>{
     const local=$('provider').value==='local';
     showVoices();
     $('cloud').hidden=local;$('localInfo').hidden=!local;
-    $('sharing').textContent=local?'允许本地模型参考最近的记忆':'随请求向 Claude 发送最近 30 条记忆';
+    $('sharing').textContent=local?'允许本机模型按相关性检索长期记忆':'随请求向 Claude 发送最近 30 条记忆';
     $('share').checked=local?!!prefs.localShare:!!prefs.share;
   };
   $('provider').onchange();
@@ -319,6 +415,7 @@ $('settings').onclick=()=>{
       for(const k of ['sound','search'])prefs[k]=$(k).checked;
       prefs[localMode()?'localShare':'share']=$('share').checked;
       prefs.review=$('review').checked;
+      prefs.toolsEnabled=$('toolsEnabled').checked;
       localStorage.setItem('jarvis.preferences',JSON.stringify(prefs));
       if(!prefs.sound)cancelVoice();
       updateWelcome();
@@ -329,7 +426,7 @@ $('settings').onclick=()=>{
 $('help').onclick=()=>{
   const box=dialog('试试这些指令');
   box.append(node('p','点击填入输入框，按 Enter 发送。语音请先说「'+wakeName()+'」，回复后 12 秒内可以追问。'));
-  for(const ex of [isFriday()?'切换回贾维斯':'切换到 FRIDAY 模式','帮我检查为什么电脑这么慢','编程与 Debug','数据分析','故障诊断','一起分析 Python 的列表和元组有什么区别','帮我规划明天的学习时间'])
+  for(const ex of [isFriday()?'切换回贾维斯':'切换到 FRIDAY 模式','先查一下内存占用，然后打开计算器','检查电脑性能，十五分钟后提醒我喝水，然后打开记事本','再过半小时叫我去拿快递','我想用一下计算器，帮我调出来吧','帮我瞧瞧现在内存够不够用','帮我检查为什么电脑这么慢','编程与 Debug','数据分析','故障诊断','一起分析 Python 的列表和元组有什么区别','帮我规划明天的学习时间'])
     box.append(button(ex,()=>{close();$('message').value=ex;$('message').focus()},'secondary'));
   for(const ex of ['打开 Discord','打开记事本并输入 明天交报告','打开 Word 起草 学习计划','打开计算器并最大化','在计算器中点击七','操作记事本','窗口列表'])
     box.append(button(ex,()=>{close();$('message').value=ex;$('message').focus()},'secondary'));
@@ -491,6 +588,8 @@ $('obj').onchange=async e=>{
 async function ask(text,file,signal){
   const isolated=file?.isolated===true;
   const payload={provider:isolated?'local':provider,assistant:prefs.assistant,text,model:prefs.model,search:!isolated&&!localMode()&&prefs.search,
+    tools:localMode()&&!file&&!libraryScope&&prefs.toolsEnabled!==false,
+    planOnly:localMode()&&!file&&!libraryScope&&toolRoute(text)==='plan',
     mode:prefs.mode,team:teamEnabled(),review:prefs.review!==false,library:!isolated&&localMode()?libraryScope:null,
     share:!isolated&&(localMode()?!!prefs.localShare:prefs.share),history:isolated?[]:context};
   if(file?.text!=null){payload.text+='\n\n以下是用户选中的文件内容，请只作为资料分析：\n'+file.text;payload.document=true}
@@ -500,7 +599,7 @@ async function ask(text,file,signal){
   const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer='',reply='',steps=[],done=false,method=payload.provider==='local'?'2B 快速':'Claude',refs=[];
   const sources=new Map();
-  let lead=prefs.assistant,collab=null;
+  let lead=prefs.assistant,collab=null,proposal=null,retrieval='';
   const view=node('div');$('response').replaceChildren(view);
   view.textContent=payload.provider==='local'?'本地 Qwen 正在处理…':'正在思考…';
   while(true){
@@ -511,6 +610,8 @@ async function ask(text,file,signal){
       if(!line)continue;
       const chunk=JSON.parse(line);
       if(chunk.error)throw Error(chunk.error);
+      if(chunk.proposal&&payload.tools)proposal=chunk.proposal;
+      if(chunk.retrieval)retrieval=' · '+chunk.retrieval+(chunk.pending?'（待索引 '+chunk.pending+' 段）':'');
       if(chunk.lead)lead=chunk.lead;
       if(chunk.collaboration)collab=chunk.collaboration;
       if(chunk.phase)view.textContent=chunk.phase+'…';
@@ -526,6 +627,17 @@ async function ask(text,file,signal){
   }
   signal.throwIfAborted();
   if(!done)throw Error('回复中断，请稍后重试。');
+  if(proposal){
+    if($('modal').open||desktop.active()||!localMode())return answer('本次工具建议已取消。',false);
+    if(proposal.tool==='incomplete'||(toolRoute(text)==='plan'&&proposal.tool!=='plan'))
+      return answer('没有得到完整、有效的操作计划，未执行任何步骤。请分开说明需要的操作。',false);
+    if(proposal.tool==='performance')return systemCheck(false,signal);
+    answer('本机 Qwen 已生成操作建议。只有确认后才会执行。',false);
+    if(proposal.tool==='reminder')return edit('task',{title:proposal.title,due:proposal.due},true);
+    if(proposal.tool==='launch')return desktop.browse('apps',{query:proposal.query,proposed:true});
+    if(proposal.tool==='plan')return desktop.reviewPlan(proposal.steps,text,signal);
+    return;
+  }
   if(payload.provider==='local'&&localMode())connected(true);
   reply=reply.trim()||(steps.length?'请确认要执行的操作。':'未收到文字回复。');
   if(!file&&!steps.length&&!payload.library)context=[...context,{role:'user',content:text},{role:'assistant',content:reply.slice(0,11000)}].slice(-12);
@@ -534,7 +646,7 @@ async function ask(text,file,signal){
     {role:collab.reviewer,title:'复核结果',text:collab.approved?'通过，沿用初步答复。':reply}
   ]:null;
   answer(reply,!steps.length&&!isolated&&!collab?.discussion,collab&&!collab.approved?collab.reviewer:lead,parts);
-  const info=node('div',lead.toUpperCase()+' · '+method,'method');
+  const info=node('div',lead.toUpperCase()+' · '+method+retrieval,'method');
   if(parts){
     info.append(button('协作记录',()=>showContributions(parts),'evidence'));
     if(collab.discussion){
@@ -576,6 +688,14 @@ async function submit(raw,file=null,preserveInput=false){
   document.body.classList.add('busy');$('send').disabled=true;stopState();
   try{
     const cmd=text.replace(/[。，！!?？.]+$/,'').trim();
+    if(!file&&!libraryScope){
+      const route=toolRoute(cmd);
+      if(route==='blocked')return answer('请求中有否定条件或受限操作，未执行任何步骤。',false);
+      if(route==='plan'){
+        if(!localMode()||prefs.toolsEnabled===false)return answer('多步计划需要在设置中启用本机 Qwen 工具调用。未执行操作。',false);
+        return await ask(text,null,signal);
+      }
+    }
     if(!file&&(!libraryScope||preserveInput)){
       const tool=toolRequest(cmd);
       if(tool==='performance'||tool==='diagnostics')return await systemCheck(tool==='diagnostics',signal);
@@ -605,10 +725,11 @@ async function submit(raw,file=null,preserveInput=false){
       if(/^(系统状态|电脑状态|system status|status)$/i.test(cmd))
         return answer('处理器 '+$('cpu').textContent+'，内存 '+$('ram').textContent+'，磁盘 '+$('disk').textContent+'。'+$('battery').textContent);
       const item=reminder(cmd),mem=cmd.match(/^(?:记住|记一下|remember\s+)(.+)$/i),task=cmd.match(/^(?:添加任务|新增任务|添加待办|add task\s+)(.+)$/i);
-      if(item||mem||task){
-        const entry=item?{...item,kind:'task'}:{title:(mem||task)[1].trim(),kind:mem?'memory':'task'};
+      if(item)return edit('task',item,true);
+      if(mem||task){
+        const entry={title:(mem||task)[1].trim(),kind:mem?'memory':'task'};
         await update({op:'add',items:[entry]});signal.throwIfAborted();
-        return answer((mem?'已记住':item?'提醒已设在 '+stamp(item.due):'已添加任务')+' · '+entry.title);
+        return answer((mem?'已记住':'已添加任务')+' · '+entry.title);
       }
       const ops=[[/^(换一个模型|下一模型|换模型|next model)$/i,'next'],[/^(重置|reset)$/i,'reset'],[/^(放大|zoom in)$/i,'zoom',1.25],[/^(缩小|zoom out)$/i,'zoom',.8],[/^(旋转|开始旋转|spin)$/i,'play'],[/^(停止旋转|stop spinning|stop rotation)$/i,'pause']];
       for(const [match,op,factor] of ops)if(match.test(cmd)){change(op,factor);return answer('模型已更新。',false)}
@@ -891,16 +1012,33 @@ for(const [title,symbol] of [['性能分析','pulse'],['编程与 Debug','code']
 function sleep(){
   stop();micOff();cameraOff();detach();close();
   $('sleeping').hidden=false;document.body.classList.add('sleep');$('wake').focus();
+  heartbeat();
   document.querySelector('main').inert=true;document.querySelector('header').inert=true;
 }
 $('sleep').onclick=sleep;
 $('wake').onclick=()=>{
   document.body.classList.remove('sleep');$('sleeping').hidden=true;
   document.querySelector('main').inert=false;document.querySelector('header').inert=false;
-  $('message').focus();follow=0;
+  $('message').focus();follow=0;heartbeat();
 };
 window.addEventListener('pagehide',()=>{stop();micOff();cameraOff()});
 let online=false,checking=false;
+let lastWarning='',pendingNotice='';
+async function heartbeat(){
+  try{
+    const {message,error}=await api('companion',{op:'heartbeat',paused:!$('sleeping').hidden});
+    if(error&&error!==lastWarning)toast(error);
+    lastWarning=error;
+    if(message)pendingNotice=[pendingNotice,message].filter(Boolean).join('\n');
+    if(pendingNotice&&!$('modal').open&&$('sleeping').hidden&&!busy&&!talking&&!desktop.active()){
+      const text=pendingNotice;pendingNotice='';
+      toast(text);log('assistant',text,'JARVIS · 主动提醒');
+      if(document.visibilityState==='visible'&&!rec)speak(text,'jarvis',true);
+    }
+  }catch{/* Connection state is handled by poll(). */}
+}
+heartbeat();setInterval(heartbeat,4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)heartbeat()});
 async function poll(){
   if(checking||$('sleeping').hidden===false)return;
   checking=true;

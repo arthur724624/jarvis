@@ -10,6 +10,24 @@ const aliases={wobble:'wble',utarwble:'wble',utarportal:'portal',visualstudiocod
   调低音量:'volume_down',音量调大:'volume_up',音量调小:'volume_down',静音:'mute',
   volumeup:'volume_up',volumedown:'volume_down',youtubemusic:'music',地图:'maps',新闻:'news'};
 export const wake=/^(?:hey\s+)?(?:jarvis\b|贾维斯|贾维丝|加维斯|嘉维斯|佳维斯|家维斯)[,，。!！\s]*/i;
+
+// Guard the direct-command shortcuts too. A mixed request must not be
+// partially executed as a single shortcut before the plan is reviewed.
+export function toolRoute(text){
+  const reminder=/提醒|通知我|喊我|叫我|闹钟|记得|备忘|\b(?:remind|notify|alarm)\b/i;
+  const launch=/打开|开启|启动|调出|开个|开一下|拉起|想用|帮我开|\b(?:open|launch|start)\b/i;
+  const read=/性能|磁盘|硬盘|内存|处理器|系统负载|占用|卡顿|cpu|\b(?:performance|disk|memory|ram)\b/i;
+  const clauses=text.split(/(?:然后|之后再|并且|并|接着|再(?=过|打开|查|看|提醒|启动)|顺便|同时|，|,|；|;|。|\b(?:then|and)\b)/i);
+  const kinds=[reminder,launch,read].filter(rx=>rx.test(text));
+  if(!kinds.length)return '';
+  if(/删[除掉]|付款|转账|支付|下单|清空|卸载|汇款|格式化|\b(?:delete|erase|remove|pay|purchase|transfer|uninstall)\b/i.test(text))return 'blocked';
+  if(/不要|不能|不想|不需要|不准|禁止|取消|别(?!忘|让)|\b(?:not|never|don['’]?t|cancel)\b/i.test(text))return 'blocked';
+  if(/^(?:记住|记一下|新增任务|添加任务|添加待办|remember\b|add task\b)/i.test(text))return '';
+  if(clauses.filter(c=>kinds.some(rx=>rx.test(c))).length>1&&
+     (kinds.length>1||clauses.filter(c=>reminder.test(c)).length>1))return 'plan';
+  if(kinds.length>1&&/(?:和|以及|还有|再帮我)/.test(text))return 'plan';
+  return '';
+}
 export function commands(input){
   const t=input.toLowerCase().replace(wake,'').replace(/^(?:please\s+|请|帮我)/,'').replace(/[.!。！\s]+$/,'').trim();
   if(/(?:不要|别|不用|不想|取消|不许|禁止|不准|不需要|不可以|不能|\b(?:no|never|not|don['’]?t|cancel|avoid|stop)\b)/i.test(t)&&!/^stop (?:rotation|spinning)$/.test(t))return null;
