@@ -506,7 +506,8 @@ class Suite(unittest.TestCase):
             self.assertNotIn('format',body)
             self.assertEqual(len(body['messages']),2)
             return io.BytesIO(server.encode(dict(message=dict(tool_calls=calls))))
-        with patch.object(planner.local_ai,'start'), patch.object(planner.local_ai,'endpoint',respond), \
+        with patch.object(planner.local_ai,'status',return_value='ready'), \
+                patch.object(planner.local_ai,'start'), patch.object(planner.local_ai,'endpoint',respond), \
                 patch.object(desktop,'handle') as execute:
             data=dict(text='先查一下内存占用，然后打开计算器',tools=True)
             result=list(server.chat(data))[-1]['proposal']

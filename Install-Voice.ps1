@@ -25,7 +25,9 @@ function Get-JarvisVoiceModel($file, $hash) {
         return
     }
     if ($CheckOnly) { throw "Missing $file" }
-    $url = if ($file.StartsWith('whisper/')) {
+    $url = if ($file -eq 'campplus.onnx') {
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx'
+    } elseif ($file.StartsWith('whisper/')) {
         'https://huggingface.co/Systran/faster-whisper-base/resolve/main/' + [IO.Path]::GetFileName($file)
     } else {
         'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/' + $file
@@ -48,5 +50,6 @@ Get-JarvisVoiceModel 'whisper/config.json' '56A6D8110D311F19C8F0471E562832C7527F
 Get-JarvisVoiceModel 'whisper/model.bin' 'D01C3014881C9C6F3133C182F3D2887EB6CA1C789A7538C5C007196857A0A6A9'
 Get-JarvisVoiceModel 'whisper/tokenizer.json' 'FB7B63191E9BB045082C79FD742A3106A12C99513AB30DF4A0D47FA6CB6FD0AB'
 Get-JarvisVoiceModel 'whisper/vocabulary.txt' '34CE3FE1C5041027B3F8D42912270993F986DBC4BB34CF27F951E34A1E453913'
+Get-JarvisVoiceModel 'campplus.onnx' '53CAB20BA8F2EB2F6E2D89ECC18E88EF3222169B61B4419CBC13666744A4574B'
 & $python -B voice_worker.py --check
 if ($LASTEXITCODE) { throw 'Voice self-test failed.' }

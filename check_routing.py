@@ -33,6 +33,29 @@ def measure():
                 print(i,flush=True)
 
 
+def multi():
+    """Compare tool order and report any missing fields without dispatch."""
+    local_ai.start()
+    if local_ai.status(local_ai.DEEP_MODEL)!='ready':
+        raise SystemExit('Install the 4B model first.')
+    total=correct=0
+    for i,row in enumerate((root/'routing_extra.tsv').read_text(encoding='utf8').splitlines(),1):
+        expected,text=row.split('\t')
+        if len(expected)!=2:
+            continue
+        now=datetime.now()
+        calls=planner.native_calls(text,now,timeout=200,model=local_ai.DEEP_MODEL)
+        actual=''.join(codes.get(planner.KINDS.get(c['function']['name']),'?') for c in calls)
+        proposal=planner.assemble(text,planner.candidates(text),now,calls,planner.native_calls)
+        steps=(proposal or {}).get('steps',[])
+        total+=1
+        correct+=int(actual==expected)
+        fields=[('title' if not s.get('title') else 'time') for s in steps
+                if s['tool']=='reminder' and not(s.get('title') and s.get('due'))]
+        print(i,expected,actual or '-',steps,'missing',fields,flush=True)
+    print('4B native tool order',correct,'/',total)
+
+
 def check():
     counts=collections.defaultdict(collections.Counter)
     saved={r['text']:r['actual'] for r in map(json.loads,cache.read_text(encoding='utf8').splitlines())} if cache.exists() else {}
@@ -50,12 +73,17 @@ def check():
                 c['native']+=int(saved[text]==('' if expected in ('N','B','Q') else expected))
     for group,c in counts.items():
         print(group,dict(c))
-    return counts['total']['routing']==len(cases)
+    extra=[s.split('\t') for s in (root/'routing_extra.tsv').read_text(encoding='utf8').splitlines()]
+    assert len(extra)==len({q for c,q in extra})==50 and not {q for c,q in extra}.intersection(q for _,_,q in cases)
+    missed=[(i,c,planner.screen(q)['code']) for i,(c,q) in enumerate(extra,1) if planner.screen(q)['code']!=c]
+    print('Additional routing cases:',len(extra)-len(missed),'/',len(extra),'mismatches',missed)
+    return not missed and counts['total']['routing']==len(cases)
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--native',action='store_true')
+    parser.add_argument('--multi',action='store_true',help='Check 4B on additional multi-step requests')
     parser.add_argument('--gpu',action='store_true',help='Dedicated local benchmark process only')
     args=parser.parse_args()
     if args.gpu:
@@ -63,7 +91,9 @@ if __name__=='__main__':
         os.environ['JARVIS_GPU']='1'
         local_ai.HOST='127.0.0.1:11441'
         local_ai.BASE='http://'+local_ai.HOST
-    if args.native:
+    if args.multi:
+        multi()
+    elif args.native:
         measure()
     else:
         raise SystemExit(0 if check() else 1)

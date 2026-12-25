@@ -14,16 +14,17 @@ class Session:
         self.serial=0
         self.history=[]
 
-    def cancel(self,serial=-1):
+    def cancel(self,serial=-1,keep_history=False):
         with self.lock:
             self.serial=serial
             self.pending=None
-            self.history=[]
+            if not keep_history:
+                self.history=[]
 
     def current(self,serial):
         return self.serial==serial
 
-    def reply(self,text,serial):
+    def reply(self,text,serial,stream=None):
         q=text.strip('，。！？.!? \n').lower()
         with self.lock:
             if not self.current(serial):
@@ -72,12 +73,21 @@ class Session:
                 return dict(text=datetime.fromtimestamp(when).strftime('%m月%d日 %H点%M分')+'提醒你'+title[1]+'。请说确认设置，或取消。')
             history=list(self.history)
         output=''
-        for chunk in self.chat(dict(text=text,provider='local',assistant='jarvis',history=history,mode='fast',
+        sent=0
+        for chunk in self.chat(dict(text=text,provider='local',assistant='jarvis',history=history,
+                                    mode='deep' if planner.tier(text)=='deep' else 'fast',
                                     tools=False,share=False,team=False,review=False)):
             if not self.current(serial):
                 return dict(text='已停止。',end=True)
             output+=chunk.get('text','')
+            if stream and sent<360:
+                part=output[sent:360]
+                cut=re.search(r'(?<=[。！？!?])|(?<=\.)\s|(?<=，)(?=.{16})',part)
+                if cut or len(part)>=72:
+                    take=cut.end() if cut else 72
+                    stream(part[:take])
+                    sent+=take
         with self.lock:
             if self.current(serial):
                 self.history=(history+[dict(role='user',content=text),dict(role='assistant',content=output[:600])])[-8:]
-        return dict(text=output[:360] or '没有得到回答，请再说一次。')
+        return dict(text=output[sent:360] if output else '没有得到回答，请再说一次。')

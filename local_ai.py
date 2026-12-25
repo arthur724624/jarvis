@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import subprocess
 import threading
+import ctypes
+import socket
 import time
 from urllib import request
 from urllib.error import HTTPError
@@ -18,6 +20,105 @@ HOST = '127.0.0.1:11439'
 BASE = 'http://' + HOST
 _lock = threading.Lock()
 _process = None
+_accelerator = None
+_lane_lock=threading.Lock()
+_accelerator_url=''
+_retry_after=0
+_policy='按需调度'
+_scheduled=False
+
+
+def schedule(enabled=True):
+    global _scheduled
+    _scheduled=enabled and os.getenv('JARVIS_DUAL','1')!='0' and os.getenv('JARVIS_GPU')!='1'
+
+
+def resources():
+    if os.name!='nt':
+        return 0,0
+    import vision
+    gpu=vision.gpu()
+    # MEMORYSTATUSEX begins with two DWORDs, then seven DWORDLONGs.
+    info=(ctypes.c_uint64*8)()
+    info[0]=ctypes.sizeof(info)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(info)):
+        return 0,0
+    return info[2]//1048576,gpu.get('vramTotal',0)-gpu.get('vram',0)
+
+
+def runtime():
+    return dict(policy=_policy,dual=_scheduled,second=bool(_accelerator and _accelerator.poll() is None))
+
+
+def _gpu_service():
+    global _accelerator,_accelerator_url,_retry_after,_policy
+    with _lane_lock:
+        if time.monotonic()<_retry_after:
+            return ''
+        ram,vram=resources()
+        if _accelerator and _accelerator.poll() is None:
+            try:
+                with _client.open(_accelerator_url+'/api/ps',timeout=1) as response:
+                    loaded=any(m.get('name')==MODEL for m in json.load(response)['models'])
+                if loaded:
+                    return _accelerator_url
+                if ram>=2800 and vram>=3000:
+                    return _accelerator_url
+            except (OSError,KeyError,ValueError):
+                _retry_after=time.monotonic()+30
+            _policy='加速服务暂缓 · 主服务接管'
+            return ''
+        if ram<2800 or vram<3000:
+            _policy='资源紧张 · 单服务排队'
+            return ''
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1',0))
+            host='127.0.0.1:'+str(probe.getsockname()[1])
+        cache=HOME/'cuda-cache'
+        cache.mkdir(exist_ok=True)
+        env=dict(os.environ,OLLAMA_HOST=host,OLLAMA_MODELS=str(HOME/'models'),OLLAMA_NO_CLOUD='1',
+                 OLLAMA_KEEP_ALIVE='45s',OLLAMA_NUM_PARALLEL='1',OLLAMA_MAX_LOADED_MODELS='1',
+                 USERPROFILE=str(HOME),HOME=str(HOME),CUDA_CACHE_PATH=str(cache))
+        for key in ('ANTHROPIC_API_KEY','JARVIS_HA_TOKEN','OLLAMA_API_KEY','OLLAMA_ORIGINS','GOOGLE_ROUTES_API_KEY'):
+            env.pop(key,None)
+        with (HOME/'accelerator.log').open('wb') as log:
+            _accelerator=subprocess.Popen([str(EXE),'serve'],cwd=HOME,env=env,
+                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),stdin=subprocess.DEVNULL,stdout=log,stderr=log)
+        _accelerator_url='http://'+host
+        for _ in range(32):
+            if _accelerator.poll() is not None:
+                break
+            try:
+                with _client.open(_accelerator_url+'/api/tags',timeout=.5) as r:
+                    names={m['name'] for m in json.load(r)['models']}
+                if MODEL in names and _accelerator.poll() is None:
+                    return _accelerator_url
+            except (OSError,ValueError,KeyError):
+                pass
+            time.sleep(.2)
+        if _accelerator.poll() is None:
+            _accelerator.terminate()
+        _retry_after=time.monotonic()+60
+        _policy='加速服务不可用 · 单服务排队'
+        return ''
+
+
+def infer(body,timeout):
+    """Dispatch inference only. Never replay streamed tokens or actions."""
+    global _policy,_retry_after
+    if _scheduled and body['model']==MODEL and HOST.endswith(':11439'):
+        try:
+            url=_gpu_service()
+            if url and time.monotonic()>=_retry_after:
+                data={**body,'keep_alive':'45s'}
+                req=request.Request(url+'/api/chat',json.dumps(data).encode(),{'Content-Type':'application/json'})
+                res=_client.open(req,timeout=timeout)
+                _policy='2B 加速服务 · 4B 主服务'
+                return res
+        except (OSError,ValueError):
+            _retry_after=time.monotonic()+60
+            _policy='加速请求失败 · 主服务接管'
+    return endpoint('/api/chat',body,timeout=timeout)
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -66,7 +167,7 @@ def start():
                    OLLAMA_NO_CLOUD='1', OLLAMA_NUM_PARALLEL='1', OLLAMA_MAX_LOADED_MODELS='1',
                    OLLAMA_KEEP_ALIVE='2m', OLLAMA_CONTEXT_LENGTH='4096',
                    USERPROFILE=str(HOME), HOME=str(HOME))
-        for key in ('ANTHROPIC_API_KEY', 'JARVIS_HA_TOKEN', 'OLLAMA_API_KEY', 'OLLAMA_ORIGINS'):
+        for key in ('ANTHROPIC_API_KEY', 'JARVIS_HA_TOKEN', 'OLLAMA_API_KEY', 'OLLAMA_ORIGINS','GOOGLE_ROUTES_API_KEY'):
             env.pop(key, None)
         if os.environ.get('JARVIS_GPU') == '1':
             cache = HOME / 'cuda-cache'
@@ -91,6 +192,9 @@ def start():
 
 @atexit.register
 def stop():
+    if _accelerator and _accelerator.poll() is None:
+        _accelerator.terminate()
+        _accelerator.wait(timeout=8)
     if _process and _process.poll() is None:
         _process.terminate()
         _process.wait(timeout=8)

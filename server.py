@@ -22,6 +22,7 @@ import vision
 import agents
 import awareness
 import dialogue
+import traffic
 import subprocess
 import threading
 import time
@@ -385,7 +386,7 @@ def local_chat(data):
     joint = data.get('team', True) and re.search(
         r'一起分析|一起讨论|共同分析|联合分析|协作分析|双人讨论|你们两个|work together',
         text.partition('\n\n以下是用户选中的文件内容')[0], re.I)
-    deep = mode=='deep' or (mode=='auto' and (specialty or joint or reasoning.needs_review(text)))
+    deep = mode=='deep' or (mode=='auto' and (specialty or joint or reasoning.needs_review(text) or planner.tier(text)=='deep'))
     model = local_ai.DEEP_MODEL if deep else local_ai.MODEL
     refs = []
     if library:
@@ -517,7 +518,7 @@ def open_model(body):
     # A model swap can briefly leave the manifest unavailable. Retry only before streaming.
     for attempt in range(3):
         try:
-            return local_ai.endpoint('/api/chat', body, timeout=240)
+            return local_ai.infer(body,timeout=240)
         except HTTPError as exc:
             if attempt==2 or exc.code not in (500,503):
                 raise
@@ -660,6 +661,7 @@ def collect_step(key,job):
 
 
 workers=agents.Queues(chat,advisor.report,collect_step)
+trips=traffic.Trips(entries)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -711,6 +713,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(planner.screen(label(d.get('text'),4000)))
             if self.path=='/agents':
                 return self.send(workers.handle(d))
+            if self.path=='/traffic':
+                return self.send(trips.handle(d))
             if self.path=='/insight':
                 return self.send(advisor.snapshot(bool(background and background.settings['awareness']),d.get('details') is True))
             if self.path=='/security' and watch:
@@ -811,6 +815,8 @@ if __name__ == '__main__':
             webbrowser.open(existing)
         raise SystemExit(0)
     setup()
+    workers=agents.Queues(chat,advisor.report,collect_step,connect)
+    local_ai.schedule()
     if local_ai.EXE.is_file():
         try:
             local_ai.start()
@@ -819,6 +825,7 @@ if __name__ == '__main__':
     url = f'http://127.0.0.1:{server.server_port}/'
     background=companion.Companion(connect,url,lambda:dialogue.Session(chat,entries,modify,action,metrics),advisor.advise)
     watch=sentinel.Watch(connect,security_notice)
+    threading.Thread(target=trips.loop,args=(watch.stop,notify),daemon=True).start()
     if sentinel.AVAILABLE:
         threading.Thread(target=watch.run,daemon=True).start()
     threading.Thread(target=reminders, daemon=True).start()

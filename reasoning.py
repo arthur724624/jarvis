@@ -192,6 +192,48 @@ def compare_numbers(text):
     return '通分验算', f'{a} {relation} {b}。通分后为 {p}/{common} 和 {q}/{common}。'
 
 
+def latest_start(text):
+    """One continuous duration ending at one unambiguous wall-clock deadline."""
+    if not (re.search(r'截止|最迟|最晚|deadline|finish by|due at',text,re.I) and
+            re.search(r'开始|出发|start|leave',text,re.I)):
+        return
+    import planner
+    s=re.sub(r'\s+','',text.lower()).replace('：',':')
+    if re.search(r'大约|左右|至少|最多|同时|休息|分别|每次|每人|暂停|还剩|break|about|each|[0-9]\.[0-9]',s):
+        return
+    num=planner.NUM
+    clocks=list(re.finditer(rf'(?P<period>凌晨|上午|中午|下午|傍晚|晚上|早上)?(?P<h>{num})(?::(?P<m>\d{{2}})|点(?P<zh>半|一刻|三刻|{num}分?)?(?!钟)|(?=am|pm))(?P<meridiem>am|pm)?',s))
+    if len(clocks)!=1:
+        return
+    c=clocks[0]
+    period=c['period'] or c['meridiem']
+    h=planner.number(c['h'])
+    m=c['m'] or c['zh'] or ''
+    special={'半':30,'一刻':15,'三刻':45}
+    minute=special[m] if m in special else planner.number(m.rstrip('分'))
+    if minute>=60 or h>=24 or (period and not 1<=h<=12) or (not period and not c['m'] and h<=12):
+        return
+    if period in ('下午','中午','傍晚','晚上','pm') and h<12:
+        h+=12
+    if h==12 and period in ('am','早上','上午','凌晨'):
+        h=0
+    if h==12 and period=='晚上':
+        h=24
+    rest=s[:c.start()]+' '+s[c.end():]
+    durations=re.findall(rf'(?:{num}个?半小时|(?:{num}|半)个?(?:小时(?:半|{num}分钟)?|分钟|刻钟|minutes?|hours?))',rest)
+    if len(durations)!=1:
+        return
+    seconds=planner._duration(durations[0])
+    if not seconds or seconds%60 or seconds>86400:
+        return
+    duration=int(seconds//60)
+    end=60*h+minute
+    start=end-duration
+    def clock(t):
+        return ('前一天 ' if t<0 else '')+f'{t%1440//60:02d}:{t%60:02d}'
+    return '截止时间复算',f'最迟 {clock(start)} {"出发" if "出发" in s else "开始"}。按连续 {duration} 分钟计算，{clock(start)} 加 {duration} 分钟正好是 {clock(end)}。'
+
+
 def solve(text):
-    return compare_numbers(text) or schedule(text) or arithmetic(text)
+    return latest_start(text) or compare_numbers(text) or schedule(text) or arithmetic(text)
 

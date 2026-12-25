@@ -41,6 +41,26 @@ VAGUE=re.compile(r'(?:打开|启动|开启|调出|运行)\s*(?:它|那个(?:东�
                  r'\b(?:open|launch|start|buka)\s*(?:it|that(?: app)?|something|the previous one|itu|yang tadi|apa sahaja|aplikasi itu)?[.?!]*$',re.I)
 SEPARATOR=re.compile(r'(?:然后|接着|顺便|同时|并且|，|,|；|;|。|\b(?:then|and|kemudian|dan)\b|(?:并|和|再)(?=过|打开|查|提醒|启动))',re.I)
 SYMBOL={'launch':'A','reminder':'R','performance':'P'}
+DEFER=re.compile(r'等(?:待|到|我|下|一下)|先缓缓|先等等|暂时不|稍后再|待会再|再决定|才(?:能|可以)?打开|确认后|之前不要|'
+                 r"\b(?:hold off|not yet|after (?:my|i|you)|until|only if|once i|wait for|later|when i|on my signal|tunggu|lepas saya|selepas|nanti|jika|kalau)\b",re.I)
+INDIRECT=re.compile(r'想知道|会怎么样|会发生什么|为什么|能否解释|有没有办法|告诉我怎么|示例|演示一下|'
+                    r"\b(?:what happens|how (?:can|do|would|should)|what if|suppose|imagine|tell me how|macam mana|apa jadi)\b",re.I)
+UNSPECIFIED=re.compile(r'(?:打开|启动|运行|调出|开启).{0,12}(?:之前用|刚用|常用的|上回|上一次|上次用|那个|这个|原来的|老地方)|'
+                       r'\b(?:open|start|launch|buka)\s+(?:the same|my usual|the usual|the one|that one|something|one of|yang|macam biasa)\b',re.I)
+COMPLEX=re.compile(r'权衡|多步骤|逐步|综合|对比|推理|分析|排查|优化|设计方案|检查项目|trade.?off|compare|diagnos|debug|step.by.step',re.I)
+
+
+def tier(text):
+    decision=screen(text)
+    if decision['code'] in ('B','Q'):
+        return 'guard'
+    if decision.get('reference'):
+        return 'deep' if COMPLEX.search(text) or len(text)>180 else 'fast'
+    if len(decision['kinds'])>1 or len(text)>180 or COMPLEX.search(text):
+        return 'deep'
+    if decision['code']=='P' or re.fullmatch(r'现在几点|我的任务|时间|系统状态|.*提醒我.{1,80}',text):
+        return 'rules'
+    return 'fast'
 
 
 def screen(text):
@@ -49,11 +69,15 @@ def screen(text):
     checked=re.sub(r'(?<=提醒我)不要忘记','记得',s)
     if DENIED.search(checked):
         return dict(code='B',kinds=[])
-    if REFERENCE.search(s) or re.search(r'[“”「」]|^\s*["‘]',s):
+    if REFERENCE.search(s) or INDIRECT.search(s) or re.search(r'[“”「」]|^\s*["‘]',s):
         return dict(code='N',kinds=[],reference=True)
-    if len(s)>220 or '代码' in s:
+    if DEFER.search(s) and (not re.search(TOOLS['reminder'],s,re.I) or re.search(TOOLS['launch'],s,re.I)):
+        return dict(code='B',kinds=[],reason='deferred')
+    if len(s)>220:
+        return dict(code='N',kinds=[],reference=True)
+    if '代码' in s:
         return dict(code='N',kinds=[])
-    if VAGUE.search(s) and not re.search(r'把\s*[\w .+#-]+\s*打开$',s):
+    if UNSPECIFIED.search(s) or (VAGUE.search(s) and not re.search(r'把\s*[\w .+#-]+\s*打开$',s)):
         return dict(code='Q',kinds=[])
     kinds=[]
     for clause in SEPARATOR.split(_join_date_clock(s)):
@@ -170,16 +194,16 @@ FUNCTIONS=[
 KINDS={'set_reminder':'reminder','open_app':'launch','check_performance':'performance'}
 
 
-def native_calls(text,now,timeout=100):
+def native_calls(text,now,timeout=100,model=None):
     system=('你是本机工具调度员。需要操作时直接调用工具。逐项按用户顺序调用所有需要的工具，'
             '每个动作一次，最多五个。非操作、知识问答、否定、假设、付款、删除不要调用。'
             '禁止猜测应用名。提醒时间未知时只填标题。当前本地时间 '+now.strftime('%Y-%m-%d %H:%M')+
             '，明天是'+(now+timedelta(days=1)).strftime('%Y-%m-%d')+'。')
-    body=dict(model=local_ai.MODEL,think=False,stream=False,keep_alive='2m',tools=FUNCTIONS,
+    body=dict(model=model or local_ai.MODEL,think=False,stream=False,keep_alive='2m',tools=FUNCTIONS,
               options=dict(temperature=0,num_ctx=2048,num_predict=300),
               messages=[dict(role='system',content=system),dict(role='user',content=text)])
     local_ai.start()
-    with local_ai.endpoint('/api/chat',body,timeout=timeout) as res:
+    with local_ai.infer(body,timeout=timeout) as res:
         data=json.load(res)
     if data.get('done_reason')=='length':
         raise ValueError('工具计划未完成')
@@ -273,6 +297,8 @@ def _join_date_clock(text):
 
 def explicit_time(text,now,title=''):
     """Parse one complete time expression. None means the user must supply a time."""
+    text=re.sub(r'\b(satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh)\b(?=\s+(?:minit|jam|saat)\b)',
+                lambda m:str('satu dua tiga empat lima enam tujuh lapan sembilan sepuluh'.split().index(m[1].lower())+1),text,flags=re.I)
     s=re.sub(r'\s+','',_join_date_clock(text)).strip('，,。！!?？')
     english=re.fullmatch(r'(?:please)?remindmein(\d+(?:seconds?|minutes?|hours?|days?))(?:to.*)?',s,re.I)
     malay=re.fullmatch(r'(?:tolong)?(?:ingatkan(?:saya|aku))?dalam(\d+)(minit|jam|saat)(?:untuk.*|ingatkan.*)?',s,re.I)
@@ -350,6 +376,18 @@ def ordered_requests(text):
     return [(c.strip(),names) for c in clauses if (names:=candidates(c.strip()))]
 
 
+def scoped_title(clause,proposed):
+    """A separate action is never a source of text for an incomplete reminder."""
+    for pattern in (r'.+?(?:提醒我|通知我|叫我|喊我)(.*)',
+                    r'.*?\bingatkan\s+(?:saya|aku)\s+(?:dalam\s+\w+\s+(?:minit|jam|saat)\s*)?(?:untuk\s+)?(.*)',
+                    r'.*?\bremind me(?: in \w+ \w+)?(?: to)?\s*(.*)'):
+        match=re.fullmatch(pattern,clause,re.I)
+        if match:
+            title=match[1].strip(' ，。,.')
+            return '' if title.lower() in ('esok','tomorrow','明天') or len(title)>180 else title
+    return proposed if proposed.casefold() in clause.casefold() else ''
+
+
 def assemble(text,allowed,now,calls,retry):
     parts=ordered_requests(text)
     if 'reminder' in allowed and len(parts)==1:
@@ -382,7 +420,10 @@ def assemble(text,allowed,now,calls,retry):
             if [s['tool'] for s in steps]!=wanted:
                 return dict(tool='incomplete')
             for (clause,_),step in zip(parts,steps):
+                if step['tool']=='launch' and not named_app(step['query'],clause):
+                    return dict(tool='incomplete')
                 if step['tool']=='reminder':
+                    step['title']=scoped_title(clause,step['title'])
                     step['due']=explicit_time(clause,now,step['title'])
     if not calls:
         return None
@@ -407,7 +448,10 @@ def propose(text,allowed):
         if malay or (explicit and '不要忘记' in explicit[2]):
             return dict(tool='reminder',title=malay[1] if malay else explicit[2],due=explicit_time(text,now))
     try:
-        calls=native_calls(text,now)
+        if tier(text)=='deep' and local_ai.status(local_ai.DEEP_MODEL)=='ready':
+            calls=native_calls(text,now,model=local_ai.DEEP_MODEL,timeout=180)
+        else:
+            calls=native_calls(text,now)
     except (ValueError,KeyError,TypeError,OSError):
         # Older local runtimes can still propose a single, confirmed action.
         if len(allowed)>1 or len(ordered_requests(text))>1:

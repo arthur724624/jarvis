@@ -1,0 +1,314 @@
+"""Local 16 kHz, 10 ms render/capture frames. Never connect to a room."""
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import json
+import queue
+import re
+import sys
+import threading
+import time
+
+import numpy as np
+import sounddevice as sd
+import win32com.client
+import pythoncom
+from livekit import rtc
+
+ROOT=Path(__file__).resolve().parent/'.local-ai'
+PROFILE=ROOT/'voiceprint.dpapi'
+N=160
+
+
+class Echo:
+    def __init__(self,delay=80):
+        self.apm=rtc.AudioProcessingModule(echo_cancellation=True,noise_suppression=True,high_pass_filter=True)
+        self.delay=delay
+
+    def clean(self,mic,render):
+        self.apm.process_reverse_stream(rtc.AudioFrame(bytearray(render.tobytes()),16000,1,N))
+        self.apm.set_stream_delay_ms(self.delay)
+        frame=rtc.AudioFrame(bytearray(mic.tobytes()),16000,1,N)
+        self.apm.process_stream(frame)
+        return np.frombuffer(frame.data,dtype=np.int16).copy()
+
+
+def synth(speaker,text):
+    stream=win32com.client.Dispatch('SAPI.SpMemoryStream')
+    fmt=win32com.client.Dispatch('SAPI.SpAudioFormat')
+    fmt.Type=18
+    stream.Format=fmt
+    voices=speaker.GetVoices('Language='+('804' if re.search('[\u3400-\u9fff]',text) else '409'))
+    if voices.Count:
+        speaker.Voice=voices.Item(0)
+    speaker.AllowAudioOutputFormatChangesOnNextSet=False
+    speaker.AudioOutputStream=stream
+    speaker.Speak(text,16)
+    return np.frombuffer(bytes(stream.GetData()),dtype=np.int16)
+
+
+class Identity:
+    def __init__(self,load=True):
+        import sherpa_onnx
+        config=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(ROOT/'voice-models/campplus.onnx'),num_threads=2)
+        self.engine=sherpa_onnx.SpeakerEmbeddingExtractor(config)
+        self.ref=None
+        if load and PROFILE.is_file():
+            import win32crypt
+            raw=win32crypt.CryptUnprotectData(PROFILE.read_bytes(),None,None,None,1)[1]
+            self.ref=np.frombuffer(raw,dtype=np.float32)
+            if len(self.ref)!=self.engine.dim or not np.isfinite(self.ref).all():
+                raise ValueError('Invalid profile')
+
+    def vector(self,audio):
+        stream=self.engine.create_stream()
+        stream.accept_waveform(16000,audio)
+        stream.input_finished()
+        if not self.engine.is_ready(stream):
+            raise ValueError('请重新说一段更长的话。')
+        value=np.asarray(self.engine.compute(stream),dtype=np.float32)
+        return value/max(np.linalg.norm(value),1e-9)
+
+    def match(self,audio):
+        return self.ref is None or (len(audio)>=12800 and float(self.vector(audio)@self.ref)>=.46)
+
+
+def profile():
+    import win32crypt
+    if '--forget' in sys.argv:
+        PROFILE.unlink(missing_ok=True)
+        print('已移除本机声纹。')
+        return
+    from faster_whisper.vad import get_vad_model
+    print('仅登记你本人的声音。每次录 5 秒，共 3 次。原始录音留在内存，仅加密保存特征。')
+    if input('输入 YES 开始并替换旧登记 > ').strip()!='YES':
+        return
+    model=Identity(False)
+    vad=get_vad_model()
+    samples=[]
+    for i in range(3):
+        input('按 Enter 后自然说话 5 秒，第 '+str(i+1)+' 次 > ')
+        x=sd.rec(80000,samplerate=16000,channels=1,dtype='float32',blocking=True).flatten()
+        if (vad(x[:79872])>.55).sum()<48:
+            raise ValueError('有效语音太短，请在安静环境重新登记。')
+        samples.append(model.vector(x))
+    if min(a@b for a in samples for b in samples)<.4:
+        raise ValueError('三次声音差异较大，未保存。')
+    ref=np.mean(samples,axis=0)
+    raw=(ref/np.linalg.norm(ref)).astype(np.float32).tobytes()
+    tmp=PROFILE.with_suffix('.new')
+    tmp.write_bytes(win32crypt.CryptProtectData(raw,'JARVIS',None,None,None,1))
+    tmp.replace(PROFILE)
+    print('已登记。请重启后台语音。声纹仅辅助过滤，不能证明身份。')
+
+
+class Player:
+    def __init__(self):
+        self.events=queue.Queue()
+        self.samples=deque()
+        self.generation=0
+        self.lock=threading.Lock()
+        self.pending=0
+        self.failed=False
+        threading.Thread(target=self.render,daemon=True).start()
+
+    def clear(self):
+        with self.lock:
+            self.generation+=1
+            self.pending=0
+            self.samples.clear()
+
+    def speak(self,text):
+        with self.lock:
+            for phrase in re.findall(r'[^。！？!?；\n]{1,72}[。！？!?；\n]?',text):
+                self.pending+=1
+                self.events.put((self.generation,phrase))
+
+    def render(self):
+        pythoncom.CoInitialize()
+        try:
+            speaker=win32com.client.Dispatch('SAPI.SpVoice')
+            while True:
+                token,text=self.events.get()
+                if token!=self.generation:
+                    continue
+                data=synth(speaker,text)
+                chunks=[data[i:i+N] for i in range(0,len(data),N)]
+                with self.lock:
+                    if token==self.generation:
+                        self.samples.extend(chunks)
+                        self.pending-=1
+        except Exception:
+            self.failed=True
+        finally:
+            pythoncom.CoUninitialize()
+
+    def play(self,out):
+        out.fill(0)
+        with self.lock:
+            if self.samples:
+                part=self.samples.popleft()
+                out[:len(part),0]=part
+
+    def busy(self):
+        return self.pending or self.samples
+
+
+def window(text):
+    if re.search(r'确认|confirm',text,re.I):
+        return 14
+    return 18 if re.search(r'[?？]|请问|要不要|可以吗',text) else 8
+
+
+def transcribe(model,audio,partial=False):
+    segments,_=model.transcribe(audio,beam_size=1 if partial else 2,multilingual=True,
+        condition_on_previous_text=False,vad_filter=not partial,vad_parameters={'min_silence_duration_ms':550})
+    return ''.join(s.text for s in segments if s.no_speech_prob<.65).strip()
+
+
+def run(wake,stt,vad,emit):
+    identity=Identity() if PROFILE.is_file() else None
+    capture=queue.Queue(120)
+    frames=queue.Queue(28)
+    replies=queue.Queue()
+    player=Player()
+    echo=Echo()
+
+    def receiver():
+        import os
+        for line in sys.stdin:
+            replies.put(json.loads(line))
+        os._exit(0)
+
+    def callback(mic,out,frames,timing,status):
+        player.play(out)
+        try:
+            capture.put_nowait((mic[:,0].copy(),out[:,0].copy()))
+        except queue.Full:
+            pass
+
+    def process():
+        while True:
+            stream=[echo.clean(*capture.get()) for _ in range(8)]
+            if frames.full():
+                try:
+                    frames.get_nowait()
+                except queue.Empty:
+                    pass
+            frames.put_nowait(np.concatenate(stream))
+
+    threading.Thread(target=receiver,daemon=True).start()
+    threading.Thread(target=process,daemon=True).start()
+    serial=0
+    state='wake'
+    tail=deque(maxlen=7)
+    chunks=[]
+    voiced=0
+    last=deadline=ignore=0
+    follow=8
+    end=False
+    spoken=''
+    partial=None
+    pause=.64
+    with ThreadPoolExecutor(max_workers=1) as decoder, sd.Stream(samplerate=16000,channels=1,dtype='int16',blocksize=N,callback=callback) as device:
+        echo.delay=max(0,min(500,round(sum(device.latency)*1000)))
+        emit(ready=True)
+        while True:
+            block=frames.get(timeout=6)
+            if player.failed:
+                raise ValueError('TTS failed')
+            now=time.monotonic()
+            if max(wake.predict(block).values())>=.6 and now-last>1.8:
+                serial+=1
+                emit(cancel=True,serial=serial)
+                last=now
+                wake.reset()
+                player.clear()
+                spoken='我在。'
+                player.speak(spoken)
+                state='speaking'
+                end=False
+                follow=10
+                chunks=[];tail.clear();voiced=0;ignore=now+.32;partial=None
+                continue
+            if state=='wake':
+                continue
+            if state=='waiting':
+                if now>deadline:
+                    state='wake'
+                    player.clear()
+                    emit(cancel=True,serial=-1)
+                    continue
+                if not replies.empty():
+                    reply=replies.get_nowait()
+                    if reply.get('serial')==serial:
+                        spoken+=reply['text']
+                        player.speak(reply['text'])
+                        if not reply.get('partial'):
+                            state='speaking'
+                            end=reply.get('end',False)
+                            follow=window(spoken)
+            if state=='speaking' and not player.busy():
+                state='wake' if end else 'listen'
+                deadline=now+follow
+                ignore=now+.15
+                tail.clear();voiced=0
+                continue
+            if now<ignore:
+                continue
+            tail.append(block)
+            if len(tail)<3:
+                continue
+            sample=np.concatenate(list(tail)[-3:])[-2560:].astype(np.float32)/32768
+            talking=max(vad(sample)[-3:])>.66
+            voiced=voiced+1 if talking else 0
+            if state in ('waiting','speaking'):
+                if voiced<3:
+                    continue
+                # An interruption revokes the previous pending confirmation.
+                player.clear()
+                serial+=1
+                emit(cancel=True,serial=serial,interrupt=True)
+                state='listen';deadline=now+8
+            if not chunks:
+                if not voiced:
+                    if now>=deadline:
+                        state='wake'
+                    continue
+                chunks=list(tail)
+                pause=.64
+            else:
+                chunks.append(block)
+            # Streaming hypotheses may extend the pause but cannot issue actions.
+            if partial and partial.done():
+                draft=partial.result()
+                pause=1.25 if re.search(r'(还有|然后|以及|接着|还有一个|and|then|because|dan)[,，。.\s]*$',draft,re.I) else .68
+                partial=None
+            if len(chunks)%36==0 and partial is None:
+                partial=decoder.submit(transcribe,stt,np.concatenate(chunks).astype(np.float32)/32768,True)
+            if talking:
+                deadline=now+pause
+            if now<deadline and len(chunks)<200:
+                continue
+            audio=np.concatenate(chunks).astype(np.float32)/32768
+            chunks=[];tail.clear();voiced=0
+            if identity and not identity.match(audio):
+                state='wake'
+                continue
+            partial=None
+            text=decoder.submit(transcribe,stt,audio).result()
+            while not frames.empty():
+                frames.get_nowait()
+            normal=lambda s:re.sub(r'[\W_]+','',s.casefold())
+            confirm=normal(text) in ('确认执行','确认设置','confirmaction','confirmreminder')
+            if not normal(text) or (not confirm and normal(text) in normal(spoken)):
+                state='wake'
+                continue
+            spoken=''
+            emit(text=text[:500],serial=serial)
+            state='waiting'
+            deadline=time.monotonic()+110
+
+
+if __name__=='__main__':
+    profile()

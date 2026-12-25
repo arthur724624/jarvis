@@ -1,0 +1,51 @@
+"""Run in the optional voice venv. Uses generated audio only, no device I/O."""
+import unittest
+import importlib.util
+
+
+@unittest.skipUnless(importlib.util.find_spec('livekit') and importlib.util.find_spec('sherpa_onnx'),'voice environment required')
+class VoiceTest(unittest.TestCase):
+    def test_audio(self):
+        import voice_worker
+        import duplex
+        import numpy as np
+        wake,stt,vad,speaker=voice_worker.models()
+        signal=duplex.synth(speaker,'Hey Jarvis. Check my computer performance. Please tell me about memory usage.')
+        clean=signal.astype('float32')/32768
+        text=duplex.transcribe(stt,clean)
+        print('STT',text)
+        self.assertIn('computer',text.lower())
+        self.assertTrue(duplex.transcribe(stt,clean,True))
+        who=duplex.Identity(load=False)
+        who.ref=who.vector(clean)
+        self.assertTrue(who.match(clean))
+        self.assertFalse(who.match(clean[:300]))
+        # Emulate a delayed attenuated speaker echo without opening any audio device.
+        far=np.tile(signal,3)
+        mic=np.r_[np.zeros(1280),far[:-1280]*.55].astype('int16')
+        echo=duplex.Echo(80)
+        processed=np.concatenate([echo.clean(mic[i:i+160],far[i:i+160]) for i in range(0,len(far)-159,160)])
+        def energy(v):
+            return float(np.mean(v[48000:].astype('float64')**2))
+        ratio=energy(processed)/energy(mic[:len(processed)])
+        print('Synthetic echo residual power fraction',round(ratio,5))
+        self.assertLess(ratio,.3)
+        near=duplex.synth(speaker,'Stop for a second. Show me the weather in Kuala Lumpur.')
+        offset=len(signal)+12800
+        mix=mic.astype('int32')
+        mix[offset:offset+len(near)]+=near
+        mix=mix.clip(-32768,32767).astype('int16')
+        echo=duplex.Echo(80)
+        recovered=np.concatenate([echo.clean(mix[i:i+160],far[i:i+160]) for i in range(0,len(far)-159,160)])
+        interruption=recovered[offset:offset+len(near)].astype('float32')/32768
+        words=duplex.transcribe(stt,interruption)
+        print('Double talk',words)
+        self.assertIn('weather',words.lower())
+        self.assertNotIn('computer',words.lower())
+        self.assertGreater(np.std(interruption),.001)
+        self.assertGreater(duplex.window('Anything else?'),duplex.window('Finished.'))
+        self.assertTrue(any(max(vad(clean[i:i+2560].copy())[-3:])>.66 for i in range(0,len(clean)-2560,1280)))
+
+
+if __name__=='__main__':
+    unittest.main()

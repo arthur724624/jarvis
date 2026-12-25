@@ -41,6 +41,17 @@ def say(speaker,text):
 
 def run(check):
     wake,stt,vad,speaker=models()
+    advanced=(ROOT/'campplus.onnx').exists()
+    if advanced:
+        import duplex
+        if not check:
+            return duplex.run(wake,stt,vad,emit)
+        ref=duplex.synth(speaker,'This is a local voice and audio check.')
+        vector=duplex.Identity(False).vector(ref.astype(np.float32)/32768)
+        assert len(vector)>0 and np.isfinite(vector).all()
+        echo=duplex.Echo()
+        x=np.zeros(160,dtype=np.int16)
+        assert len(echo.clean(x,x))==160
     if check:
         empty=np.zeros(1280,dtype=np.int16)
         for _ in range(8):
@@ -48,7 +59,7 @@ def run(check):
         assert max(vad(np.zeros(8192,dtype=np.float32)))<.6
         segments,_=stt.transcribe(np.zeros(16000,dtype=np.float32),language='en',beam_size=1)
         list(segments)
-        emit(ready=True,voices=speaker.GetVoices().Count)
+        emit(ready=True,voices=speaker.GetVoices().Count,duplex=advanced)
         return
     replies=queue.Queue()
     def receiver():

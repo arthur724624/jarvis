@@ -57,7 +57,7 @@ export function parseDesktop(input){
   return items.length===1?{type:'launch',query:items[0]}:{type:'multiple',items};
 }
 
-export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answer,stopAudio,runTool}){
+export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answer,stopAudio,runTool,feedback}){
   const call=(op,fields={})=>api('desktop',{op,...fields});
   const trusted=new Set();
   let job=null,request=0,waiting=false;
@@ -82,6 +82,7 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
     box.append(node('p','按住 F8 或点击停止，可取消后续步骤。已完成的操作不会撤回。'),
       button('停止全部操作',cancel,'danger secondary','stop'));
     const messages=[];
+    const outcomes=[];
     let target;
     try{
       for(const step of steps){
@@ -94,6 +95,7 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
         controller.signal.throwIfAborted();
         line.textContent=step.label+' · '+data.message;
         messages.push(line.textContent);
+        outcomes.push(data.verified===true);
         if(data.window)target=data.window;
         if(data.verified===false&&step.action?.op!=='search'){
           if(messages.length<steps.length)messages.push('当前步骤未能验证，已停止后续操作。');
@@ -105,10 +107,12 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
       const filter=steps.at(-1).filter;
       if(target&&filter)return await controls(target,filter).catch(failure);
       close();
+      feedback?.(steps,outcomes.length===steps.length&&outcomes.every(Boolean),outcomes.length);
       if(target)$('response').append(button('继续操作此窗口',()=>windowMenu(target),'evidence','grid'));
     }catch(err){
       if(job!==controller)return;
       job=null;close();answer([...messages,err.message,'后续步骤已停止。'].join('\n'),false);
+      feedback?.(steps,false,messages.length);
     }
   }
   function confirmSteps(steps,title='确认电脑操作'){
@@ -211,6 +215,7 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
       }else if(step.tool==='reminder'){
         add('保存提醒','需确认');
         const title=node('input');title.maxLength=240;title.value=step.title;title.setAttribute('aria-label','提醒内容');
+        if(!step.title)block.append(node('p','这一步缺少提醒事项，请补充内容。','warn'));
         const date=node('input');date.type='datetime-local';date.step='1';date.required=true;date.setAttribute('aria-label','提醒时间');
         if(step.due){
           const d=new Date(step.due*1000);

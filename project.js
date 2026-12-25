@@ -105,15 +105,32 @@ function table(node,rows,after){
   return wrap;
 }
 
-export function projectDesk({node,button,dialog,edit}){
+export function projectDesk({node,button,dialog,edit,discuss}){
   return function audit(goal){
     const panel=dialog('FRIDAY · 网页布局检查');
-    panel.append(node('div',goal,'jobline'),node('p','选择含 index.html 的项目根目录。只读取入口及其本地 CSS 和 JS，禁用项目脚本与外部资源。先比较三种宽度，确认后才备份并写入。'));
+    panel.append(node('div',goal,'jobline'),node('p','选择项目根目录。浏览器只读识别框架，静态 HTML 可在此检查和修复。'));
+    const guide=node('details');
+    guide.append(node('summary','React / Next.js / Vue / Vite 项目检查'),
+      node('p','在 JARVIS 文件夹双击 Review-Project.cmd，粘贴项目路径。首次自动安装检查器依赖。先看组件依赖和建议，可信项目输入 TEST 在副本中构建并比较三种宽度。查看 compare.html 后输入 APPLY 才会写回源文件。'),
+      node('small','仅对已安装依赖的可信项目运行。构建脚本拥有当前 Windows 用户权限。测试副本、截图和备份留在 .local-ai/project-runs。'));
+    panel.append(guide);
     const result=node('div','','agentForm');
     async function check(){
       if(!window.showDirectoryPicker)throw Error('请选择桌面版 Chrome 或 Edge 打开本机控制台。');
       const root=await window.showDirectoryPicker({mode:'read'});
       if(!panel.contains(result))return;
+      try{
+        const pkg=JSON.parse(await read(await root.getFileHandle('package.json')));
+        const deps={...pkg.dependencies,...pkg.devDependencies};
+        const frameworks=['react','next','vue','vite','@vue/cli-service','react-scripts'].filter(k=>deps[k]);
+        if(frameworks.length){
+          const summary=root.name+' · '+frameworks.join(' / ')+' · '+Object.keys(deps).length+' 项依赖';
+          result.replaceChildren(node('strong',summary),node('p','已识别动态项目。请通过本机检查器核对构建与实际渲染效果。'));
+          if(discuss)result.append(button('带入工作台制定检查计划',()=>discuss('为 '+summary+' 制定检查计划。仅有框架信息，尚未读取项目代码。'),'secondary'));
+          guide.open=true;
+          return;
+        }
+      }catch(e){if(e.name!=='NotFoundError'&&!(e instanceof SyntaxError))throw e}
       let file;
       try{file=await root.getFileHandle('index.html')}catch{throw Error('请选择直接包含 index.html 的项目目录。')}
       const html=await read(file);

@@ -199,17 +199,30 @@ async function runTool(step,signal){
     const data=await api('metrics',{},signal);
     signal.throwIfAborted();readings(data);
     const {facts,advice}=performanceDetails(stats,samples);
-    return {message:facts+'\n'+advice};
+    return {message:facts+'\n'+advice,verified:Number.isFinite(data.ram)&&Number.isFinite(data.disk)};
   }
   if(step.tool==='reminder'){
     if(step.due<=Date.now()/1000)throw Error('指定的提醒时间已过。');
     entries=await api('entries',{op:'add',items:[{kind:'task',title:step.title,due:step.due}]},signal);
+    if(!entries.some(e=>e.kind==='task'&&!e.done&&e.title===step.title&&e.due===step.due))throw Error('未能核对新提醒，请查看待办，避免重复添加。');
     render();
-    return {message:'已保存 · '+stamp(step.due)};
+    return {message:'已保存 · '+stamp(step.due),verified:true};
   }
   throw Error('不支持此操作。');
 }
-const desktop=setupDesktop({$,node,button,dialog,close,api,toast,failure,answer,stopAudio:cancelVoice,runTool});
+function feedback(steps,verified,count){
+  const names={launch:'启动软件',window:'调整窗口',append:'追加文字',control:'操作控件',draft:'创建草稿',
+    search:'搜索',performance:'读取系统指标',reminder:'设置提醒'};
+  const summary=steps.map(s=>names[s.local?.tool||s.action?.op]||'请求外部操作').join(' → ');
+  const project=work.project();
+  if(verified){
+    $('response').append(button('审核这次成功经验',()=>edit('memory',{title:'经验 · '+summary+'。逐步确认目标并核对结果。',
+      owner:prefs.assistant,project,category:project?'project':'procedure'}),'evidence'));
+  }else{
+    $('response').append(button('分析未核实的步骤',()=>work.open('操作过程 '+summary+'。返回了 '+count+' 个步骤的结果，仍有结果未经核实。请提供排查方法，避免重复执行。',false),'evidence'));
+  }
+}
+const desktop=setupDesktop({$,node,button,dialog,close,api,toast,failure,answer,stopAudio:cancelVoice,runTool,feedback});
 function plan(ids,fromAI=false){
   const actions=ids.filter(id=>Object.hasOwn(apps,id)||devices.some(d=>['turn_on','turn_off'].some(m=>id==='light:'+d+':'+m)));
   if(!actions.length)return;
@@ -364,6 +377,7 @@ async function backgroundDialog(){
   const wake=toggle('wake','后台语音唤醒','网页关闭约 12 秒后，服务在本机监听。普通模式只唤醒控制台。休眠会暂停监听。');
   const dialogue=toggle('dialogue','独立离线对话',config.voiceAvailable?'说 Hey Jarvis 后等语音回应。可以连续问答、查看性能、查任务。设提醒和启动许可软件需要复述确认。再次说 Hey Jarvis 可打断回答。':'未安装语音组件，请查看使用说明。');
   const syncVoice=()=>{dialogue.disabled=!config.voiceAvailable||!wake.checked;if(!wake.checked)dialogue.checked=false};
+  if(config.duplex)box.append(node('small','双向语音 · WebRTC 回声处理 · 可直接插话。插话会撤销待确认操作。声纹辅助过滤'+(config.voiceprint?'已登记':'未登记')+'，设置方法见使用说明。'));
   wake.onchange=syncVoice;syncVoice();
   const awareness=toggle('awareness','工作状态感知','允许只读获取前台程序名和空闲时长，空闲或演示时延后建议。不会读取窗口内容。');
   if(config.error)box.append(node('p',config.error,'warn'));
@@ -801,9 +815,10 @@ async function submit(raw,file=null,preserveInput=false){
       if(/^(?:请|帮我)?(?:查看|检查|打开|运行)?(?:电脑安全|安全检查|安全状态|安全报告|安全哨兵|security check)$/i.test(cmd))return await securityDialog();
       const intent=await api('intent',{text:cmd},signal);
       signal.throwIfAborted();
-      if(intent.code!=='B'&&!intent.reference&&/(?:项目|网页).*(?:排版|布局|响应式)|(?:检查|优化|改善).*(?:网页排版|项目布局)/.test(cmd))return work.audit(cmd);
+      if(intent.code!=='B'&&!intent.reference&&/(?:项目|网页).*(?:排版|布局|响应式)|(?:检查|优化|改善).*(?:网页排版|项目布局|项目$|项目有没有问题|项目有没问题)/.test(cmd))return work.audit(cmd);
       if(intent.code!=='B'&&!intent.reference&&/^(?:请|帮我|请帮我)?(?:准备.{0,12}(?:实验课|考试|课程|复习)|制定.{0,20}计划|综合诊断|多步规划)/.test(cmd))return await work.open(cmd);
       if(intent.code==='Q')return answer('请告诉我具体的软件名称，例如「打开记事本」。没有执行操作。',false);
+      if(intent.reason==='deferred')return answer('指令带有等待条件，没有执行或预约。准备好后请重新下达指令。',false);
       if(intent.code==='B')
         return answer('这句话包含否定、改口或受限操作。没有执行，请重新说明最终要求。',false);
       if(intent.reference&&!/^(?:编程与 Debug|代码排错|检查代码|调试代码)$/i.test(cmd))return await ask(text,null,signal);

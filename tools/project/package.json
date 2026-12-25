@@ -1,0 +1,11 @@
+{
+  "name": "jarvis-project-review",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@babel/parser": "^7.28.0",
+    "@vue/compiler-sfc": "^3.5.0",
+    "playwright-core": "^1.55.0",
+    "postcss": "^8.5.6"
+  }
+}

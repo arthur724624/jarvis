@@ -136,6 +136,13 @@ video{display:block;width:100%;max-height:70dvh;transform:scaleX(-1)}
 .agentColumn .jobline .log{max-height:35vh;overflow:auto}
 .agentForm .row select{width:auto;min-width:100px;flex:1}
 .agentForm .row button{flex:auto}
+.agentForm summary{color:var(--ice);cursor:pointer;line-height:1.6}
+.agentForm details[open]>summary{margin-bottom:10px}
+.agentForm .inline{align-items:flex-start;line-height:1.55}
+.agentForm .inline input{flex:none;margin-top:.22em}
+#runtimePolicy{font-variant-numeric:tabular-nums;color:var(--ice)}
+.agentForm :is(label,select,input){min-width:0}
+.agentForm .jobline,.agentForm p{overflow-wrap:anywhere}
 .layoutSample{position:fixed;top:0;left:0;height:820px;border:0;visibility:hidden;pointer-events:none}
 .layoutGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-variant-numeric:tabular-nums}
 .agentForm pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:26vh;overflow:auto}

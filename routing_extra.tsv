@@ -1,0 +1,50 @@
+B	等我确认再打开浏览器
+B	先等等，打开微信这事晚点说
+B	等下再帮我启动 VS Code
+B	先缓缓，启动音乐的事不急
+B	Open Spotify when I give you the go ahead
+B	Please launch Excel after my call
+B	Hold off on opening the calculator for now
+B	Only if the meeting ends, start Teams
+B	Tunggu sebentar sebelum buka Zoom
+B	Buka Notepad selepas kelas
+B	Kalau ada masa buka Chrome
+B	Jangan buka aplikasi itu sekarang
+Q	调出我上回用的应用
+Q	启动之前用的浏览器
+Q	可以帮我打开我常用的那个吗
+Q	运行上一次的程序
+Q	Please open the same editor
+Q	Open my usual music player
+Q	Launch the one I used yesterday
+Q	Can you open that one again
+Q	Buka yang terakhir digunakan
+Q	Buka yang saya pakai tadi
+N	我想知道启动 Word 会发生什么
+N	仅作示例：启动记事本
+N	有没有办法打开计算器
+N	为什么打开我的 IDE 那么慢
+N	Explain what happens when I launch Teams
+N	How would you open a spreadsheet
+N	What if I open two windows
+N	Macam mana nak buka aplikasi Excel
+N	Apa jadi kalau saya buka Chrome
+N	翻译成英文「提醒我明天交报告」
+A	帮我调出 OneNote
+A	请把飞书打开
+A	Please launch the calendar
+A	Boleh buka aplikasi Word
+R	四十分钟后通知我拿资料
+R	Remind me to call home in twenty minutes
+R	Ingatkan saya esok untuk belajar
+P	帮我检查磁盘用量
+P	Show me the current memory usage
+P	Berapa banyak memori digunakan
+AP	打开浏览器接着查看内存
+PA	查看硬盘占用然后启动画图
+AR	打开记事本，五分钟后通知我保存
+RA	下周三提醒我还书，然后打开日历
+PA	Check CPU and open the calculator
+AP	Launch Teams then inspect disk space
+AR	Buka Word dan ingatkan saya untuk simpan fail
+RA	Ingatkan saya dalam dua jam kemudian buka Outlook

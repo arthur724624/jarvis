@@ -140,6 +140,8 @@ class Companion:
     def status(self):
         with self.lock:
             return dict(**self.settings,startup=os.name=='nt' and shortcut().exists(),voiceAvailable=voice_available(),
+                        duplex=(ROOT/'.local-ai/voice-models/campplus.onnx').is_file(),
+                        voiceprint=(ROOT/'.local-ai/voiceprint.dpapi').is_file(),
                         supported=os.name=='nt' and PS.is_file(),error=self.failure,paused=self.paused)
 
     def configure(self,data):
@@ -192,11 +194,7 @@ class Companion:
             return messages
 
     def serve_voice(self,child,session):
-        def respond(text,serial):
-            try:
-                reply=session.reply(text,serial)
-            except Exception:
-                reply=dict(text='这次处理没有完成，请再试一次。')
+        def send(reply,serial):
             with self.lock:
                 if child is not self.listener or not session.current(serial):
                     return
@@ -205,6 +203,13 @@ class Companion:
                     child.stdin.flush()
                 except OSError:
                     pass
+        def respond(text,serial):
+            try:
+                stream=(lambda part:send(dict(text=part,partial=True),serial)) if (ROOT/'.local-ai/voice-models/campplus.onnx').exists() else None
+                reply=session.reply(text,serial,stream)
+            except Exception:
+                reply=dict(text='这次处理没有完成，请再试一次。')
+            send(reply,serial)
         try:
             for line in child.stdout:
                 event=json.loads(line)
@@ -212,7 +217,7 @@ class Companion:
                     if child is not self.listener:
                         break
                     if event.get('cancel'):
-                        session.cancel(event['serial'])
+                        session.cancel(event['serial'],event.get('interrupt',False))
                     elif event.get('text') and session.current(event['serial']):
                         threading.Thread(target=respond,args=(event['text'],event['serial']),daemon=True).start()
         except (OSError,ValueError,KeyError):
