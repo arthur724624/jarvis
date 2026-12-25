@@ -1,1 +1,66 @@
-# jarvis
+# JARVIS × FRIDAY
+
+一个在 Windows 上运行的双助理控制台。用 JARVIS 安排任务，让 FRIDAY 分析电脑性能，或让两位助理一起检查方案。两种模式共用工具、提醒和本地知识库。
+
+**[下载 ZIP](https://github.com/arthur724624/jarvis/archive/refs/heads/main.zip) · [完整使用说明](使用说明.md) · [查看 FRIDAY 界面](docs/friday.png)**
+
+![JARVIS 蓝色控制台，包含系统监测、可旋转的三维点云和任务列表](docs/jarvis.png)
+
+<details>
+<summary>展开查看 FRIDAY 的橙红色界面和专业工具</summary>
+
+![FRIDAY 控制台，提供性能分析、编程排错、数据分析和故障诊断](docs/friday.png)
+
+</details>
+
+两张截图使用示例任务、记忆和模拟系统指标。首次启动时，任务和记忆列表为空。
+
+## 先体验控制台
+
+1. 在 Windows 上安装 [Python 3.10 或更新版本](https://www.python.org/downloads/windows/)，确认终端运行 `python --version` 能显示版本。
+2. 下载并解压 ZIP，双击 **Start-Jarvis.cmd**。保持命令窗口打开，在 Chrome 或 Edge 访问 [本机控制台](http://127.0.0.1:8765/)。
+3. 试试下面的指令。结束时在命令窗口按 **Ctrl+C**。
+
+| 输入 | 效果 |
+| --- | --- |
+| 电脑为什么这么慢？ | 读取本机处理器、内存和磁盘指标，给出排查建议 |
+| 明天下午3点提醒我交报告 | 保存一条本机提醒 |
+| 切换到 FRIDAY 模式 | 更换界面、语音偏好和默认工具栏 |
+| 数据分析 | 粘贴从 Excel 复制的表格，在本机统计各列 |
+| 打开计算器 | 预览 Windows 操作，确认后再执行 |
+
+这些功能无需模型或 API Key。网页依赖本机 Python 服务，直接打开 `index.html` 只能看到启动提示。
+
+## 启用本地 AI 对话
+
+需要自由对话、代码分析和双助理复核时，再执行以下步骤。下载运行程序和两个模型需要联网，并占用数 GB 磁盘空间。**本地模式无需 API Key。**
+
+1. 退出控制台服务。从 [Ollama 官方发布页](https://github.com/ollama/ollama/releases) 下载 Windows x64 便携包 `ollama-windows-amd64.zip`，参考 [Windows 官方说明](https://docs.ollama.com/windows)。
+2. 在项目根目录创建 `.local-ai` 文件夹，将压缩包内容解压进去。确认存在 `.local-ai\ollama.exe` 和 `.local-ai\lib\`。这个项目使用独立的 Ollama 环境。
+3. 在包含 `Start-Jarvis.cmd` 的目录打开 PowerShell，依次运行以下命令，等待每个模型下载完成。
+
+```powershell
+python -B local_ai.py --pull
+python -B local_ai.py --pull --deep
+```
+
+4. 再次启动控制台，输入「一起讨论一个两小时的复习计划」。在默认的自动协作模式下，本机 Qwen 3.5 4B 依次扮演两个角色。点击「协作记录」查看初步答复与复核结果。日常短问答可选快速 2B。
+
+## 数学工具和 PDF 导入
+
+在项目根目录运行以下命令安装 SymPy 和 pypdf，然后重启控制台。
+
+```powershell
+python -m pip install --target .local-ai/libs -r requirements.txt
+```
+
+## 数据与权限
+
+- 任务、记忆和知识库保存在未加密的 `jarvis.db`。分享时请使用仓库的 ZIP，避免把自己的数据库、文稿或 `.local-ai` 目录打包进去。
+- 控制台仅监听本机地址。请勿公开转发端口。Windows 操作受目标应用和权限限制，执行前请核对窗口和内容。
+- 浏览器语音识别、天气和手势资源可能使用网络。可选的 Claude 模式会向云端发送请求，可能产生费用。
+- 界面使用 Instrument Sans 字体，授权见 [OFL.txt](OFL.txt)。
+
+## 开发测试
+
+安装上述 Python 依赖后运行 `python -B test_jarvis.py`。如已安装 Node.js，可再运行 `node test_commands.mjs`。测试使用临时数据库和模拟 AI 回复。

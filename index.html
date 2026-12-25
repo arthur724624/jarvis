@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S. · 个人控制台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="font.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="launchHelp"><h1>启动 J.A.R.V.I.S.</h1><p>请双击同一文件夹里的 <b>Start-Jarvis.cmd</b>。本地服务启动后会自动打开控制台。</p><p>如果服务已经启动，请访问 <a href="http://127.0.0.1:8765/">本机控制台</a>。</p></div>
+<header>
+  <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke-dasharray="38 6"/><circle cx="24" cy="24" r="16" stroke-width="4" stroke-dasharray="6.4 2"/><path d="M14 18H34L24 34Z" fill="currentColor"/></svg>J.A.R.V.I.S.</div>
+  <span id="link">正在连接</span>
+  <div id="assistants" role="group" aria-label="助理模式">
+    <button data-persona="jarvis" aria-pressed="true" title="个人助理">JARVIS</button>
+    <button data-persona="friday" aria-pressed="false" title="专业任务助理">FRIDAY</button>
+  </div>
+  <div class="flex"></div>
+  <span id="date"></span><time id="clock"></time>
+  <button id="settings" data-icon="gear" aria-label="设置" title="设置"></button>
+  <button id="sleep" data-icon="power" aria-label="休眠" title="关闭传感器并休眠"></button>
+</header>
+<main>
+  <aside class="left">
+    <section>
+      <h2><i data-icon="pulse"></i>系统监测<span id="battery"></span></h2>
+      <div class="reading"><span>处理器</span><strong id="cpu">—</strong></div>
+      <svg viewBox="0 0 240 54" class="graph" preserveAspectRatio="none" aria-label="最近一分钟处理器使用率"><defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="#57d5f6" stop-opacity=".26"/><stop offset="1" stop-color="#57d5f6" stop-opacity="0"/></linearGradient></defs><path id="area" fill="url(#shade)"/><path id="trace" stroke="#72deff" fill="none" stroke-width="1.6"/></svg>
+      <div class="scale"><span>60 秒前</span><span>现在</span></div>
+      <div class="reading">内存<small id="total"></small><strong id="ram">—</strong></div><div class="track"><b id="ramBar"></b></div>
+      <div class="reading">磁盘<small id="free"></small><strong id="disk">—</strong></div><div class="track"><b id="diskBar"></b></div>
+    </section>
+    <section><h2 id="toolsTitle"><button id="quickTab" aria-pressed="true" aria-controls="shortcuts">快捷操作</button><button id="toolsTab" aria-pressed="false" aria-controls="fridayTools">专业工具</button><button id="all" class="more">全部</button></h2>
+      <div id="shortcuts"></div>
+      <div id="fridayTools" class="actions" hidden></div>
+      <button class="secondary" id="desktop" data-icon="grid">电脑控制</button>
+    </section>
+  </aside>
+  <article>
+    <div class="stage">
+      <canvas id="core" tabindex="0" aria-label="三维模型，拖动旋转，滚轮缩放，方向键旋转"></canvas>
+      <div class="modelTools">
+        <button id="previous" data-icon="left" title="上一个模型" aria-label="上一个模型"></button>
+        <span id="model"></span>
+        <button id="next" data-icon="right" title="下一个模型" aria-label="下一个模型"></button>
+        <button id="spin" data-icon="pause" title="自动旋转" aria-label="自动旋转"></button>
+        <button id="import" data-icon="cube" title="导入 OBJ 点云" aria-label="导入 OBJ 点云"></button>
+        <input type="file" hidden id="obj" accept=".obj">
+      </div>
+    </div>
+    <div id="response" aria-live="polite"><h1 id="hello">准备就绪</h1><p>输入指令，或开启麦克风后说「贾维斯」。</p></div>
+    <div id="reasonBar">
+      <div id="modes" role="group" aria-label="本地模型">
+        <button data-mode="auto" aria-pressed="true" title="按问题自动选用 2B 或 4B">自动</button>
+        <button data-mode="fast" aria-pressed="false" title="快速对话">快速 2B</button>
+        <button data-mode="deep" aria-pressed="false" title="分析并复核">深度 4B</button>
+      </div>
+      <button id="team" aria-pressed="true" title="自动分配给 JARVIS 或 FRIDAY，深度模式可互相复核">自动协作</button>
+      <button id="library" data-icon="memory" aria-pressed="false">知识库</button>
+      <input id="sourceInput" type="file" accept=".pdf,.docx,.pptx,.md,.txt,.csv,.json,.html,.py,.js,.css,.log" hidden>
+    </div>
+    <div class="composer">
+      <div id="attachment" hidden><img id="preview" alt="将要发送的画面"><span id="filename"></span><button id="detach" data-icon="close" aria-label="移除附件"></button></div>
+      <form id="chat">
+        <button type="button" id="mic" data-icon="mic" aria-label="语音控制" title="语音控制"></button>
+        <input type="text" id="message" aria-label="指令" maxlength="4000" autocomplete="off" placeholder="问问 JARVIS，或输入指令…">
+        <button type="button" id="stop" data-icon="stop" title="停止回复 (Esc)" aria-label="停止回复" hidden></button>
+        <button id="send" data-icon="send" title="发送" aria-label="发送"></button>
+      </form>
+    </div>
+    <div class="toolbar">
+      <button id="vision" data-icon="camera">视觉</button><button id="file" data-icon="clip">文件</button><button id="history" data-icon="history">对话</button><button id="help" data-icon="help">指令</button>
+      <input type="file" id="upload" hidden accept=".txt,.md,.json,.csv,.py,.html,.js,.css,.log,.jpeg,.jpg,.png,.pdf,.ics">
+    </div>
+  </article>
+  <aside class="right">
+    <section><h2><i data-icon="calendar"></i>任务与提醒<button id="addTask" data-icon="plus" title="添加任务" aria-label="添加任务"></button></h2>
+      <div id="tasks"></div><button id="completed" class="more" hidden></button>
+    </section>
+    <section><h2><i data-icon="memory"></i>长期记忆<button id="addMemory" data-icon="plus" title="添加记忆" aria-label="添加记忆"></button></h2>
+      <div id="memories"></div>
+    </section>
+  </aside>
+</main>
+<div id="camera" hidden><video playsinline muted></video><div><span id="gesture">摄像头预览</span><button id="capture" data-icon="camera" title="拍照" aria-label="拍照"></button><button id="closeCam" data-icon="close" title="关闭摄像头" aria-label="关闭摄像头"></button></div></div>
+<dialog id="modal"><div class="dialogTitle"><h2 id="heading"></h2><button id="close" data-icon="close" aria-label="关闭"></button></div><div id="body"></div></dialog>
+<div id="notice" role="status" hidden></div>
+<div id="sleeping" hidden><button id="wake" data-icon="power">唤醒 JARVIS</button><p>麦克风与摄像头已关闭，本地提醒继续运行。</p></div>
+<script type="module" src="app.js"></script>
+</body></html>

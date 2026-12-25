@@ -1,0 +1,3 @@
+# Optional features: equation solving and PDF text extraction
+sympy==1.14.0
+pypdf==7.4.2

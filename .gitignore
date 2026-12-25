@@ -1,0 +1,19 @@
+.local-ai/
+jarvis.db*
+__pycache__/
+.env
+Jarvis Drafts/
+jarvis_v3_claude.html
+.env.*
+*.log
+*.pem
+*.key
+*.db
+*.sqlite*
+*.py[cod]
+.venv/
+.vscode/
+.idea/
+node_modules/
+*.zip
+
