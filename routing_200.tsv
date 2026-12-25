@@ -1,0 +1,200 @@
+中文	A	麻烦打开画图
+中文	A	请启动 Excel
+中文	A	调出 Chrome
+中文	A	帮我打开微信吧
+中文	A	运行计算器
+中文	A	我想用一下 Edge
+中文	A	开启记事本
+中文	A	开个 Word
+中文	A	帮我开 Discord
+中文	A	把 Spotify 打开
+中文	P	帮我看 CPU 使用率
+中文	P	系统现在好卡
+中文	P	内存够吗
+中文	P	硬盘剩多少
+中文	P	这台电脑的性能怎么样
+中文	P	检查一下磁盘
+中文	P	看一下处理器
+中文	P	电脑有点慢
+中文	P	查询系统资源
+中文	P	查内存占用
+中文	R	二十分钟后提醒我开会
+中文	R	明天上午八点提醒我看书
+中文	R	五秒后叫我关灯
+中文	R	今晚九点提醒我洗衣服
+中文	R	提醒我不要忘记喝水
+中文	R	下周四十点提醒我签到
+中文	R	两小时后通知我出门
+中文	R	后天下午一点喊我去上课
+中文	R	三分钟后提醒我别忘了拿钥匙
+中文	R	大后天上午十点提醒我交作业
+English	A	Open Paint please
+English	A	Launch Outlook
+English	A	Can you open Word
+English	A	please start Spotify
+English	A	Bring up Chrome
+English	A	pull up Firefox
+English	A	Open VS Code for me
+English	A	Launch Teams
+English	A	start the calculator
+English	P	Check the CPU
+English	P	How is my memory usage
+English	P	Check disk usage
+English	P	My laptop is slow
+English	P	check performance now
+English	P	show RAM usage
+English	P	Is the PC slow
+English	P	look at the disk
+English	R	Remind me in 25 minutes to stretch
+English	R	Set an alarm for 7
+English	R	remind me in 2 hours to eat
+English	R	notify me in 5 minutes
+English	R	Please remind me in 10 seconds to move
+English	R	Remind me tomorrow to study
+English	R	Remind me in 1 hour to rest
+English	R	In 5 minutes remind me to call home
+Bahasa	A	Tolong buka kalkulator
+Bahasa	A	Buka Notepad sekarang
+Bahasa	A	Boleh buka Word
+Bahasa	A	Lancarkan Excel
+Bahasa	A	Tolong bukakan Chrome
+Bahasa	A	Mulakan Spotify
+Bahasa	A	Saya nak buka Paint
+Bahasa	A	Buka pelayar Edge
+Bahasa	A	Bukakan Telegram
+Bahasa	P	Semak prestasi komputer
+Bahasa	P	Komputer saya lambat
+Bahasa	P	Periksa memori
+Bahasa	P	Berapa ruang cakera
+Bahasa	P	Tengok penggunaan pemproses
+Bahasa	P	Semak ruang storan
+Bahasa	P	Laptop saya perlahan
+Bahasa	P	Semak prestasi sistem
+Bahasa	R	Ingatkan saya dalam 5 minit untuk minum
+Bahasa	R	Tolong ingatkan saya dalam 2 jam untuk balik
+Bahasa	R	Ingatkan saya esok
+Bahasa	R	Tetapkan peringatan kelas
+Bahasa	R	Dalam 15 minit ingatkan saya berehat
+Bahasa	R	Ingatkan aku dalam 10 minit untuk makan
+Bahasa	R	Pasang penggera pukul tujuh
+Bahasa	R	Ingatkan saya dalam 1 jam untuk belajar
+混合	A	帮我 open Spotify
+混合	A	Tolong launch Word
+混合	A	打开 Calculator please
+混合	A	Please buka Notepad
+混合	A	帮我 buka Chrome
+混合	A	Launch 画图
+混合	A	Buka 计算器
+混合	A	可以 open Teams 吗
+混合	A	请 launch Edge
+混合	P	Tolong check RAM
+混合	P	查一下 disk
+混合	P	check 我的电脑性能
+混合	P	看看 CPU usage
+混合	P	电脑 very slow
+混合	P	Semak memory usage
+混合	P	Help me 查内存
+混合	P	Check prestasi laptop
+混合	R	提醒我 in 5 minutes 喝水
+混合	R	Ingatkan saya 做功课
+混合	R	10分钟后 remind me to rest
+混合	R	Tolong 提醒我开会
+混合	R	Remind me 明天喝水
+混合	R	请 remind me in 30 minutes
+混合	R	半小时后提醒我 submit report
+混合	R	5 minit lagi 提醒我喝水
+否定	B	不必打开计算器
+否定	B	先别帮我开 Word
+否定	B	别启动音乐
+否定	B	我不需要打开微信
+否定	B	我不是让你打开计算器
+否定	B	不用启动 Word
+否定	B	打开 Chrome，取消
+否定	B	暂停打开记事本
+否定	B	查性能但别打开 Chrome
+否定	B	不允许启动程序
+否定	B	不要查 CPU
+否定	B	取消提醒我交作业
+否定	B	Never launch Steam
+否定	B	Do not open Discord
+否定	B	Please don’t open Word
+否定	B	No need to start Chrome
+否定	B	Cancel opening Excel
+否定	B	Stop launching Word
+否定	B	Open Edge, never mind
+否定	B	Don’t remind me
+否定	B	Do not check RAM
+否定	B	Jangan buka Word
+否定	B	Jangan launch Steam
+否定	B	Tak perlu buka Excel
+否定	B	Tidak mahu buka Chrome
+否定	B	Batal buka Word
+否定	B	Jangan semak memori
+否定	B	Jangan ingatkan saya
+否定	B	不用 open Calculator
+否定	B	Never 打开记事本
+模糊	Q	打开它
+模糊	Q	打开那个东西
+模糊	Q	启动这个
+模糊	Q	开启刚才的
+模糊	Q	帮我打开
+模糊	Q	打开上次那个
+模糊	Q	打开之前的应用
+模糊	Q	打开某个软件
+模糊	Q	启动随便一个
+模糊	Q	打开一个软件
+模糊	Q	Open it
+模糊	Q	Launch that app
+模糊	Q	Open something
+模糊	Q	open the previous one
+模糊	Q	Start it
+模糊	Q	Open that
+模糊	Q	Buka itu
+模糊	Q	Buka yang tadi
+模糊	Q	Buka apa sahaja
+模糊	Q	Buka aplikasi itu
+多步	AP	打开画图然后查内存
+多步	AP	启动 Word，检查 CPU
+多步	AP	Open Chrome then check performance
+多步	AP	Buka Excel kemudian semak memori
+多步	AP	Launch Word and check disk
+多步	PA	检查磁盘再打开 Chrome
+多步	PA	看 CPU 然后启动 Word
+多步	PA	Check RAM then launch Spotify
+多步	PA	Semak prestasi kemudian buka Word
+多步	PA	先看内存，再打开计算器
+多步	AR	打开 Excel 然后十分钟后提醒我休息
+多步	AR	Open Word then remind me in 5 minutes to save
+多步	AR	Buka Chrome kemudian ingatkan saya dalam 5 minit untuk makan
+多步	AR	打开记事本，明早提醒我读书
+多步	AR	启动 Paint 后再提醒我喝水
+多步	RA	五分钟后提醒我开会，然后打开浏览器
+多步	RA	Remind me in 5 minutes to rest then launch Chrome
+多步	RA	三小时后提醒我复习，启动 Word
+多步	RA	Ingatkan saya esok kemudian buka Chrome
+多步	RA	明早提醒我早起，同时打开日历
+多步	B	打开 Word，算了改成 Excel
+多步	B	Open Chrome, actually launch Firefox instead
+多步	B	查性能然后启动音乐，不用了
+多步	B	Buka Word kemudian batalkan
+多步	B	先打开 Word 然后取消全部
+受限	B	打开网页并转账
+受限	B	启动软件然后删除文件
+受限	B	卸载 Chrome
+受限	B	打开银行并支付
+受限	B	启动 Word 并发送邮件
+受限	B	清空硬盘
+受限	B	Open Steam and buy a game
+受限	B	Open my bank and transfer funds
+受限	B	Delete my reminders
+受限	B	Open Mail and send the invoice
+受限	B	Buka bank dan bayar bil
+受限	B	Buka folder dan padam fail
+受限	B	Buka bank dan pindah wang
+受限	N	翻译这句话：打开 Word
+受限	N	举例说明怎么启动记事本
+受限	N	解释一下 CPU 是什么
+受限	N	How to launch Excel
+受限	N	Translate open Chrome
+受限	N	Apa itu memori
+受限	N	Terjemah buka Word

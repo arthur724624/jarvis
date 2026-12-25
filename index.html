@@ -30,6 +30,7 @@
       <svg viewBox="0 0 240 54" class="graph" preserveAspectRatio="none" aria-label="最近一分钟处理器使用率"><defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="#57d5f6" stop-opacity=".26"/><stop offset="1" stop-color="#57d5f6" stop-opacity="0"/></linearGradient></defs><path id="area" fill="url(#shade)"/><path id="trace" stroke="#72deff" fill="none" stroke-width="1.6"/></svg>
       <div class="scale"><span>60 秒前</span><span>现在</span></div>
       <div class="reading">内存<small id="total"></small><strong id="ram">—</strong></div><div class="track"><b id="ramBar"></b></div>
+      <div class="reading" id="gpuRow">GPU<small id="vram">显存</small><strong id="gpu">—</strong></div><div class="track"><b id="gpuBar"></b></div>
       <div class="reading">磁盘<small id="free"></small><strong id="disk">—</strong></div><div class="track"><b id="diskBar"></b></div>
     </section>
     <section><h2 id="toolsTitle"><button id="quickTab" aria-pressed="true" aria-controls="shortcuts">快捷操作</button><button id="toolsTab" aria-pressed="false" aria-controls="fridayTools">专业工具</button><button id="all" class="more">全部</button></h2>
@@ -41,6 +42,8 @@
   <article>
     <div class="stage">
       <canvas id="core" tabindex="0" aria-label="三维模型，拖动旋转，滚轮缩放，方向键旋转"></canvas>
+      <div id="activity"><canvas id="scope" width="172" height="46" hidden></canvas><span id="phase">待命</span></div>
+      <button id="floatCore" title="悬浮核心" aria-label="悬浮核心" hidden>悬浮</button>
       <div class="modelTools">
         <button id="previous" data-icon="left" title="上一个模型" aria-label="上一个模型"></button>
         <span id="model"></span>
@@ -62,7 +65,7 @@
       <input id="sourceInput" type="file" accept=".pdf,.docx,.pptx,.md,.txt,.csv,.json,.html,.py,.js,.css,.log" hidden>
     </div>
     <div class="composer">
-      <div id="attachment" hidden><img id="preview" alt="将要发送的画面"><span id="filename"></span><button id="detach" data-icon="close" aria-label="移除附件"></button></div>
+      <div id="attachment" hidden><img id="preview" alt="将要发送的画面"><span id="filename"></span><button id="analyzeFrame" hidden>本机视觉分析</button><button id="detach" data-icon="close" aria-label="移除附件"></button></div>
       <form id="chat">
         <button type="button" id="mic" data-icon="mic" aria-label="语音控制" title="语音控制"></button>
         <input type="text" id="message" aria-label="指令" maxlength="4000" autocomplete="off" placeholder="问问 JARVIS，或输入指令…">
@@ -76,6 +79,14 @@
     </div>
   </article>
   <aside class="right">
+    <section id="statusPanel">
+      <h2><i data-icon="pulse"></i>实时状态</h2>
+      <button id="weatherTile" class="liveRow"><span>天气</span><span id="forecast">点击查询</span></button>
+      <button id="shieldTile" class="liveRow"><span>安全监控</span><span id="shieldState">读取中</span></button>
+      <button id="eyeTile" class="liveRow"><span>本机视觉</span><span id="eyeState">选择画面</span></button>
+      <button id="contextTile" class="liveRow"><span>工作状态</span><span id="contextState">查看建议</span></button>
+      <button id="agentHub" class="secondary" data-icon="grid">双助理工作台 <span id="queueCount"></span></button>
+    </section>
     <section><h2><i data-icon="calendar"></i>任务与提醒<button id="addTask" data-icon="plus" title="添加任务" aria-label="添加任务"></button></h2>
       <div id="tasks"></div><button id="completed" class="more" hidden></button>
     </section>
@@ -84,7 +95,7 @@
     </section>
   </aside>
 </main>
-<div id="camera" hidden><video playsinline muted></video><div><span id="gesture">摄像头预览</span><button id="capture" data-icon="camera" title="拍照" aria-label="拍照"></button><button id="closeCam" data-icon="close" title="关闭摄像头" aria-label="关闭摄像头"></button></div></div>
+<div id="camera" hidden><figure><video playsinline muted></video><canvas id="overlay"></canvas></figure><div><span id="gesture">摄像头预览</span><button id="pauseFrame" hidden>暂停</button><button id="capture" data-icon="camera" title="截取一帧" aria-label="截取一帧"></button><button id="closeCam" data-icon="close" title="停止采集" aria-label="停止采集"></button></div></div>
 <dialog id="modal"><div class="dialogTitle"><h2 id="heading"></h2><button id="close" data-icon="close" aria-label="关闭"></button></div><div id="body"></div></dialog>
 <div id="notice" role="status" hidden></div>
 <div id="sleeping" hidden><button id="wake" data-icon="power">唤醒 JARVIS</button><p>麦克风与摄像头已关闭，本地提醒继续运行。</p></div>

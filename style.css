@@ -99,10 +99,59 @@ dialog::backdrop{background:#010710be;backdrop-filter:blur(6px)}
 .log small{color:var(--ice);margin-bottom:5px}
 a{color:var(--ice);text-decoration:underline}
 #notice{background:#143048;color:white;position:fixed;bottom:16px;left:50%;transform:translateX(-50%);padding:14px 22px;border:1px solid #52819d;border-radius:12px;max-width:90%;box-shadow:0 8px 30px #0006;z-index:5}
-#camera{position:fixed;right:16px;bottom:15px;background:#0b2133;border:1px solid var(--line);border-radius:12px;overflow:hidden;width:220px;z-index:2}
+#camera{position:fixed;right:16px;bottom:15px;background:#0b2133;border:1px solid var(--line);border-radius:12px;overflow:hidden;width:min(390px,94vw);min-width:min(260px,94vw);max-width:94vw;z-index:2;resize:horizontal;box-shadow:0 12px 50px #0006}
 #camera div{padding:0 8px;font-size:13px}
-#gesture{margin-right:auto}
-video{display:block;width:100%;max-height:180px;transform:scaleX(-1)}
+#gesture{margin-right:auto;cursor:move;touch-action:none;user-select:none;padding:10px 0;flex:1}
+video{display:block;width:100%;max-height:70dvh;transform:scaleX(-1)}
+.watching video{transform:none}
+#camera figure,.visionFrame{margin:0;position:relative;display:grid;place-items:center}
+#overlay,.visionFrame canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#body .visualChoice{width:100%;display:grid;grid-template-columns:24px 1fr;text-align:left;align-items:start;gap:5px 9px;border-bottom:1px solid var(--line);border-radius:0;padding:0 4px 12px}
+.visualChoice svg{color:var(--ice)}
+.visualChoice small{grid-column:2;line-height:1.6;font-size:13px}
+.visionFrame img{display:block;max-height:32dvh;object-fit:contain}
+.visionResult{display:grid;gap:8px}
+.visionResult:empty{display:none}
+.visionResult textarea{font:13px/1.6 Consolas,monospace}
+#activity,#floatCore{position:absolute;top:16px;font-size:13px;color:var(--ice)}
+#activity{left:0;display:grid;gap:4px;text-align:left;pointer-events:none}
+#phase:before{content:'';display:inline-block;width:6px;height:6px;background:currentColor;border-radius:50%;margin:0 8px 2px 0}
+.busy #phase{color:var(--gold)}
+#scope{width:86px;height:23px;color:var(--ice)}
+#floatCore{right:0;padding:4px 8px;top:12px}
+#statusPanel h2{margin-bottom:7px}
+#agentHub{width:100%;margin-top:10px;color:var(--ice)}
+#queueCount{font-size:12px}
+.entryFields,.agentForm,.agentLists,.agentColumn{display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.entryFields summary,.agentColumn summary{color:var(--ice);cursor:pointer;font-size:14px;padding:4px 0}
+.entryFields[open]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.entryFields :is(small,summary){grid-column:1/-1}
+.entryFields label{margin-bottom:8px}
+.entryFields :is(select,input){width:100%}
+.agentColumn+.agentColumn{margin-top:6px;border-top:1px solid var(--line);padding-top:14px}
+.agentColumn strong{margin-left:0;font-size:15px;letter-spacing:.08em}
+.agentForm:empty{display:none}
+.agentColumn+.agentColumn strong{color:#ff996a}
+.agentColumn .jobline{overflow-wrap:anywhere;text-align:left}
+.agentColumn .jobline .log{max-height:35vh;overflow:auto}
+.agentForm .row select{width:auto;min-width:100px;flex:1}
+.agentForm .row button{flex:auto}
+.layoutSample{position:fixed;top:0;left:0;height:820px;border:0;visibility:hidden;pointer-events:none}
+.layoutGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-variant-numeric:tabular-nums}
+.agentForm pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:26vh;overflow:auto}
+.liveRow{display:flex;width:100%;padding:9px 0;gap:8px;justify-content:space-between;font-size:14px;text-align:left}
+.liveRow span:last-child{color:var(--ice);font-size:13px;overflow-wrap:anywhere;text-align:right}
+.liveRow span:first-child{flex:none}
+.liveRow #shieldState.warn{color:var(--gold)}
+#analyzeFrame{font-size:13px;border:1px solid var(--line);flex:none}
+#body .security article{height:auto;min-height:0;text-align:left;padding-bottom:0;align-items:initial;order:initial;grid-column:auto;grid-row:auto}
+@media(min-width:901px){
+ .left,.right{padding-top:clamp(18px,4vh,48px)}
+ .left section+section,.right section+section{margin-top:clamp(16px,3.5vh,40px)}
+ .left .reading{margin-top:clamp(10px,1.65vh,18px)}
+ .left .graph{height:clamp(30px,5vh,54px)}
+}
+@media(max-width:580px){#activity,#floatCore{top:3px;font-size:12px}#scope{width:56px}#analyzeFrame{padding:5px}}
 #attachment{gap:8px;padding:10px 12px 0;text-align:left;color:var(--ice);font-size:13px}
 #attachment img{max-height:62px;max-width:100px;cursor:zoom-in}
 #filename{flex:1;overflow-wrap:anywhere}

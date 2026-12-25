@@ -7,11 +7,21 @@ import sys
 import threading
 import time
 import webbrowser
+import json
 
 ROOT=Path(__file__).resolve().parent
 PS=Path(os.getenv('SystemRoot','C:/Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe'
 FLAGS=getattr(subprocess,'CREATE_NO_WINDOW',0)
-DEFAULTS={'alerts':True,'wake':False}
+DEFAULTS={'alerts':True,'wake':False,'dialogue':False,'awareness':False}
+VOICE_PYTHON=ROOT/'.local-ai/voice/Scripts/python.exe'
+VOICE_SCRIPT=ROOT/'voice_worker.py'
+
+
+def voice_available():
+    models=ROOT/'.local-ai/voice-models'
+    return VOICE_PYTHON.is_file() and all((models/file).is_file() for file in (
+        'hey_jarvis_v0.1.onnx','embedding_model.onnx','melspectrogram.onnx','whisper/model.bin',
+        'whisper/config.json','whisper/tokenizer.json','whisper/vocabulary.txt'))
 
 
 def setup(db):
@@ -87,7 +97,7 @@ def startup(enable):
 
 
 class Companion:
-    def __init__(self,connect,url):
+    def __init__(self,connect,url,dialogue_factory=None,insight=None):
         self.connect=connect
         self.url=url
         self.settings=preferences(connect)
@@ -99,9 +109,16 @@ class Companion:
         self.message=None
         self.ready=False
         self.monitor=Monitor()
+        self.dialogue_factory=dialogue_factory
+        self.insight=insight
+        self.next_advice=0
+        self.voice_session=None
 
     def stop_listener(self):
         with self.lock:
+            if self.voice_session:
+                self.voice_session.cancel()
+                self.voice_session=None
             if self.listener and self.listener.poll() is None:
                 self.listener.terminate()
                 try:
@@ -122,16 +139,19 @@ class Companion:
 
     def status(self):
         with self.lock:
-            return dict(**self.settings,startup=os.name=='nt' and shortcut().exists(),
+            return dict(**self.settings,startup=os.name=='nt' and shortcut().exists(),voiceAvailable=voice_available(),
                         supported=os.name=='nt' and PS.is_file(),error=self.failure,paused=self.paused)
 
     def configure(self,data):
         with self.lock:
-            if any(type(data.get(k)) is not bool for k in ('startup','wake','alerts')):
+            data={**self.settings,**data}
+            if any(type(data.get(k)) is not bool for k in ('startup',*DEFAULTS)):
                 raise ValueError('设置无效。')
+            if data['dialogue'] and (not data['wake'] or not voice_available() or not self.dialogue_factory):
+                raise ValueError('请先开启后台唤醒并安装离线对话组件。')
             if (data['startup'] or data['wake']) and not self.status()['supported']:
                 raise ValueError('后台功能需要 Windows PowerShell。')
-            if data['wake'] and not self.ready:
+            if data['wake'] and not data['dialogue'] and not self.ready:
                 try:
                     self.stop_listener()
                     build_listener()
@@ -156,6 +176,13 @@ class Companion:
     def check(self,stats,now):
         with self.lock:
             messages=self.monitor.check(self.connect,stats,now) if self.settings['alerts'] else []
+            if self.insight and self.settings['alerts'] and not self.paused:
+                if messages or now>=self.next_advice:
+                    self.next_advice=now+60
+                    try:
+                        messages.extend(self.insight(stats,now,self.settings['awareness'],messages))
+                    except (OSError,ValueError):
+                        pass
             if self.message and time.monotonic()-self.last_seen>=10:
                 messages.insert(0,self.message)
                 self.message=None
@@ -164,12 +191,49 @@ class Companion:
                 return []
             return messages
 
+    def serve_voice(self,child,session):
+        def respond(text,serial):
+            try:
+                reply=session.reply(text,serial)
+            except Exception:
+                reply=dict(text='这次处理没有完成，请再试一次。')
+            with self.lock:
+                if child is not self.listener or not session.current(serial):
+                    return
+                try:
+                    child.stdin.write((json.dumps(dict(**reply,serial=serial))+'\n').encode())
+                    child.stdin.flush()
+                except OSError:
+                    pass
+        try:
+            for line in child.stdout:
+                event=json.loads(line)
+                with self.lock:
+                    if child is not self.listener:
+                        break
+                    if event.get('cancel'):
+                        session.cancel(event['serial'])
+                    elif event.get('text') and session.current(event['serial']):
+                        threading.Thread(target=respond,args=(event['text'],event['serial']),daemon=True).start()
+        except (OSError,ValueError,KeyError):
+            pass
+        finally:
+            session.cancel()
+            if child.poll() is None:
+                child.terminate()
+
     def tick(self):
         with self.lock:
             if self.paused or not self.settings['wake'] or self.failure or time.monotonic()-self.last_seen<12:
                 return
             if self.listener is None:
                 try:
+                    if self.settings['dialogue']:
+                        self.voice_session=self.dialogue_factory()
+                        self.listener=subprocess.Popen([str(VOICE_PYTHON),'-B','-u',str(VOICE_SCRIPT)],cwd=ROOT,
+                            creationflags=FLAGS,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+                        threading.Thread(target=self.serve_voice,args=(self.listener,self.voice_session),daemon=True).start()
+                        return
                     if not self.ready:
                         build_listener()
                         self.ready=True
@@ -182,6 +246,9 @@ class Companion:
             if code is None:
                 return
             self.listener=None
+            if self.settings['dialogue']:
+                self.failure='后台语音对话已停止，请检查离线模型、语音和默认麦克风。'
+                return
             if code!=10:
                 self.failure='后台唤醒不可用，请检查麦克风权限和 Windows 语音包，保存设置后重试。'
                 return

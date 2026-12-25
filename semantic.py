@@ -15,9 +15,11 @@ BATCH = 24
 def setup(db):
     db.execute('''CREATE TABLE IF NOT EXISTS vectors(
         kind TEXT, item INTEGER, model TEXT, vector BLOB, PRIMARY KEY(kind,item))''')
-    for event in ['DELETE', 'UPDATE OF title']:
+    for event in ['DELETE','UPDATE OF title']:
         db.execute(f'''CREATE TRIGGER IF NOT EXISTS memory_{event.split()[0]} AFTER {event} ON entries
             BEGIN DELETE FROM vectors WHERE kind='memory' AND item=old.id; END''')
+    db.execute("""CREATE TRIGGER IF NOT EXISTS memory_metadata AFTER UPDATE OF project,category,owner ON entries
+                  BEGIN DELETE FROM vectors WHERE kind='memory' AND item=old.id; END""")
 
 
 def embed(texts):
@@ -35,10 +37,13 @@ def embed(texts):
     return result
 
 
-def _rows(db,scope):
+def _rows(db,scope,role=None,project=None):
     if scope=='memory':
-        return list(db.execute("""SELECT id AS item,'长期记忆' AS title,'记忆' AS location,title AS body
-                                  FROM entries WHERE kind='memory' ORDER BY id DESC"""))
+        return list(db.execute("""SELECT id AS item,CASE category WHEN 'procedure' THEN '操作经验'
+                WHEN 'episode' THEN '事件' WHEN 'project' THEN project ELSE '长期记忆' END AS title,
+                owner AS location,title AS body FROM entries WHERE kind='memory'
+                AND (? IS NULL OR owner='shared' OR owner=?)
+                AND (? IS NULL OR category!='project' OR project=?) ORDER BY id DESC""",(role,role,project,project)))
     sql="""SELECT p.rowid AS item,s.title,p.location,p.body FROM passages p
            JOIN sources s ON p.source=s.id"""
     if scope=='all':
@@ -51,12 +56,12 @@ def _cache(db,kind):
         'SELECT item,vector FROM vectors WHERE kind=? AND model=?',(kind,local_ai.EMBED_MODEL))}
 
 
-def search(connect,scope,question='',limit=3):
+def search(connect,scope,question='',limit=3,role=None,project=None):
     """Each call can add one batch. An empty query builds the next batch only."""
     kind='memory' if scope=='memory' else 'passage'
     with LOCK:
         with closing(connect()) as db:
-            rows=_rows(db,scope)
+            rows=_rows(db,scope,role,project)
             cached=_cache(db,kind)
         lexical=[]
         if question and rows:
@@ -83,7 +88,7 @@ def search(connect,scope,question='',limit=3):
             if batch:
                 with closing(connect()) as db, db:
                     db.execute('BEGIN IMMEDIATE')
-                    valid={r['item']:key(r) for r in _rows(db,scope)}
+                    valid={r['item']:key(r) for r in _rows(db,scope,role,project)}
                     if any(valid.get(r['item'])!=key(r) for r in rows):
                         raise ValueError('资料已更新，请重新检索。')
                     for r,vector in zip(batch,vectors):

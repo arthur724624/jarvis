@@ -67,4 +67,30 @@ assert.equal(reminder('明天下午3点提醒我交报告',now).due,+new Date(20
 assert.equal(reminder('5分钟后提醒我休息',now).due,+now/1000+300);
 assert.equal(reminder('remind me in 2 hours to study',now).due,+now/1000+7200);
 assert.equal(calendar('BEGIN:VEVENT\r\nDTSTART:20990101T090000Z\r\nSUMMARY:Lecture\r\nEND:VEVENT').items.length,1);
+import {visionCommand,trackObjects} from './vision.js';
+import {improves,replaceExact} from './project.js';
+for(const text of ['先不打开记事本','打开记事本，算了','Jangan open Notepad','Open Word, actually forget it']){
+  assert.equal(toolRoute(text),'blocked');
+  assert.equal(parseDesktop(text),null);
+}
+const original=[{width:390,visible:4,overflow:200}];
+assert(improves(original,[{width:390,visible:4,overflow:0}]));
+assert(!improves(original,[{width:390,visible:3,overflow:0}]));
+let buffer='original';
+const fake={getFile:async()=>new Blob([buffer]),createWritable:async()=>({write:async value=>{buffer=value},close:async()=>{}})};
+await replaceExact(fake,'original','fixed');
+await assert.rejects(()=>replaceExact(fake,'original','conflict'));
+await replaceExact(fake,'fixed','original');
+assert.equal(buffer,'original');
+for(const [q,action] of [
+  ['Jarvis，帮我看看哪里错了。','debug'],['提取屏幕文字','ocr'],['开启实时物体识别','detect'],
+  ['开启报错监测','watch'],['关闭摄像头','stop'],['停止画面采集','stop'],['检查网页排版','screen'],
+  ['持续监测报错','watch'],['停止报错监测','stop'],['关闭实时物体识别','stop'],
+  ['不要开启摄像头',''],['解释一下物体识别',''],['检查屏幕然后打开软件',''],['提醒我截图','']
+])assert.equal(visionCommand(stripWake(q,'jarvis')),action,q);
+let nextId=0;
+const first=trackObjects([],[{label:'杯子',box:[1,2,30,40]}],()=>++nextId);
+const second=trackObjects(first,[{label:'杯子',box:[2,4,30,38]},{label:'杯子',box:[2,4,28,38]},
+  {label:'书',box:[2,4,30,38]}],()=>++nextId);
+assert.deepEqual(second.map(t=>t.id),[1,2,3]);
 console.log('Command checks passed.');

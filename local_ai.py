@@ -75,7 +75,8 @@ def start():
         else:
             env['CUDA_VISIBLE_DEVICES'] = '-1'
         if _process is None or _process.poll() is not None:
-            with (HOME / ('runtime.log' if HOST.endswith(':11439') else 'setup.log')).open('wb') as log:
+            logname='runtime.log' if HOST.endswith(':11439') else 'evaluation.log' if HOST.endswith(':11441') else 'setup.log'
+            with (HOME / logname).open('wb') as log:
                 _process = subprocess.Popen([str(EXE), 'serve'], cwd=HOME, env=env,
                                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
                                             stdin=subprocess.DEVNULL, stdout=log, stderr=log)

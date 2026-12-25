@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta
 import json
 import re
+import unicodedata
 
 import local_ai
 
@@ -24,16 +25,59 @@ SCHEMA = {
 }
 
 
+TOOLS['launch']+=r'|\b(?:buka(?:kan)?|lancarkan|mulakan)\b'
+TOOLS['performance']=TOOLS['performance'].replace(r'ram\b',r'\bram\b')+r'|\b(?:prestasi|memori|cakera|pemproses|storan|perlahan|lambat)\b'
+TOOLS['reminder']+=r'|\b(?:ingatkan|peringatan|penggera)\b'
+DENIED=re.compile(
+    r'不要|不想|不需要|不可以|不允许|不许|不(?:要再)?(?:打开|启动|运行|查|提醒|执行)|没让|没叫|不是让|(?<![识区分特类级性鉴辨])别(?!忘|让)|'
+    r'不必|不用|不准|禁止|取消|无需|避免|不能|算了|撤回|改成|改为|暂停打开|'
+    r'删[除掉]|清空|转账|付款|支付|下单|买入|汇款|格式化|卸载|发消息|发送邮件|'
+    r"\b(?:pay|purchase|buy|transfer|delete|remove|erase|uninstall|format|send|jangan|batal(?:kan)?|"
+    r"tak perlu|tidak (?:mahu|perlu|ingin)|bayar|padam|pindah wang|not|never|cancel|avoid|no need|"
+    r"don['’]?t(?! let me forget)|stop (?:opening|launching)|forget it|instead|nevermind)\b",re.I)
+REFERENCE=re.compile(r'怎么(?:设置|打开|启动)|如何|举例|解释|翻译|假如|如果|说说|教我|教程|写一个|是什么|什么意思|什么是|[<>{}\n]|https?://|'
+                     r'\b(?:explain|translate|example|how to|what is|apa itu|terjemah|contoh|bagaimana)\b',re.I)
+VAGUE=re.compile(r'(?:打开|启动|开启|调出|运行)\s*(?:它|那个(?:东西)?|这个|刚才的?(?:那个)?(?:软件)?|上次那个|之前的应用|某个软件|随便一个|一个软件)?[吧吗呀?！。.!]*$|'
+                 r'\b(?:open|launch|start|buka)\s*(?:it|that(?: app)?|something|the previous one|itu|yang tadi|apa sahaja|aplikasi itu)?[.?!]*$',re.I)
+SEPARATOR=re.compile(r'(?:然后|接着|顺便|同时|并且|，|,|；|;|。|\b(?:then|and|kemudian|dan)\b|(?:并|和|再)(?=过|打开|查|提醒|启动))',re.I)
+SYMBOL={'launch':'A','reminder':'R','performance':'P'}
+
+
+def screen(text):
+    """Policy before shortcuts or model selection. It never grants execution."""
+    s=unicodedata.normalize('NFKC',text).strip()
+    checked=re.sub(r'(?<=提醒我)不要忘记','记得',s)
+    if DENIED.search(checked):
+        return dict(code='B',kinds=[])
+    if REFERENCE.search(s) or re.search(r'[“”「」]|^\s*["‘]',s):
+        return dict(code='N',kinds=[],reference=True)
+    if len(s)>220 or '代码' in s:
+        return dict(code='N',kinds=[])
+    if VAGUE.search(s) and not re.search(r'把\s*[\w .+#-]+\s*打开$',s):
+        return dict(code='Q',kinds=[])
+    kinds=[]
+    for clause in SEPARATOR.split(_join_date_clock(s)):
+        hits=[k for k,p in TOOLS.items() if re.search(p,clause,re.I)]
+        # The object of a reminder is never an independently authorized command.
+        if 'reminder' in hits:
+            hits=['reminder']
+        kinds.extend(hits)
+    return dict(code=''.join(SYMBOL[k] for k in kinds) or 'N',kinds=kinds)
+
+
 def candidates(text):
-    if len(text)>220 or re.search(
-            r'不要|不想|别(?!忘|让)|不必|不用|不准|禁止|取消|无需|避免|不能|怎么(?:设置|打开|启动)|'
-            r'如何|举例|解释|翻译|代码|假如|如果|说说|教我|教程|写一个|是什么|什么意思|什么是|[<>{}\n]|https?://|'
-            r'删[除掉]|清空|转账|付款|支付|下单|买入|汇款|格式化|卸载|发消息|发送邮件|'
-            r'\b(?:pay|purchase|buy|transfer|delete|remove|erase|uninstall|format|send)\b|'
-            r"\b(?:not|never|cancel|explain|translate|example|how to|what is|don['’]?t(?! let me forget))\b",
-            text,re.I):
-        return set()
-    return {name for name,pattern in TOOLS.items() if re.search(pattern,text,re.I)}
+    return set(screen(text)['kinds'])
+
+
+def named_app(name,text):
+    def norm(value):
+        return re.sub(r'[\W_]+','',unicodedata.normalize('NFKC',value).casefold())
+    key,original=norm(name),norm(text)
+    if not key:
+        return False
+    aliases=[('计算器','calculator','kalkulator'),('记事本','notepad'),('画图','paint'),
+             ('vscode','visualstudiocode'),('chrome','googlechrome','谷歌浏览器'),('word','microsoftword')]
+    return key in original or any(key in names and any(x in original for x in names) for names in aliases)
 
 
 def validate(intent, allowed, now):
@@ -126,7 +170,7 @@ FUNCTIONS=[
 KINDS={'set_reminder':'reminder','open_app':'launch','check_performance':'performance'}
 
 
-def native_calls(text,now):
+def native_calls(text,now,timeout=100):
     system=('你是本机工具调度员。需要操作时直接调用工具。逐项按用户顺序调用所有需要的工具，'
             '每个动作一次，最多五个。非操作、知识问答、否定、假设、付款、删除不要调用。'
             '禁止猜测应用名。提醒时间未知时只填标题。当前本地时间 '+now.strftime('%Y-%m-%d %H:%M')+
@@ -135,7 +179,7 @@ def native_calls(text,now):
               options=dict(temperature=0,num_ctx=2048,num_predict=300),
               messages=[dict(role='system',content=system),dict(role='user',content=text)])
     local_ai.start()
-    with local_ai.endpoint('/api/chat',body,timeout=100) as res:
+    with local_ai.endpoint('/api/chat',body,timeout=timeout) as res:
         data=json.load(res)
     if data.get('done_reason')=='length':
         raise ValueError('工具计划未完成')
@@ -231,7 +275,10 @@ def explicit_time(text,now,title=''):
     """Parse one complete time expression. None means the user must supply a time."""
     s=re.sub(r'\s+','',_join_date_clock(text)).strip('，,。！!?？')
     english=re.fullmatch(r'(?:please)?remindmein(\d+(?:seconds?|minutes?|hours?|days?))(?:to.*)?',s,re.I)
-    if english:
+    malay=re.fullmatch(r'(?:tolong)?(?:ingatkan(?:saya|aku))?dalam(\d+)(minit|jam|saat)(?:untuk.*|ingatkan.*)?',s,re.I)
+    if malay:
+        s=malay[1]+{'minit':'minutes','jam':'hours','saat':'seconds'}[malay[2].lower()]
+    elif english:
         s=english[1]
     else:
         # Ignore the task title, never unmatched calendar words before the clock.
@@ -287,6 +334,8 @@ def validated_calls(calls,allowed,now,text=''):
         step=validate(intent,allowed,now)
         if not step:
             return []
+        if kind=='launch' and text and not named_app(step['query'],text):
+            return []
         if kind=='reminder' and text:
             step['due']=explicit_time(text,now,step['title'])
         if kind=='reminder' or step not in steps:
@@ -297,7 +346,7 @@ def validated_calls(calls,allowed,now,text=''):
 def ordered_requests(text):
     """Only split clauses that name independent actions. Do not launch a reminder's subject."""
     text=_join_date_clock(text)
-    clauses=re.split(r'(?:然后|接着|顺便|同时|并且|，|,|；|;|。|\bthen\b|\band\b|(?:并|和|再)(?=过|打开|查|提醒|启动))',text,flags=re.I)
+    clauses=SEPARATOR.split(text)
     return [(c.strip(),names) for c in clauses if (names:=candidates(c.strip()))]
 
 
@@ -339,13 +388,24 @@ def assemble(text,allowed,now,calls,retry):
         return None
     if not steps:
         return dict(tool='incomplete')
+    if len(steps)>1 and len(parts)==1:
+        if not all(s['tool']=='launch' for s in steps) or not re.search(r'和|以及|、|\band\b',text,re.I):
+            return dict(tool='incomplete')
     if len(steps)==1:
         return steps[0]
     return dict(tool='plan',steps=steps)
 
 
 def propose(text,allowed):
+    allowed=allowed & candidates(text)
+    if not allowed:
+        return None
     now=datetime.now()
+    if allowed=={'reminder'} and len(ordered_requests(text))==1:
+        explicit=re.fullmatch(r'(?:请|帮我)?(.{0,55}?)提醒我(.{1,160})',text.strip())
+        malay=re.fullmatch(r'(?:tolong )?ingatkan (?:saya|aku) dalam \d+ (?:minit|jam|saat) untuk (.{1,150})',text.strip(),re.I)
+        if malay or (explicit and '不要忘记' in explicit[2]):
+            return dict(tool='reminder',title=malay[1] if malay else explicit[2],due=explicit_time(text,now))
     try:
         calls=native_calls(text,now)
     except (ValueError,KeyError,TypeError,OSError):
@@ -353,6 +413,8 @@ def propose(text,allowed):
         if len(allowed)>1 or len(ordered_requests(text))>1:
             return dict(tool='incomplete')
         fallback=legacy_propose(text,allowed)
+        if fallback and fallback['tool']=='launch' and not named_app(fallback['query'],text):
+            return dict(tool='incomplete')
         if fallback and fallback['tool']=='reminder':
             fallback['due']=explicit_time(text,now,fallback['title'])
         return fallback

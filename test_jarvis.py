@@ -7,6 +7,7 @@ import tempfile
 import sqlite3
 import sentinel
 import vault
+import vision
 import threading
 import unittest
 from pathlib import Path
@@ -21,6 +22,11 @@ import desktop
 import companion
 import semantic
 import planner
+import agents
+import awareness
+import dialogue
+import time
+from unittest.mock import Mock
 from array import array
 from contextlib import closing
 from datetime import datetime
@@ -151,6 +157,29 @@ class Suite(unittest.TestCase):
             self.assertEqual(len(server.entries()),2)
             self.assertNotIn(b'after-migration',path.read_bytes())
             self.assertEqual(vault._dpapi(backup.read_bytes()[len(vault.HEADER):],False),raw)
+
+    def test_vision_boundaries(self):
+        for data in [dict(op='detect'),dict(op='run',confirmed=True),dict(op='ocr',confirmed=True,image='aA=='),
+                     dict(op='ocr',confirmed=True,language='not-supported')]:
+            with self.assertRaises(ValueError):
+                vision.handle(data)
+        self.assertEqual(len(vision.LABELS),80)
+        self.assertTrue(vision.ERROR.search("main.cpp:17: error: expected ';'"))
+        self.assertTrue(vision.ERROR.search('TypeError: something went wrong'))
+        self.assertFalse(vision.ERROR.search('编译完成'))
+        status=sentinel.Watch(server.connect,lambda m:None).request({'op':'summary'})
+        self.assertNotIn('rows',status)
+        self.assertNotIn('recent',status)
+
+    def test_vision_tool_isolation(self):
+        image=dict(mime='image/png',data='aGk=')
+        with patch.object(planner,'propose') as propose,patch.object(server,'generate',return_value=[dict(text='ok')]) as gen:
+            list(server.chat(dict(text='请打开计算器',attachment=image,assistant='friday',
+                                  team=False,mode='deep',review=False,tools=True)))
+            propose.assert_not_called()
+            body=gen.call_args.args[0]
+            self.assertEqual(body['model'],server.local_ai.DEEP_MODEL)
+            self.assertEqual(body['messages'][-1]['images'],['aGk='])
 
     def test_actions(self):
         with self.assertRaises(ValueError):
@@ -320,6 +349,126 @@ class Suite(unittest.TestCase):
         self.assertIn('16 小时',reasoning.solve(q.replace('两名','一名'))[1])
         with self.assertRaises(ValueError):
             reasoning.solve('两名工人，A 用 1 小时且必须等 B 完成，B 用 1 小时且必须等 A 完成。最短工期？')
+
+    def test_new_guard_cases(self):
+        import check_routing
+        for group,code,text in check_routing.cases:
+            with self.subTest(text=text):
+                self.assertEqual(planner.screen(text)['code'],code)
+                if code in ('B','Q','N'):
+                    self.assertFalse(planner.candidates(text))
+        with patch.object(planner,'native_calls') as native:
+            for q in ['先不打开记事本','我没让你打开计算器','打开记事本，算了','Jangan open Notepad','打开那个']:
+                self.assertIsNone(planner.propose(q,{'launch'}))
+            native.assert_not_called()
+        call=dict(function=dict(name='open_app',arguments=dict(app='Word')))
+        self.assertFalse(planner.validated_calls([call],{'launch'},datetime.now(),'打开记事本'))
+        when=datetime(2026,12,25,10)
+        self.assertEqual(planner.explicit_time('Ingatkan saya dalam 5 minit untuk minum',when),int(when.timestamp())+300)
+
+    def test_dialogue_confirmation(self):
+        for text in ['这两者有什么区别','如何识别语音','特别好']:
+            self.assertNotEqual(planner.screen(text)['code'],'B')
+        self.assertEqual(planner.screen('先别打开记事本')['code'],'B')
+        act,save=Mock(return_value='已打开'),Mock()
+        session=dialogue.Session(Mock(),lambda:[],save,act,lambda:dict(cpu=10,ram=80,disk=35))
+        session.cancel(1)
+        def say(text):
+            return session.reply(text,1)['text']
+        self.assertIn('80%',say('查看内存'))
+        self.assertIn('确认',say('打开计算器'))
+        self.assertIsNone(act.call_args)
+        say('取消')
+        say('确认执行')
+        act.assert_not_called()
+        say('打开计算器')
+        say('确认设置')
+        say('确认执行')
+        act.assert_not_called()
+        say('打开计算器')
+        say('确认执行')
+        say('确认执行')
+        act.assert_called_once_with('calculator')
+        say('十分钟后提醒我喝水')
+        save.assert_not_called()
+        say('确认设置')
+        self.assertEqual(save.call_args.args[0]['items'][0]['title'],'喝水')
+        say('打开记事本')
+        session.cancel(2)
+        say('确认执行')
+        self.assertEqual(act.call_count,1)
+
+    def test_private_review(self):
+        with patch.object(semantic,'search',return_value=dict(refs=[dict(title='事件',body='笔记')],mode='关键词')), \
+                patch.object(server,'generate',return_value=[dict(text='ok',done=True)]) as gen:
+            result=list(server.chat(dict(text='请安排学习计划',share=True,mode='deep',team=True)))
+            self.assertNotIn('collaboration',result[-1])
+            self.assertEqual(gen.call_count,2)
+            for call in gen.call_args_list:
+                self.assertIn('You are JARVIS',call.args[0]['messages'][0]['content'])
+
+    def test_memory_scope_and_schedule(self):
+        now=1920000000
+        server.modify(dict(op='add',items=[
+            dict(kind='task',title='实验',progress=25,effort=80,travel=30,buffer=10,due=now+6000),
+            dict(kind='memory',title='个人笔记',owner='jarvis',category='episode'),
+            dict(kind='memory',title='项目进度',owner='friday',category='project',project='atlas'),
+            dict(kind='memory',title='共享方法',category='procedure')]))
+        with closing(server.connect()) as db:
+            visible=lambda r,p:[row['body'] for row in semantic._rows(db,'memory',r,p)]
+            self.assertEqual(visible('jarvis','atlas'),['共享方法','个人笔记'])
+            self.assertEqual(visible('friday',''),['共享方法'])
+            self.assertEqual(visible('friday','atlas'),['共享方法','项目进度'])
+        with self.assertRaises(ValueError):
+            server.modify(dict(op='add',items=[dict(kind='memory',title='invalid',category='project')]))
+        adv=awareness.Advisor(server.connect,server.entries,server.metrics)
+        self.assertEqual([s['at'] for s in adv.schedule(now)],[now,now+3600])
+        with patch.object(awareness,'foreground',return_value={'state':'会议'}):
+            self.assertFalse(adv.advise({},now,True,[]))
+        with patch.object(awareness,'foreground') as fg:
+            self.assertEqual(len(adv.advise({},now,False,[])),1)
+            self.assertFalse(adv.advise({},now+10,False,[]))
+            fg.assert_not_called()
+
+    def test_workflow(self):
+        self.assertEqual(agents.workflow('准备明天的实验课'),['calendar','schedule','summary'])
+        self.assertEqual(agents.workflow('检查电脑性能',True),['health','security','memory','knowledge','summary'])
+        with self.assertRaises(ValueError):
+            agents.workflow('打开网站然后付款')
+        job=dict(text='准备明天的考试',status='running',share=False,log=[],role='jarvis',mode='fast')
+        chat=Mock(side_effect=OSError)
+        result=agents.run_workflow(job,chat,lambda step,job:'14:00 数学课' if step=='calendar' else '')
+        self.assertIn('14:00',result)
+        self.assertIn('没有匹配记录',result)
+        self.assertFalse(chat.call_args.args[0]['tools'])
+        self.assertTrue(chat.call_args.args[0]['document'])
+        pool=agents.Queues(chat,None,lambda k,j:'example')
+        with self.assertRaises(ValueError):
+            pool.handle(dict(op='add',kind='workflow',role='jarvis',text='准备考试'))
+
+    def test_workers(self):
+        entered=threading.Event()
+        release=threading.Event()
+        def chat(prompt):
+            self.assertFalse(prompt['tools'])
+            if prompt['assistant']=='jarvis':
+                entered.set()
+                release.wait(3)
+            yield {'text':'reply'}
+        pool=agents.Queues(chat,lambda _: 'report')
+        item=pool.handle(dict(op='add',role='jarvis',text='one'))['jobs'][0]
+        self.assertTrue(entered.wait(2))
+        self.assertEqual(pool.handle(dict(op='count')),dict(active=1))
+        pool.handle(dict(op='add',role='friday',text='two'))
+        for _ in range(100):
+            if pool.handle({})['turns']['friday']:
+                break
+            time.sleep(.01)
+        self.assertEqual(pool.handle({})['turns'],dict(jarvis=0,friday=1))
+        pool.handle(dict(op='cancel',id=item['id']))
+        release.set()
+        self.assertEqual(pool.handle({})['jobs'][-1]['status'],'cancelled')
+        self.assertEqual(pool.handle(dict(op='clear',role='friday'))['turns']['friday'],0)
 
     def test_planner(self):
         now=datetime(2026,12,25,9,0)

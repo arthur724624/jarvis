@@ -14,6 +14,8 @@ export const wake=/^(?:hey\s+)?(?:jarvis\b|贾维斯|贾维丝|加维斯|嘉维�
 // Guard the direct-command shortcuts too. A mixed request must not be
 // partially executed as a single shortcut before the plan is reviewed.
 export function toolRoute(text){
+  text=text.replace(/提醒我不要忘记/g,'提醒我记得');
+  if(/先不打开|没让|不是让|不允许|算了|不必|改成|撤回|\b(?:jangan|tak perlu|batal(?:kan)?|tidak mahu|forget it|never mind|instead)\b/i.test(text))return 'blocked';
   const reminder=/提醒|通知我|喊我|叫我|闹钟|记得|备忘|\b(?:remind|notify|alarm)\b/i;
   const launch=/打开|开启|启动|调出|开个|开一下|拉起|想用|帮我开|\b(?:open|launch|start)\b/i;
   const read=/性能|磁盘|硬盘|内存|处理器|系统负载|占用|卡顿|cpu|\b(?:performance|disk|memory|ram)\b/i;

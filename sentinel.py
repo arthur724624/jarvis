@@ -127,6 +127,10 @@ class Watch:
     def request(self,data):
         with self.lock:
             op=data.get('op','status')
+            if op=='summary':
+                return dict(enabled=self.enabled,busy=self.busy,error=self.error,checked=self.checked,
+                            review=sum(r['level']=='review' for r in self.rows),
+                            unknown=sum(r['level']=='unknown' for r in self.rows))
             if op=='configure' and data.get('confirmed') is True and type(data.get('enabled')) is bool:
                 if not AVAILABLE:
                     raise ValueError('此功能需要 Windows。')

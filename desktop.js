@@ -1,4 +1,5 @@
 // Windows actions use local app IDs and UI Automation controls, never shell text.
+import {toolRoute} from './commands.js';
 const clean=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
 const alias={记事本:['notepad'],计算器:['calculator'],计算器应用:['calculator'],画图:['paint'],vscode:['visualstudiocode','code'],
   谷歌浏览器:['googlechrome'],浏览器:['googlechrome','microsoftedge'],chrome:['googlechrome'],edge:['microsoftedge','msedge'],
@@ -20,6 +21,7 @@ const open=/^(?:打开|启动|运行|开启|(?:open|launch|start)\s+(?:the\s+)?)
 const connector=/\s*(?:，?然后|并且|接着|并|再|,?\s+and(?:\s+then)?\s+|,?\s+then\s+)\s*/i;
 export const emergency=t=>/^(?:停|停止|停止操作|全部停止|紧急停止|停止所有操作|stop(?: everything| all| now)?|cancel all)[。.!！]?$/i.test(t.trim());
 export function parseDesktop(input){
+  if(toolRoute(input)==='blocked'||/^(?:打开|启动|开启)(?:它|那个|这个|刚才那个软件)$|^(?:open|launch|start) (?:it|that|something)$/i.test(input.trim()))return null;
   const text=input.trim().replace(/^(?:请帮我|请|帮我|please\s+)/i,'').trim();
   if(!text||/不要|不用|不想|取消|禁止|不许|不需要|不可以|不能|别打开|别启动|\b(?:no|never|not|don['’]?t|cancel|avoid|stop)\b/i.test(text))return null;
   const cmd=text.replace(/[。！.!]$/,'').trim();

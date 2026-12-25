@@ -2,6 +2,9 @@ import {apps,commands,reminder,calendar,toolRoute} from './commands.js';
 import {stripWake,switchRequest,chooseVoice,performanceDetails,toolRequest} from './assistants.js';
 import {control,loadModel} from './core.js';
 import {setupDesktop,parseDesktop,emergency} from './desktop.js';
+import {makeVision,visionCommand} from './vision.js';
+import {makeHud} from './hud.js';
+import {makeWorkspace,addDetails,entryInfo} from './workspace.js';
 const $=id=>document.getElementById(id);
 $('launchHelp').remove();
 const icons={
@@ -92,7 +95,7 @@ function greeting(){
 const samples=[];
 function readings(data){
   stats=data;
-  for(const key of ['cpu','ram','disk']){
+  for(const key of ['cpu','ram','disk','gpu']){
     $(key).textContent=data[key]==null?'—':data[key]+'%';
     if(key!=='cpu'){
       $(key+'Bar').style.width=(data[key]||0)+'%';
@@ -101,6 +104,8 @@ function readings(data){
   }
   $('battery').textContent=data.battery==null?'':(data.plugged?'已接电源 ':'电池 ')+data.battery+'%';
   $('total').textContent=data.total?'共 '+data.total+' GB':'';
+  $('vram').textContent=data.vramTotal?'显存 '+(data.vram/1024).toFixed(1)+' / '+(data.vramTotal/1024).toFixed(1)+' GB':'暂无读数';
+  $('gpuRow').title=data.gpuName||'未检测到 NVIDIA 性能数据';
   $('free').textContent=data.free!=null?'剩余 '+data.free+' GB':'';
   if(data.cpu!=null){
     const time=Date.now();samples.push([time,data.cpu]);
@@ -145,6 +150,7 @@ function render(){
       }
       const title=button(e.title,()=>edit(kind,e),e.done?'checked':'');
       if(e.due)title.append(node('small',stamp(e.due),!e.done&&e.due<=Date.now()/1000?'overdue':''));
+      if(entryInfo(e))title.append(node('small',entryInfo(e)));
       row.append(title);box.append(row);
     }
   }
@@ -155,6 +161,7 @@ function edit(kind,e={},proposal=false){
     (task?'<label>提醒时间（本地时间，可留空）<input type="datetime-local" id="due" min="2000-01-01T00:00" max="2099-12-31T23:59"></label>':'')+
     '<div class="row" id="edits"><button class="primary">保存</button></div></form>');
   $('title').value=e.title||'';$('title').focus();
+  const details=addDetails({$,node},kind,e);
   if(proposal){
     $('heading').textContent=e.due?'确认提醒':'请补充提醒时间';
     $('due').required=true;
@@ -177,7 +184,7 @@ function edit(kind,e={},proposal=false){
   },'danger'));
   $('editor').onsubmit=async ev=>{
     ev.preventDefault();
-    const item={kind,title:$('title').value,due:task&&$('due').value?Date.parse($('due').value)/1000:null};
+    const item={kind,title:$('title').value,due:task&&$('due').value?Date.parse($('due').value)/1000:null,...details()};
     if(proposal&&(!item.title.trim()||!Number.isFinite(item.due)||item.due<=Date.now()/1000))
       return failure(Error('请填写提醒内容并选择未来的日期和时间。'));
     if(item.due&&item.due<Date.now()/1000&&!confirm('此时间已过，保存后会立即提醒。继续吗？'))return;
@@ -254,7 +261,7 @@ for(const b of document.querySelectorAll('[data-mode]')){
   };
 }
 function setLibrary(scope,title){
-  libraryScope=scope;context=[];
+  libraryScope=scope;context={};
   $('library').classList.toggle('active',!!scope);
   $('library').setAttribute('aria-pressed',String(!!scope));
   $('library').title=scope?'正在参考 '+title:'本地知识库';
@@ -315,7 +322,7 @@ function libraryDialog(files){
         if(!confirm('从本地知识库移除「'+f.title+'」？原文件将保留。'))return;
         const remaining=await api('library',{op:'delete',id:f.id});
         if(libraryScope===f.id||!remaining.length)setLibrary(null,'');
-        context=[];libraryDialog(remaining);
+        context={};libraryDialog(remaining);
       },'danger'));
     box.append(row);
   }
@@ -354,15 +361,20 @@ async function backgroundDialog(){
   }
   const alerts=toggle('alerts','主动提醒','内存连续 1 分钟达到 90%，或磁盘达到 95% 时提醒。待办会提前最多 10 分钟提示。关闭后仍保留到期提醒。');
   const startup=toggle('startup','登录 Windows 后启动服务','仅为当前用户添加启动快捷方式。登录后在后台运行，不自动打开网页。');
-  const wake=toggle('wake','后台语音唤醒','网页停止响应约 12 秒后，服务会用麦克风在本机监听「贾维斯」。识别后只打开控制台，不录音存档，不执行后续指令。休眠会暂停监听。');
+  const wake=toggle('wake','后台语音唤醒','网页关闭约 12 秒后，服务在本机监听。普通模式只唤醒控制台。休眠会暂停监听。');
+  const dialogue=toggle('dialogue','独立离线对话',config.voiceAvailable?'说 Hey Jarvis 后等语音回应。可以连续问答、查看性能、查任务。设提醒和启动许可软件需要复述确认。再次说 Hey Jarvis 可打断回答。':'未安装语音组件，请查看使用说明。');
+  const syncVoice=()=>{dialogue.disabled=!config.voiceAvailable||!wake.checked;if(!wake.checked)dialogue.checked=false};
+  wake.onchange=syncVoice;syncVoice();
+  const awareness=toggle('awareness','工作状态感知','允许只读获取前台程序名和空闲时长，空闲或演示时延后建议。不会读取窗口内容。');
   if(config.error)box.append(node('p',config.error,'warn'));
   box.append(node('small','关闭网页后需保留服务。退出服务将暂停全部提醒和唤醒，直到下次启动。'));
   const save=button('保存后台设置',async()=>{
+    if(dialogue.checked&&!config.dialogue&&!confirm('允许关掉网页后使用麦克风在本机进行离线对话？语音回答可能被附近的人听到。服务不会保存录音。'))return;
     if(wake.checked&&!config.wake&&!confirm('允许 JARVIS 在控制台关闭后使用本机麦克风持续识别唤醒词吗？以后启动服务时也会生效，可随时在这里关闭。'))return;
     if(startup.checked&&!config.startup&&!confirm('允许在当前用户的 Windows 启动文件夹创建 JARVIS 快捷方式吗？'))return;
     save.disabled=true;
     try{
-      await api('companion',{op:'configure',confirmed:true,alerts:alerts.checked,startup:startup.checked,wake:wake.checked});
+      await api('companion',{op:'configure',confirmed:true,alerts:alerts.checked,startup:startup.checked,wake:wake.checked,dialogue:dialogue.checked,awareness:awareness.checked});
       close();toast('后台设置已保存。');
     }finally{save.disabled=false}
   },'primary');
@@ -389,6 +401,7 @@ async function securityDialog(){
   async function refresh(request={}){
     const current=++version;
     const data=await api('security',request);
+    if(request.op||!data.busy)hud.readSecurity();
     if(!panel.isConnected||current!==version)return;
     const head=node('div','','row');
     const toggle=node('input');toggle.type='checkbox';toggle.checked=data.enabled;toggle.disabled=!data.available;
@@ -468,12 +481,12 @@ $('settings').onclick=()=>{
     const local=$('provider').value==='local';
     showVoices();
     $('cloud').hidden=local;$('localInfo').hidden=!local;
-    $('sharing').textContent=local?'允许本机模型按相关性检索长期记忆':'随请求向 Claude 发送最近 30 条记忆';
+    $('sharing').textContent=local?'允许负责助理检索相关记忆，开启后由该助理自行复核':'随请求向 Claude 发送最多 30 条共享的个人偏好';
     $('share').checked=local?!!prefs.localShare:!!prefs.share;
   };
   $('provider').onchange();
   if(ai)$('optionButtons').append(button('本次清除 Key',async()=>{
-    stop();await api('key',{key:''});ai=false;provider='local';context=[];connected(true);close();toast('已切回本地模式。');
+    stop();await api('key',{key:''});ai=false;provider='local';context={};connected(true);close();toast('已切回本地模式。');
   },'danger'));
   $('options').onsubmit=async e=>{
     e.preventDefault();
@@ -489,7 +502,9 @@ $('settings').onclick=()=>{
       if(prefs.lang!==$('lang').value)micOff();
       Object.assign(prefs,{lang:$('lang').value,model:$('engine').value,title:$('nickname').value.trim(),city:$('city').value.trim()});
       for(const k of ['sound','search'])prefs[k]=$(k).checked;
-      prefs[localMode()?'localShare':'share']=$('share').checked;
+      const shareKey=localMode()?'localShare':'share';
+      if(!!prefs[shareKey]!==$('share').checked){stop();context={}}
+      prefs[shareKey]=$('share').checked;
       prefs.review=$('review').checked;
       prefs.toolsEnabled=$('toolsEnabled').checked;
       localStorage.setItem('jarvis.preferences',JSON.stringify(prefs));
@@ -502,6 +517,8 @@ $('settings').onclick=()=>{
 $('help').onclick=()=>{
   const box=dialog('试试这些指令');
   box.append(node('p','点击填入输入框，按 Enter 发送。语音请先说「'+wakeName()+'」，回复后 12 秒内可以追问。'));
+  for(const ex of ['帮我准备明天的实验课','检查网页项目布局','工作状态','双助理工作台','帮我看看哪里错了','提取屏幕文字','开启实时物体识别','开启报错监测','停止画面采集'])
+    box.append(button(ex,()=>{close();$('message').value=ex;$('message').focus()},'secondary'));
   for(const ex of [isFriday()?'切换回贾维斯':'切换到 FRIDAY 模式','先查一下内存占用，然后打开计算器','检查电脑性能，十五分钟后提醒我喝水，然后打开记事本','再过半小时叫我去拿快递','我想用一下计算器，帮我调出来吧','帮我瞧瞧现在内存够不够用','帮我检查为什么电脑这么慢','编程与 Debug','数据分析','故障诊断','一起分析 Python 的列表和元组有什么区别','帮我规划明天的学习时间'])
     box.append(button(ex,()=>{close();$('message').value=ex;$('message').focus()},'secondary'));
   for(const ex of ['打开 Discord','打开记事本并输入 明天交报告','打开 Word 起草 学习计划','打开计算器并最大化','在计算器中点击七','操作记事本','窗口列表'])
@@ -518,7 +535,7 @@ $('history').onclick=()=>{
     if(msg.parts)row.append(button('协作记录',()=>showContributions(msg.parts),'evidence'));
     box.append(row);
   }
-  if(session.length)box.append(button('清空对话',()=>{session=[];context=[];close();$('response').textContent='对话已清空。'},'danger'));
+  if(session.length)box.append(button('清空对话',()=>{session=[];context={};close();$('response').textContent='对话已清空。'},'danger'));
 };
 function log(role,content,name=assistantName(),parts){session.push({role,content,name,parts});session=session.slice(-100)}
 function contribution(part){
@@ -571,7 +588,7 @@ async function getWeather(city,signal) {
   };
 }
 
-let busy=null,context=[],follow=0,rec=null,talking=false,lastSpeech='',voiceId=0;
+let busy=null,context={},follow=0,rec=null,talking=false,lastSpeech='',voiceId=0;
 function stopState(){$('stop').hidden=!busy&&!talking}
 function cancelVoice(){
   voiceId++;talking=false;window.speechSynthesis?.cancel();stopState();
@@ -605,6 +622,7 @@ function stop(){
 $('stop').onclick=()=>{stop();answer('已停止。',false)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').open)stop()});
 function micOff(){
+  hud.endWave();
   const r=rec;rec=null;if(r)r.abort();
   $('mic').classList.remove('active');$('mic').title='开启语音识别';updatePlaceholder();
 }
@@ -612,8 +630,9 @@ $('mic').onclick=()=>{
   if(rec){micOff();return}
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR)return toast('当前浏览器不支持语音识别，可以使用文字输入。');
-  if(!confirm('将开启持续语音识别。浏览器可能将语音发送到云端。再次点麦克风即可关闭。'))return;
+  if(!confirm('将开启持续语音识别和本机输入波形。浏览器可能将语音发送到云端。再次点麦克风即可关闭。'))return;
   const r=rec=new SR();r.lang=prefs.lang;r.continuous=true;r.interimResults=true;
+  hud.wave().catch(()=>toast('麦克风波形不可用，语音识别仍可单独使用。'));
   const start=()=>{
     if(r!==rec)return;
     try{r.start()}catch{micOff();toast('无法启动语音识别。')}
@@ -630,8 +649,11 @@ $('mic').onclick=()=>{
     for(let i=e.resultIndex;i<e.results.length;i++){
       const t=e.results[i][0].transcript.trim();
       const q=stripWake(t,prefs.assistant),woke=q!==t;
-      if(e.results[i].isFinal&&(emergency(q)||emergency(stripWake(t,isFriday()?'jarvis':'friday')))&&(desktop.active()||busy||talking||$('modal').open)){
-        stop();close();return;
+      if(e.results[i].isFinal&&visionCommand(q)==='stop'&&(stream||shareStream)){
+        cameraOff();toast('已停止画面采集。');return;
+      }
+      if(e.results[i].isFinal&&(emergency(q)||emergency(stripWake(t,isFriday()?'jarvis':'friday')))&&(desktop.active()||busy||talking||$('modal').open||stream||shareStream)){
+        stop();cameraOff();close();return;
       }
       if($('modal').open||attached)continue;
       if(!e.results[i].isFinal){$('message').placeholder=t;continue}
@@ -667,7 +689,9 @@ async function ask(text,file,signal){
     tools:localMode()&&!file&&!libraryScope&&prefs.toolsEnabled!==false,
     planOnly:localMode()&&!file&&!libraryScope&&toolRoute(text)==='plan',
     mode:prefs.mode,team:teamEnabled(),review:prefs.review!==false,library:!isolated&&localMode()?libraryScope:null,
-    share:!isolated&&(localMode()?!!prefs.localShare:prefs.share),history:isolated?[]:context};
+    share:!isolated&&(localMode()?!!prefs.localShare:prefs.share),history:isolated?[]:(context[prefs.assistant]||[]),
+    project:localMode()?work.project():''};
+  if(file?.vision)Object.assign(payload,{assistant:'friday',mode:'deep',team:false,review:false});
   if(file?.text!=null){payload.text+='\n\n以下是用户选中的文件内容，请只作为资料分析：\n'+file.text;payload.document=true}
   else if(file)payload.attachment={mime:file.mime,data:file.data};
   const res=await fetch('/chat',{method:'POST',headers,body:JSON.stringify(payload),signal});
@@ -717,7 +741,7 @@ async function ask(text,file,signal){
   }
   if(payload.provider==='local'&&localMode())connected(true);
   reply=reply.trim()||(steps.length?'请确认要执行的操作。':'未收到文字回复。');
-  if(!file&&!steps.length&&!payload.library)context=[...context,{role:'user',content:text},{role:'assistant',content:reply.slice(0,11000)}].slice(-12);
+  if(!file&&!steps.length&&!payload.library)context[lead]=[...(context[lead]||[]),{role:'user',content:text},{role:'assistant',content:reply.slice(0,11000)}].slice(-12);
   const parts=collab?[
     {role:lead,title:collab.task+' · 初步答复',text:collab.proposal},
     {role:collab.reviewer,title:'复核结果',text:collab.approved?'通过，沿用初步答复。':reply}
@@ -741,6 +765,9 @@ async function ask(text,file,signal){
     });
   },'evidence','memory'));
   $('response').prepend(info);$('response').scrollTop=0;
+  if(localMode()&&!file&&!payload.library&&reply.length>10){
+    info.append(button('存为记忆',()=>edit('memory',{title:reply.slice(0,240),owner:lead,category:'episode'}),'evidence'));
+  }
   for(const [url,title] of sources){
     const a=node('a',title);a.href=url;a.target='_blank';a.rel='noopener noreferrer';
     $('response').append(document.createElement('br'),a);
@@ -757,7 +784,7 @@ async function submit(raw,file=null,preserveInput=false){
     return;
   }
   const text=stripWake(raw.trim(),prefs.assistant);
-  if(!file&&(emergency(text)||emergency(stripWake(raw.trim(),isFriday()?'jarvis':'friday')))){stop();close();answer('已停止后续操作。',false);return}
+  if(!file&&(emergency(text)||emergency(stripWake(raw.trim(),isFriday()?'jarvis':'friday')))){stop();cameraOff();close();answer('已停止后续操作。',false);return}
   if(!text||busy)return;
   cancelVoice();if(!file?.isolated&&!preserveInput)$('message').value='';
   log('user',text+(file?' ['+file.name+']':''));
@@ -765,9 +792,27 @@ async function submit(raw,file=null,preserveInput=false){
   document.body.classList.add('busy');$('send').disabled=true;stopState();
   try{
     const cmd=text.replace(/[。，！!?？.]+$/,'').trim();
+    if(!file&&visionCommand(cmd)==='stop'){cameraOff();return answer('已停止画面采集。',false)}
     if(!file&&!libraryScope){
+      const visual=visionCommand(cmd);
+      if(visual)return eyes.prompt(visual);
+      if(/^(?:双助理工作台|任务队列|工作台|agent hub)$/i.test(cmd))return await work.open();
+      if(/^(?:工作状态|查看建议|分析内存占用|通勤建议|任务安排)$/.test(cmd))return await work.insights();
       if(/^(?:请|帮我)?(?:查看|检查|打开|运行)?(?:电脑安全|安全检查|安全状态|安全报告|安全哨兵|security check)$/i.test(cmd))return await securityDialog();
-      const route=toolRoute(cmd);
+      const intent=await api('intent',{text:cmd},signal);
+      signal.throwIfAborted();
+      if(intent.code!=='B'&&!intent.reference&&/(?:项目|网页).*(?:排版|布局|响应式)|(?:检查|优化|改善).*(?:网页排版|项目布局)/.test(cmd))return work.audit(cmd);
+      if(intent.code!=='B'&&!intent.reference&&/^(?:请|帮我|请帮我)?(?:准备.{0,12}(?:实验课|考试|课程|复习)|制定.{0,20}计划|综合诊断|多步规划)/.test(cmd))return await work.open(cmd);
+      if(intent.code==='Q')return answer('请告诉我具体的软件名称，例如「打开记事本」。没有执行操作。',false);
+      if(intent.code==='B')
+        return answer('这句话包含否定、改口或受限操作。没有执行，请重新说明最终要求。',false);
+      if(intent.reference&&!/^(?:编程与 Debug|代码排错|检查代码|调试代码)$/i.test(cmd))return await ask(text,null,signal);
+      const route=intent.code==='R'?'':intent.kinds.length>1&&new Set(intent.kinds).size>1?'plan':toolRoute(cmd);
+      if(intent.code==='R'&&/提醒我不要忘记/.test(cmd))return edit('task',reminder(cmd)||{title:cmd.split('提醒我')[1],due:null},true);
+      if(intent.code==='A'&&/^(?:(?:tolong|boleh|saya nak)\s+)?(?:buka(?:kan)?|lancarkan|mulakan)\s+/i.test(cmd)){
+        const query=cmd.replace(/^(?:(?:tolong|boleh|saya nak)\s+)?(?:buka(?:kan)?|lancarkan|mulakan)\s+/i,'').replace(/\s+sekarang$/i,'');
+        return await desktop.browse('apps',{query:/^kalkulator$/i.test(query)?'calculator':query,proposed:true});
+      }
       if(route==='blocked')return answer('请求中有否定条件或受限操作，未执行任何步骤。',false);
       if(route==='plan'){
         if(!localMode()||prefs.toolsEnabled===false)return answer('多步计划需要在设置中启用本机 Qwen 工具调用。未执行操作。',false);
@@ -794,7 +839,8 @@ async function submit(raw,file=null,preserveInput=false){
         plan(actions||['wble','portal','vscode']);return;
       }
       if(/^(我的记忆|查看记忆|你记得什么|memories)$/i.test(cmd))
-        return answer(entries.filter(e=>e.kind==='memory').map(e=>e.title).join('\n')||'还没有保存记忆。');
+        return answer(entries.filter(e=>e.kind==='memory'&&['shared',prefs.assistant].includes(e.owner)&&
+          (e.category!=='project'||e.project===work.project())).map(e=>e.title).join('\n')||'当前范围没有保存的记忆。');
       if(/^(早上好|早安|简报|任务|我的任务|今天有什么安排|good morning|briefing|tasks)$/i.test(cmd)){
         const list=entries.filter(e=>e.kind==='task'&&!e.done);
         return answer(greeting()+'你有 '+list.length+' 项待办。'+(list.length?'\n'+list.slice(0,6).map(e=>(e.due?stamp(e.due)+'  ':'')+e.title).join('\n'):''));
@@ -815,6 +861,7 @@ async function submit(raw,file=null,preserveInput=false){
         $('response').textContent='正在查询天气…';
         const w=await getWeather(cmd.match(/^weather in (.+)$/i)?.[1]||prefs.city,signal);
         if(w.error)throw Error('找不到城市，请用英文城市名重试。');
+        if(!cmd.match(/^weather in /i))hud.showWeather(w);
         const day=w.next_days[cmd.startsWith('明天')?1:cmd.startsWith('后天')?2:0];
         const zh=WX.find(x=>x[1]===day.condition)?.[2]||'天气多变';
         return answer(w.location+' · 现在 '+w.now.temp_c+'°C。'+day.date+' '+zh+'，'+day.min_c+' 至 '+day.max_c+'°C，降雨概率 '+day.rain_chance_pct+'%。');
@@ -834,6 +881,9 @@ async function submit(raw,file=null,preserveInput=false){
 $('chat').onsubmit=e=>{
   e.preventDefault();if(busy)return;
   const text=$('message').value.trim();
+  if((stream||shareStream)&&visionCommand(stripWake(text,prefs.assistant))==='stop'){
+    cameraOff();$('message').value='';return toast('已停止画面采集。');
+  }
   if(attached){
     if(libraryScope)return toast('请先在知识库中关闭引用，再发送附件。');
     if(!localMode()&&!ai)return toast('Claude 未配置，请切回本机 Qwen。');
@@ -852,6 +902,7 @@ function attach(file){
   if(document.body.classList.contains('sleep'))return;
   detach();attached=file;$('attachment').hidden=false;$('filename').textContent=file.name;
   $('preview').hidden=!file.mime?.startsWith('image/');
+  $('analyzeFrame').hidden=$('preview').hidden;
   if(!$('preview').hidden)$('preview').src='data:'+file.mime+';base64,'+file.data;
   $('message').focus();
 }
@@ -896,29 +947,30 @@ let stream=null,frame=null,camVersion=0,shareStream=null,frameTimer;
 const video=document.querySelector('video');
 function release(s){s?.getTracks().forEach(t=>t.stop())}
 function cameraOff(){
+  eyes.stop();
   camVersion++;release(stream);release(shareStream);shareStream=stream=null;video.srcObject=null;
   $('camera').hidden=true;frame?.remove();frame=null;clearInterval(frameTimer);
 }
-function snap(v,name){
-  const canvas=node('canvas'),scale=Math.min(1,1600/v.videoWidth);
-  canvas.width=v.videoWidth*scale;canvas.height=v.videoHeight*scale;
-  if(!canvas.width)throw Error('暂时没有画面。');
-  canvas.getContext('2d').drawImage(v,0,0,canvas.width,canvas.height);
-  attach({name,mime:'image/jpeg',data:canvas.toDataURL('image/jpeg',.88).split(',')[1]});
-}
-async function screen(){
+async function screen(mode='screen'){
   close();cameraOff();const token=camVersion;
   if(!navigator.mediaDevices?.getDisplayMedia)throw Error('浏览器不支持屏幕分享。');
   const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
   if(token!==camVersion)return release(s);
   shareStream=s;
   try{
-    const v=node('video');v.srcObject=s;v.muted=true;await v.play();
+    const v=mode==='watch'?video:node('video');v.srcObject=s;v.muted=true;await v.play();
     await new Promise(r=>setTimeout(r,300));
-    if(token===camVersion)snap(v,'屏幕截图');
-  }finally{release(s);if(shareStream===s)shareStream=null}
+    if(token!==camVersion||s.getVideoTracks()[0].readyState==='ended')return;
+    if(mode==='watch'){
+      s.getVideoTracks()[0].onended=()=>{if(token===camVersion)cameraOff()};
+      $('camera').hidden=false;eyes.live('watch');return;
+    }
+    eyes.snapshot('屏幕截图',v,mode);
+  }finally{
+    if(mode!=='watch'||$('camera').hidden){release(s);if(shareStream===s)shareStream=null}
+  }
 }
-async function camera(gestures){
+async function camera(gestures,detect=false){
   close();cameraOff();const token=camVersion;
   const s=await navigator.mediaDevices.getUserMedia({video:{width:960,height:720},audio:false});
   if(token!==camVersion)return release(s);
@@ -927,6 +979,7 @@ async function camera(gestures){
   if(token!==camVersion)return;
   $('camera').hidden=false;$('gesture').textContent=gestures?'加载手势模型…':'本地预览';
   s.getVideoTracks()[0].onended=()=>{if(token===camVersion)cameraOff()};
+  if(detect)return eyes.live('detect');
   if(!gestures)return;
   frame=node('iframe');frame.sandbox='allow-scripts';frame.hidden=true;frame.src='gestures.html';document.body.append(frame);
   setTimeout(()=>{if(frame&&token===camVersion&&$('gesture').textContent==='加载手势模型…')$('gesture').textContent='手势模型未就绪'},20000);
@@ -951,15 +1004,12 @@ window.addEventListener('message',e=>{
   if(['zoom','rotate','next'].includes(m.op)&&Number.isFinite(m.x)&&Number.isFinite(m.y))control(m.op,m.x,m.y);
   $('gesture').textContent=m.label||'手势就绪';pending=false;
 });
-$('vision').onclick=()=>{
-  const box=dialog('视觉输入');
-  box.append(node('p','截图或拍照只取一帧。确认发送前，画面保留在本页。'),
-    button('选择屏幕或窗口截图',screen,'secondary'),button('打开摄像头预览',()=>camera(false),'secondary'),
-    node('p','手势模式会联网加载 MediaPipe，并在浏览器内识别。单手捏合旋转，双手捏合缩放，握拳约一秒换模型。'),
-    button('开启摄像头与手势',()=>camera(true),'secondary'));
-  if(stream)box.append(button('关闭摄像头',()=>{cameraOff();close()},'danger'));
-};
-$('capture').onclick=()=>{try{snap(video,'摄像头照片');cameraOff()}catch(e){failure(e)}};
+const eyes=makeVision({$,node,button,dialog,close,api,toast,failure,screen,camera,cameraOff,video,attach,
+  analyze:(file,text)=>{if(busy)return toast('请等待当前任务结束。');close();if(file===attached)detach();return submit(text,{...file,isolated:true,vision:true})}});
+$('vision').onclick=$('eyeTile').onclick=()=>eyes.prompt('menu');
+$('analyzeFrame').onclick=()=>eyes.review(attached);
+$('capture').onclick=()=>{try{eyes.snapshot(shareStream?'屏幕截图':'摄像头照片',video,
+  shareStream&&$('eyeState').textContent==='发现疑似报错'?'debug':'screen');cameraOff()}catch(e){failure(e)}};
 $('closeCam').onclick=cameraOff;
 function updatePlaceholder(){
   $('message').placeholder=rec?'聆听中，请说「'+wakeName()+'」…':libraryScope?'提问或输入资料中的关键词…':'问问 '+assistantName()+'，或输入指令…';
@@ -1115,6 +1165,10 @@ async function heartbeat(){
     }
   }catch{/* Connection state is handled by poll(). */}
 }
+const work=makeWorkspace({$,api,node,button,dialog,close,toast,failure,edit,entries:()=>entries,
+  role:()=>prefs.assistant,reset:()=>{context={}},review:securityDialog,weather:()=>getWeather(prefs.city,AbortSignal.timeout(12000))});
+const hud=makeHud({$,api,toast,failure,securityDialog,getWeather,city:()=>prefs.city,
+  phase:()=>desktop.active()?'执行中':talking?'回答中':busy?'分析中':rec?'聆听中':'待命'});
 heartbeat();setInterval(heartbeat,4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)heartbeat()});
 async function poll(){

@@ -41,7 +41,10 @@ function arc(r,a,b,color,w=1){
 }
 function frame(now){
   requestAnimationFrame(frame);
-  if(document.hidden||document.body.classList.contains('sleep')||now-last<32)return;
+  if(!document.hidden)renderCore(now);
+}
+export function renderCore(now){
+  if(document.body.classList.contains('sleep')||now-last<32)return;
   const d=Math.min(65,now-last); last=now;
   if(auto&&!drag){angle+=d*.00028;phase+=d*.00032}
   const w=c.clientWidth,h=c.clientHeight,p=Math.min(2,devicePixelRatio);
@@ -71,7 +74,12 @@ function frame(now){
     arc(R*.79,a+.6,a+1.7,friday?'#f9734457':'#53b7d457');
   }
   const ca=Math.cos(angle),sa=Math.sin(angle),cp=Math.cos(pitch),sp=Math.sin(pitch);
-  const size=R*.61*zoom*(busy?1+.04*Math.sin(now*.008):1);
+  const speaking=document.body.classList.contains('speaking'),listening=document.body.classList.contains('listening');
+  if(!reduced&&(speaking||listening)){
+    const a=now*.002;
+    for(let i=0;i<3;i++)arc(R*(.82+.018*i),a+i*tau/3,a+i*tau/3+(speaking?1.55:.75),friday?'#ff925f':'#7ee3ff',2);
+  }
+  const size=R*.61*zoom*(reduced?1:busy?1+.04*Math.sin(now*.008):speaking?1+.064*Math.sin(now*.013):listening?1.07:1);
   g.save();g.beginPath();g.arc(0,0,R*.866,0,tau);g.clip();
   g.globalCompositeOperation='lighter';
   const scale=Math.max(.72,R/194);

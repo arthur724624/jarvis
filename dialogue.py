@@ -1,0 +1,83 @@
+"""Background voice session. No unsupervised shell, web or desktop automation."""
+from datetime import datetime
+import re
+import time
+import threading
+import planner
+
+
+class Session:
+    def __init__(self,chat,entries,modify,action,metrics):
+        self.chat,self.entries,self.modify,self.action,self.metrics=chat,entries,modify,action,metrics
+        self.lock=threading.RLock()
+        self.pending=None
+        self.serial=0
+        self.history=[]
+
+    def cancel(self,serial=-1):
+        with self.lock:
+            self.serial=serial
+            self.pending=None
+            self.history=[]
+
+    def current(self,serial):
+        return self.serial==serial
+
+    def reply(self,text,serial):
+        q=text.strip('，。！？.!? \n').lower()
+        with self.lock:
+            if not self.current(serial):
+                return dict(text='已停止。',end=True)
+            pending,self.pending=self.pending,None
+            if q in ('停止','取消','不用了','再见','stop','goodbye','cancel','结束对话'):
+                self.history.clear()
+                return dict(text='好的。',end=True)
+            if q in ('确认执行','确认设置','confirm action','confirm reminder'):
+                if not pending or time.monotonic()>pending[0]:
+                    return dict(text='没有待确认的操作。')
+                _,kind,value=pending
+                if (kind=='task')!=(q in ('确认设置','confirm reminder')):
+                    return dict(text='确认内容不匹配，已取消。')
+                if kind=='task':
+                    if value['due']<=time.time():
+                        return dict(text='时间已过，请重新设置。')
+                    self.modify(dict(op='add',items=[value]))
+                    return dict(text='已设置提醒。')
+                return dict(text=self.action(value))
+            if q in ('几点了','现在几点','现在几点钟','what time is it'):
+                return dict(text=datetime.now().strftime('现在是 %H 点 %M 分。'))
+            if q in ('我的任务','今天的任务','任务列表','my tasks'):
+                tasks=[e['title'] for e in self.entries() if e['kind']=='task' and not e['done']]
+                return dict(text='。'.join(tasks[:5]) or '暂时没有待办。')
+            policy=planner.screen(q)
+            if policy['code'] in ('B','Q') or len(policy['kinds'])>1:
+                return dict(text='没有执行。请一次说一项明确的要求。')
+            if policy['code']=='P':
+                m=self.metrics()
+                return dict(text=f"处理器使用率 {m.get('cpu')}%，内存 {m.get('ram')}%，磁盘 {m.get('disk')}%。")
+            if policy['code']=='A':
+                match=re.fullmatch(r'(?:请|帮我|请帮我|please )?(?:打开|启动|open |launch |buka )\s*(计算器|记事本|calculator|notepad|kalkulator)',q)
+                if not match:
+                    return dict(text='后台仅允许打开计算器或记事本，其他软件请在控制台确认。')
+                name=match[1]
+                self.pending=(time.monotonic()+25,'app','notepad' if name in ('记事本','notepad') else 'calculator')
+                return dict(text='将打开'+name+'。请说确认执行，或取消。')
+            if policy['code']=='R':
+                when=planner.explicit_time(q,datetime.now())
+                title=re.search(r'(?:提醒我|叫我|通知我|remind me in \d+ \w+ to |ingatkan saya dalam \d+ \w+ untuk )(.{1,140})$',text,re.I)
+                if not when or not title:
+                    return dict(text='请重新说出明确的时间和提醒内容，例如十分钟后提醒我喝水。')
+                task=dict(kind='task',due=when,title=title[1])
+                self.pending=(time.monotonic()+35,'task',task)
+                return dict(text=datetime.fromtimestamp(when).strftime('%m月%d日 %H点%M分')+'提醒你'+title[1]+'。请说确认设置，或取消。')
+            history=list(self.history)
+        output=''
+        for chunk in self.chat(dict(text=text,provider='local',assistant='jarvis',history=history,mode='fast',
+                                    tools=False,share=False,team=False,review=False)):
+            if not self.current(serial):
+                return dict(text='已停止。',end=True)
+            output+=chunk.get('text','')
+        with self.lock:
+            if self.current(serial):
+                self.history=(history+[dict(role='user',content=text),dict(role='assistant',content=output[:600])])[-8:]
+        return dict(text=output[:360] or '没有得到回答，请再说一次。')

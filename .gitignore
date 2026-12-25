@@ -11,6 +11,7 @@ jarvis_v3_claude.html
 *.db
 *.db.*
 *.dpapi
+*.jarvis-*.bak
 *.sqlite*
 *.py[cod]
 .venv/
