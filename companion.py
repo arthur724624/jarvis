@@ -155,9 +155,7 @@ class Companion:
 
     def check(self,stats,now):
         with self.lock:
-            if not self.settings['alerts']:
-                return []
-            messages=self.monitor.check(self.connect,stats,now)
+            messages=self.monitor.check(self.connect,stats,now) if self.settings['alerts'] else []
             if self.message and time.monotonic()-self.last_seen>=10:
                 messages.insert(0,self.message)
                 self.message=None

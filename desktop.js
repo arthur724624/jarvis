@@ -87,7 +87,7 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
         const line=node('div',step.label+'…','jobline');
         box.append(line);
         const data=step.local?await runTool(step.local,controller.signal):
-          step.legacy?await api('action',{name:step.legacy},controller.signal):
+          step.legacy?await api('action',{name:step.legacy,confirmed:true},controller.signal):
           await api('desktop',{op:'execute',confirmed:true,step:step.action},controller.signal);
         controller.signal.throwIfAborted();
         line.textContent=step.label+' · '+data.message;
@@ -213,7 +213,7 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
         if(step.due){
           const d=new Date(step.due*1000);
           date.value=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,19);
-        }
+        }else block.append(node('p','这一步要在哪一天、几点提醒你？请补充具体时间。','warn'));
         block.append(title,date);
         fields.push(()=>{
           const due=Date.parse(date.value)/1000;

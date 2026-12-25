@@ -102,6 +102,8 @@ def legacy_propose(text, allowed):
         local_ai.start()
         with local_ai.endpoint('/api/chat',body,timeout=90) as res:
             proposal=json.loads(json.load(res)['message']['content'])
+        if isinstance(proposal,dict) and proposal.get('tool')=='reminder':
+            proposal.update(minutes=0,when='')
         return validate(proposal,allowed,now)
     except (ValueError,KeyError,TypeError,OSError):
         return None
@@ -154,39 +156,107 @@ def number(s):
     return int(s)
 
 
-def explicit_time(text,now):
-    """Resolve explicit clock/duration phrases independently of model arithmetic."""
-    absolute=re.search(rf'(今天|明天|后天)?\s*(早上|上午|下午|晚上|中午|凌晨)?\s*({NUM})'
-                       rf'(?:点|时|[:：])\s*(半|一刻|三刻|{NUM})?',text)
-    if absolute and not re.search(r'小时',absolute[0]):
-        day,period,hour,minute=absolute.groups()
-        h=number(hour)
-        special={'半':30,'一刻':15,'三刻':45}
-        m=special[minute] if minute in special else number(minute)
-        if h>23 or m>59:
-            return 0
-        if period in ('下午','晚上','中午') and h<12:
-            h+=12
-        if period=='凌晨' and h==12:
-            h=0
-        due=now.replace(hour=h,minute=m,second=0,microsecond=0)
-        due+=timedelta(days={'明天':1,'后天':2}.get(day,0))
-        if due<=now and not day:
-            due+=timedelta(days=1)
-        return int(due.timestamp()) if due>now else 0
-    duration=re.search(rf'({NUM}|半)\s*(?:个)?\s*(小时|分钟|刻钟|minutes?(?![a-z])|hours?(?![a-z]))',text,re.I)
-    if duration:
-        n,unit=duration.groups()
-        unit=unit.lower()
-        factor=60 if unit=='小时' or unit.startswith('hour') else 15 if unit=='刻钟' else 1
-        minutes=(.5 if n=='半' else number(n))*factor
-        if factor==60:
-            extra=re.match(rf'\s*(半|{NUM}\s*分钟)',text[duration.end():])
-            if extra:
-                minutes+=30 if extra[1]=='半' else number(extra[1].split('分')[0].strip())
-        if 0<minutes<=525600:
-            return int((now+timedelta(minutes=minutes)).timestamp())
-        return 0
+DAY_OFFSETS={'今天':0,'明天':1,'后天':2,'大后天':3}
+CALENDAR=rf'(?:今天|明天|后天|大后天|(?:下下|下|这|本)(?:个)?(?:周|星期|礼拜)[一二三四五六日天1-7]|(?:\d{{4}}年)?{NUM}月{NUM}[日号]|\d{{4}}-\d{{1,2}}-\d{{1,2}})'
+CLOCK=re.compile(rf'(?P<day>{CALENDAR})?(?P<period>早上|上午|下午|晚上|中午|凌晨|午夜)?'
+                 rf'(?P<hour>{NUM})(?:[:：](?P<digital>\d{{2}})|[点时](?P<minute>半|一刻|三刻|{NUM}分?)?)')
+
+
+def _calendar_date(day,now):
+    if not day or day in DAY_OFFSETS:
+        return now+timedelta(days=DAY_OFFSETS.get(day,0))
+    week=re.fullmatch(r'(下下|下|本|这)个?(?:周|星期|礼拜)([一二三四五六日天1-7])',day)
+    if week:
+        iso=7 if week[2] in '日天' else number(week[2])
+        return now+timedelta(days=week[1].count('下')*7+iso-now.isoweekday())
+    if '-' in day:
+        year,month,date=map(int,day.split('-'))
+    else:
+        year_s,month_s,date_s=re.fullmatch(rf'(?:(\d{{4}})年)?({NUM})月({NUM})[日号]',day).groups()
+        month,date=number(month_s),number(date_s)
+        year=int(year_s) if year_s else now.year+int((month,date)<(now.month,now.day))
+    if not 2000<=year<2100:
+        raise ValueError('日期超出范围')
+    return now.replace(year=year,month=month,day=date)
+
+
+def _clock_time(match,now):
+    day,period=match['day'],match['period']
+    hour=number(match['hour'])
+    minute=match['digital'] or match['minute'] or ''
+    special={'半':30,'一刻':15,'三刻':45}
+    minute=special[minute] if minute in special else number(minute.rstrip('分'))
+    if hour>23 or minute>59 or (period and not 1<=hour<=12):
+        return None
+    date=_calendar_date(day,now)
+    if period=='晚上' and hour==12:
+        # Midnight ends the named evening, including month and year boundaries.
+        date+=timedelta(days=1)
+        hour=0
+    elif period in ('下午','晚上','中午') and hour<12:
+        hour+=12
+    elif period in ('凌晨','午夜','上午') and hour==12:
+        hour=0
+    due=date.replace(hour=hour,minute=minute,second=0,microsecond=0)
+    if due<=now and not day:
+        due+=timedelta(days=1)
+    return int(due.timestamp()) if now<due and due.year<2100 else None
+
+
+def _duration(s):
+    mixed=re.fullmatch(rf'({NUM})个?半小时',s)
+    if mixed:
+        return (number(mixed[1])*60+30)*60
+    rel=re.fullmatch(rf'({NUM}|半)个?(小时|分钟|刻钟|秒钟?|天|minutes?|hours?|seconds?|days?)(半|{NUM}分钟)?',s,re.I)
+    if not rel:
+        return None
+    n,unit,extra=rel.groups()
+    unit=unit.lower().rstrip('s')
+    factor={'小时':3600,'分钟':60,'刻钟':900,'秒':1,'秒钟':1,'天':86400,
+            'minute':60,'hour':3600,'second':1,'day':86400}[unit]
+    seconds=(.5 if n=='半' else number(n))*factor
+    if extra:
+        if factor!=3600:
+            return None
+        seconds+=1800 if extra=='半' else number(extra[:-2])*60
+    return seconds
+
+
+def _join_date_clock(text):
+    # Keep dates with their clocks when voice dictation inserts a comma.
+    return re.sub(r'([周天日号月]|(?:周|星期|礼拜)[一二三四五六1-7])\s*[,，]\s*(?=[上下午晚早凌夜0-9一二三四五六七八九十])',r'\1',text)
+
+
+def explicit_time(text,now,title=''):
+    """Parse one complete time expression. None means the user must supply a time."""
+    s=re.sub(r'\s+','',_join_date_clock(text)).strip('，,。！!?？')
+    english=re.fullmatch(r'(?:please)?remindmein(\d+(?:seconds?|minutes?|hours?|days?))(?:to.*)?',s,re.I)
+    if english:
+        s=english[1]
+    else:
+        # Ignore the task title, never unmatched calendar words before the clock.
+        s=re.sub(r'^(?:请|帮我|麻烦你|给我|设置一个|设一个|设个|设置|定个|在|再过|过)+','',s)
+        # For "提醒我明天三点交报告" only remove a verbatim task suffix.
+        initial=re.match(r'^(?:提醒我|通知我|叫我|喊我|提示我)(?:在|再过|过)?',s)
+        if initial:
+            s=s[initial.end():]
+            suffix=re.sub(r'\s+','',title)
+            if suffix and s.endswith(suffix):
+                s=s[:-len(suffix)]
+        else:
+            s=re.split(r'提醒|通知我|叫我|喊我|提示我|闹钟|倒计时',s,maxsplit=1)[0]
+        s=re.sub(r'(?:记得|别忘了|请|帮我|的|，|,)+$','',s)
+    if re.search(r'晚一点|早一点|迟一点|晚点|早点|稍后|一会儿?|等会|过会|左右|大概|差不多',s):
+        return None
+    try:
+        match=CLOCK.fullmatch(s)
+        if match:
+            return _clock_time(match,now)
+        duration=_duration(re.sub(r'(?:以后|之后|后)$','',s))
+        if duration and 0<duration<=366*86400:
+            return int((now+timedelta(seconds=duration)).timestamp())
+    except (ValueError,OverflowError,OSError):
+        return None
     return None
 
 
@@ -211,26 +281,22 @@ def validated_calls(calls,allowed,now,text=''):
             minutes=int(minutes)
         intent=dict(tool=kind,argument=args.get('title' if kind=='reminder' else 'app'),
                     minutes=minutes,when=args.get('when',''))
-        if kind=='reminder' and text and sum(
-                isinstance(c,dict) and isinstance(c.get('function'),dict)
-                and c['function'].get('name')=='set_reminder' for c in calls)==1:
-            given=explicit_time(text,now)
-            if given is not None:
-                intent.update(minutes=0,when='')
-        else:
-            given=None
+        # The model can propose a title, but it cannot supply a missing date.
+        if kind=='reminder' and text:
+            intent.update(minutes=0,when='')
         step=validate(intent,allowed,now)
         if not step:
             return []
-        if given is not None:
-            step['due']=given or None
-        if step not in steps:
+        if kind=='reminder' and text:
+            step['due']=explicit_time(text,now,step['title'])
+        if kind=='reminder' or step not in steps:
             steps.append(step)
     return steps
 
 
 def ordered_requests(text):
     """Only split clauses that name independent actions. Do not launch a reminder's subject."""
+    text=_join_date_clock(text)
     clauses=re.split(r'(?:然后|接着|顺便|同时|并且|，|,|；|;|。|\bthen\b|\band\b|(?:并|和|再)(?=过|打开|查|提醒|启动))',text,flags=re.I)
     return [(c.strip(),names) for c in clauses if (names:=candidates(c.strip()))]
 
@@ -268,9 +334,7 @@ def assemble(text,allowed,now,calls,retry):
                 return dict(tool='incomplete')
             for (clause,_),step in zip(parts,steps):
                 if step['tool']=='reminder':
-                    given=explicit_time(clause,now)
-                    if given is not None:
-                        step['due']=given or None
+                    step['due']=explicit_time(clause,now,step['title'])
     if not calls:
         return None
     if not steps:
@@ -290,8 +354,6 @@ def propose(text,allowed):
             return dict(tool='incomplete')
         fallback=legacy_propose(text,allowed)
         if fallback and fallback['tool']=='reminder':
-            given=explicit_time(text,now)
-            if given is not None:
-                fallback['due']=given or None
+            fallback['due']=explicit_time(text,now,fallback['title'])
         return fallback
     return assemble(text,allowed,now,calls,native_calls)

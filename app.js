@@ -84,7 +84,7 @@ function tick(){
   $('clock').textContent=now.toLocaleTimeString('en-GB');
 }
 tick();setInterval(tick,1000);
-const stamp=d=>new Date(d*1000).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+const stamp=d=>new Date(d*1000).toLocaleString('zh-CN',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function greeting(){
   const h=new Date().getHours();
   return (h<6?'夜深了':h<12?'早上好':h<18?'下午好':'晚上好')+'，'+prefs.title+'。';
@@ -156,10 +156,16 @@ function edit(kind,e={},proposal=false){
     '<div class="row" id="edits"><button class="primary">保存</button></div></form>');
   $('title').value=e.title||'';$('title').focus();
   if(proposal){
-    $('heading').textContent='确认提醒';
+    $('heading').textContent=e.due?'确认提醒':'请补充提醒时间';
     $('due').required=true;
     $('due').parentElement.firstChild.nodeValue='提醒时间（本地时间，必填）';
-    $('editor').prepend(node('p','核对日期和时间后再保存，关闭即可取消。','warn'));
+    const hint=e.due?'核对日期和时间后再保存，关闭即可取消。':'你想在哪一天、几点收到提醒？请填写具体日期和时间，再确认保存。';
+    $('editor').prepend(node('p',hint,'warn'));
+    if(!e.due){
+      $('title').placeholder='要提醒你做什么？';
+      if(e.title)$('due').focus();
+      answer(hint);
+    }
     $('due').step='1';
     $('edits').append(button('取消',()=>{close();answer('已取消，未设置提醒。',false)},'secondary'));
   }
@@ -172,6 +178,8 @@ function edit(kind,e={},proposal=false){
   $('editor').onsubmit=async ev=>{
     ev.preventDefault();
     const item={kind,title:$('title').value,due:task&&$('due').value?Date.parse($('due').value)/1000:null};
+    if(proposal&&(!item.title.trim()||!Number.isFinite(item.due)||item.due<=Date.now()/1000))
+      return failure(Error('请填写提醒内容并选择未来的日期和时间。'));
     if(item.due&&item.due<Date.now()/1000&&!confirm('此时间已过，保存后会立即提醒。继续吗？'))return;
     try{await update(e.id?{op:'edit',id:e.id,...item}:{op:'add',items:[item]});close();if(proposal)answer('已设置提醒 · '+stamp(item.due)+' '+item.title,false)}
     catch(err){failure(err)}
@@ -365,6 +373,73 @@ async function backgroundDialog(){
     answer('本机服务已退出。双击 Start-Jarvis.cmd 可以重新启动。',false);
   },'danger'));
 }
+async function securityDialog(){
+  const panel=node('section','','security');
+  dialog('FRIDAY 安全检查').append(panel);
+  panel.textContent='正在读取本机检查结果…';
+  let version=0;
+  function group(title,items){
+    const details=node('details');
+    details.append(node('summary',title));
+    details.addEventListener('toggle',()=>{
+      if(details.open&&details.children.length===1)details.append(node('div',items.join('\n\n'),'inventory'));
+    });
+    return details;
+  }
+  async function refresh(request={}){
+    const current=++version;
+    const data=await api('security',request);
+    if(!panel.isConnected||current!==version)return;
+    const head=node('div','','row');
+    const toggle=node('input');toggle.type='checkbox';toggle.checked=data.enabled;toggle.disabled=!data.available;
+    toggle.onchange=async()=>{
+      toggle.disabled=true;
+      try{await refresh({op:'configure',enabled:toggle.checked,confirmed:true})}
+      catch(e){toggle.checked=data.enabled;toggle.disabled=false;failure(e)}
+    };
+    const label=node('label','','inline');label.append(toggle,'每 5 分钟检查');
+    const scan=button(data.busy?'检查中…':'立即检查',()=>refresh({op:'scan'}),'secondary','pulse');
+    scan.disabled=!data.available||data.busy;
+    head.append(label,scan);
+    panel.replaceChildren(head);
+    panel.append(node('small',!data.available?'需要 Windows PowerShell':data.checked?'上次完成 · '+stamp(data.checked):'尚无检查记录'));
+    if(data.error)panel.append(node('p',data.error,'warn'));
+    const issues=data.rows.filter(r=>r.level==='review');
+    const unknown=data.rows.filter(r=>r.level==='unknown');
+    const summary=data.rows.length?'上次检查有 '+issues.length+' 项需核对，'+unknown.length+' 项无法读取。':'首次检查会记录现有项目，之后对比新增项目。';
+    panel.append(node('p','JARVIS · '+summary+' 新增不代表有害。这里只读检查，不会删除文件、断网或更改系统设置。','brief'));
+    if(data.recent.length)panel.append(group('本次运行的提醒记录 · '+data.recent.length,
+      data.recent.map(r=>[stamp(r.time),r.summary,...r.changes].join('\n'))));
+    for(const row of [...issues,...unknown,...data.rows.filter(r=>r.level==='info')]){
+      const section=node('article');
+      section.append(node('small',row.label),node('div',row.summary,row.level==='info'?'':'warn'));
+      if(row.advice)section.append(node('p',row.advice));
+      if(row.details.length)section.append(group('查看清单 · '+row.details.length,row.details));
+      panel.append(section);
+    }
+    const storage=node('article');
+    storage.append(node('small','本机数据库 · jarvis.db'));
+    if(data.database.encrypted)storage.append(node('div','已使用当前 Windows 账号加密'));
+    else{
+      storage.append(node('div','尚未加密','warn'));
+      if(data.database.supported){
+        storage.append(node('p','加密后通常仅本机当前 Windows 账号能打开。会保留一份同账号加密备份。'));
+        const encrypt=button('加密本机数据库',async()=>{
+          if(!confirm('确定加密 jarvis.db？请先关闭其他数据库程序。任务、记忆、知识库和备份将绑定当前 Windows 账号，重装系统或丢失账号后可能无法恢复。'))return;
+          encrypt.disabled=true;
+          try{
+            await api('encrypt',{op:'encrypt',confirmed:true});
+            toast('已加密并保留加密备份。');await refresh();
+          }finally{encrypt.disabled=false}
+        },'secondary');
+        storage.append(encrypt);
+      }else storage.append(node('p','加密需要 Windows 和支持 SQLite 序列化的 Python 3.11+。'));
+    }
+    panel.append(storage);
+    if(data.busy)setTimeout(()=>{if(panel.isConnected&&version===current)refresh().catch(failure)},1500);
+  }
+  await refresh();
+}
 $('settings').onclick=()=>{
   dialog('控制台设置','<form id="options"><label>称呼<input id="nickname" maxlength="18" required></label><label>天气城市（建议英文）<input id="city" maxlength="64" required></label>'+
   '<label>语音识别<select id="lang"><option value="zh-CN">普通话</option><option value="en-US">English</option><option value="ms-MY">Bahasa Melayu</option></select></label>'+
@@ -388,6 +463,7 @@ $('settings').onclick=()=>{
   $('review').checked=prefs.review!==false;
   $('toolsEnabled').checked=prefs.toolsEnabled!==false;
   $('body').prepend(button('主动提醒与后台唤醒',backgroundDialog,'secondary','pulse'));
+  $('body').prepend(button('FRIDAY 安全检查',securityDialog,'secondary','pulse'));
   $('provider').onchange=()=>{
     const local=$('provider').value==='local';
     showVoices();
@@ -620,8 +696,9 @@ async function ask(text,file,signal){
       if(chunk.text){
         reply+=chunk.text;view.textContent=reply;view.className=reply.length>80?'long':'';
       }
-      if(chunk.actions)steps=chunk.actions;
-      if(chunk.url)sources.set(chunk.url,chunk.title);
+      if(chunk.actions&&payload.provider==='claude'&&!file&&!payload.search&&!payload.share&&!payload.history.length&&!libraryScope)
+        steps=chunk.actions;
+      if(typeof chunk.url==='string'&&chunk.url.startsWith('https://'))sources.set(chunk.url,chunk.title);
       if(chunk.done)done=true;
     }
   }
@@ -689,6 +766,7 @@ async function submit(raw,file=null,preserveInput=false){
   try{
     const cmd=text.replace(/[。，！!?？.]+$/,'').trim();
     if(!file&&!libraryScope){
+      if(/^(?:请|帮我)?(?:查看|检查|打开|运行)?(?:电脑安全|安全检查|安全状态|安全报告|安全哨兵|security check)$/i.test(cmd))return await securityDialog();
       const route=toolRoute(cmd);
       if(route==='blocked')return answer('请求中有否定条件或受限操作，未执行任何步骤。',false);
       if(route==='plan'){

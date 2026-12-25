@@ -1,0 +1,154 @@
+"""Windows per-user DPAPI snapshots of the entire SQLite database."""
+from contextlib import closing, contextmanager
+import ctypes as ct
+from ctypes import wintypes as wt
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+import threading
+
+HEADER=b'JARVIS-DPAPI-1\n'
+SUPPORTED=os.name=='nt' and hasattr(sqlite3.Connection,'serialize')
+_lock=threading.Lock()
+
+
+class Blob(ct.Structure):
+    _fields_=[('size',wt.DWORD),('data',ct.c_void_p)]
+
+
+def _dpapi(data,protect):
+    if not SUPPORTED:
+        raise ValueError('加密数据库需要 Windows 和支持 SQLite 序列化的 Python 3.11+。')
+    crypto=ct.WinDLL('crypt32',use_last_error=True)
+    call=crypto.CryptProtectData if protect else crypto.CryptUnprotectData
+    call.argtypes=[ct.POINTER(Blob),ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_void_p,wt.DWORD,ct.POINTER(Blob)]
+    call.restype=wt.BOOL
+    buf=ct.create_string_buffer(data)
+    src=Blob(len(data),ct.addressof(buf))
+    dest=Blob()
+    if not call(ct.byref(src),None,None,None,None,1,ct.byref(dest)):
+        raise ValueError('Windows 无法处理加密数据。请检查当前账号，原数据库已保留。')
+    try:
+        return ct.string_at(dest.data,dest.size)
+    finally:
+        ct.memset(dest.data,0,dest.size)
+        ct.windll.kernel32.LocalFree(ct.c_void_p(dest.data))
+
+
+@contextmanager
+def _exclusive(path):
+    # Serialize each read/modify/replace, including across different --port instances.
+    with _lock:
+        if os.name!='nt':
+            yield
+            return
+        import msvcrt
+        with open(str(path)+'.lock','a+b') as f:
+            f.seek(0)
+            msvcrt.locking(f.fileno(),msvcrt.LK_LOCK,1)
+            try:
+                yield
+            finally:
+                msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
+
+
+def status(path):
+    encrypted=False
+    if path.exists() and path.stat().st_size:
+        with path.open('rb') as f:
+            header=f.read(16)
+        encrypted=header.startswith(HEADER)
+        if not encrypted and header!=b'SQLite format 3\x00':
+            raise ValueError('数据库格式无法识别，已停止写入。')
+    return dict(encrypted=encrypted,supported=SUPPORTED)
+
+
+def _save(path,raw,backup=False):
+    encoded=HEADER+_dpapi(raw,True)
+    with tempfile.NamedTemporaryFile(prefix=path.name+'.',dir=path.parent,delete=False) as out:
+        tmp=Path(out.name)
+    try:
+        with tmp.open('wb') as out:
+            out.write(encoded)
+            out.flush()
+            os.fsync(out.fileno())
+        saved=tmp.read_bytes()
+        if saved!=encoded or _dpapi(saved[len(HEADER):],False)!=raw:
+            raise ValueError('加密数据校验失败，原文件已保留。')
+        if backup:
+            copy=Path(str(path)+'.pre-encryption.dpapi')
+            if not copy.exists():
+                with copy.open('xb') as f:
+                    f.write(saved)
+                    f.flush()
+                    os.fsync(f.fileno())
+            previous=copy.read_bytes()
+            if not previous.startswith(HEADER) or _dpapi(previous[len(HEADER):],False)!=raw:
+                raise ValueError('已有备份与当前数据不同，请先另外保管旧备份。原数据库已保留。')
+        os.replace(tmp,path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def migrate(path):
+    with _exclusive(path):
+        if status(path)['encrypted']:
+            return status(path)
+        if not SUPPORTED or not path.is_file():
+            raise ValueError('需要 Windows 和支持 SQLite 序列化的 Python 3.11+。')
+        if any(Path(str(path)+suffix).exists() for suffix in ('-wal','-shm','-journal')):
+            raise ValueError('检测到 SQLite 日志，请先关闭其他数据库程序并完成恢复。')
+        with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as old:
+            if old.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
+                raise ValueError('数据库完整性检查失败，未迁移。')
+            raw=path.read_bytes()
+        with closing(sqlite3.connect(':memory:')) as check:
+            check.deserialize(raw)
+            if check.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
+                raise ValueError('内存副本校验失败，未迁移。')
+        _save(path,raw,backup=True)
+        return status(path)
+
+
+class Database(sqlite3.Connection):
+    """Callers use closing(connect()) and a transaction context for writes."""
+    def __exit__(self,*exc):
+        result=super().__exit__(*exc)
+        if self.protected and exc[0] is None and (self.total_changes or
+                self.execute('PRAGMA schema_version').fetchone()[0]!=self.version):
+            _save(self.path,self.serialize())
+        return result
+
+    def close(self):
+        try:
+            super().close()
+        finally:
+            if getattr(self,'guard',None):
+                self.guard.__exit__(None,None,None)
+                self.guard=None
+
+
+def connect(path):
+    guard=_exclusive(path)
+    guard.__enter__()
+    db=None
+    try:
+        new=not path.exists()
+        protected=SUPPORTED if new else status(path)['encrypted']
+        db=sqlite3.connect(':memory:' if protected else path,timeout=5,factory=Database)
+        db.row_factory=sqlite3.Row
+        db.protected=protected
+        db.path=path
+        if protected:
+            if not new:
+                db.deserialize(_dpapi(path.read_bytes()[len(HEADER):],False))
+            db.execute('PRAGMA temp_store=MEMORY')
+            db.version=db.execute('PRAGMA schema_version').fetchone()[0]
+        db.guard=guard
+        return db
+    except BaseException:
+        if db is not None:
+            db.close()
+        guard.__exit__(None,None,None)
+        raise

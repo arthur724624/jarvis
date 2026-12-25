@@ -9,6 +9,8 @@ jarvis_v3_claude.html
 *.pem
 *.key
 *.db
+*.db.*
+*.dpapi
 *.sqlite*
 *.py[cod]
 .venv/

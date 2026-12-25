@@ -16,7 +16,8 @@ import os
 from pathlib import Path
 import re
 import shutil
-import sqlite3
+import sentinel
+import vault
 import subprocess
 import threading
 import time
@@ -37,7 +38,7 @@ sys.path.insert(0, str(ROOT / '.local-ai' / 'libs'))
 DB = ROOT / 'jarvis.db'
 STATIC = {'index.html', 'style.css', 'font.css', 'OFL.txt', 'app.js', 'core.js',
           'gestures.html', 'gestures.js', 'commands.js', 'desktop.js', 'assistants.js'}
-KEY = os.getenv('ANTHROPIC_API_KEY', '').strip()
+KEY = os.environ.pop('ANTHROPIC_API_KEY', '').strip()
 MODELS = ('claude-haiku-5-5', 'claude-sonnet-5-5')
 SITES = {
     'wble': 'https://wble.utar.edu.my/', 'portal': 'https://portal.utar.edu.my/',
@@ -51,15 +52,13 @@ SITES = {
 }
 TOOLS = ['vscode', 'calculator', 'notepad', 'volume_up', 'volume_down', 'mute']
 HA_URL = os.getenv('JARVIS_HA_URL', '').rstrip('/')
-HA_TOKEN = os.getenv('JARVIS_HA_TOKEN')
+HA_TOKEN = os.environ.pop('JARVIS_HA_TOKEN',None)
 DEVICES = [s.strip() for s in os.getenv('JARVIS_LIGHTS', '').split(',')
            if re.fullmatch(r'light\.[a-z0-9_]+', s.strip())] if HA_URL and HA_TOKEN else []
 
 
 def connect():
-    db = sqlite3.connect(DB, timeout=5)
-    db.row_factory = sqlite3.Row
-    return db
+    return vault.connect(DB)
 
 
 def setup():
@@ -71,6 +70,7 @@ def setup():
             alerted INTEGER DEFAULT 0)''')
         semantic.setup(db)
         companion.setup(db)
+        sentinel.setup(db)
 
 
 def entries():
@@ -126,6 +126,15 @@ def due_now():
 
 
 background=None
+watch=None
+
+
+def security_notice(message):
+    with background.lock:
+        if not background.paused and time.monotonic()-background.last_seen<10:
+            background.message='\n'.join(filter(None,[background.message,message]))
+            return
+    notify(message,'FRIDAY 安全提醒')
 
 
 def notify(text,title):
@@ -195,6 +204,11 @@ def metrics():
     return result
 
 
+class NoRedirect(http.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+
+
 def action(name):
     if name in SITES:
         os.startfile(SITES[name])
@@ -221,7 +235,7 @@ def action(name):
         req = http.Request(HA_URL + '/api/services/light/' + mode,
                            encode(dict(entity_id=device)),
                            {'Authorization': 'Bearer ' + HA_TOKEN, 'Content-Type': 'application/json'})
-        with http.urlopen(req, timeout=8):
+        with http.build_opener(NoRedirect).open(req, timeout=8):
             return 'Home Assistant 已接受指令。'
     else:
         raise ValueError('操作不在许可列表中。')
@@ -322,13 +336,18 @@ def assign_role(data, text):
     return active, ''
 
 
+def direct_request(data):
+    return not any(data.get(k) for k in ('library','document','attachment','search')) and \
+        '以下是用户选中的文件内容' not in data.get('text','')
+
+
 def local_chat(data):
     text = label(data['text'], 60000)
     mode = data.get('mode','auto')
     if mode not in ('auto','fast','deep'):
         raise ValueError('对话模式无效。')
     library = data.get('library')
-    if not library and not data.get('attachment') and not data.get('document'):
+    if direct_request(data):
         allowed = planner.candidates(text) if data.get('tools') is True else set()
         if allowed:
             yield dict(phase='本机 Qwen 正在选择工具和安排步骤')
@@ -555,7 +574,8 @@ def claude(data):
     history.append(dict(role='user', content=content))
     body = dict(model=model, max_tokens=1800, stream=True, system=system, messages=history)
     tools = []
-    if not data.get('attachment') and not data.get('document') and not data.get('search'):
+    allow_actions=direct_request(data) and not data.get('history') and not data.get('share')
+    if allow_actions:
         tools.append(dict(name='propose_actions', description='Propose up to five local operations explicitly requested by user. Requires separate user approval.',
                           input_schema={'type': 'object', 'properties': {'actions': {'type': 'array', 'items': {
                               'type': 'string', 'enum': list(SITES) + TOOLS}}}, 'required': ['actions']}))
@@ -575,7 +595,7 @@ def claude(data):
             block = ev.get('content_block', {})
             if ev['type'] == 'error':
                 raise ValueError('Claude 返回异常，请稍后重试。')
-            if block.get('name') == 'propose_actions':
+            if allow_actions and block.get('name') == 'propose_actions':
                 plan = ''
             if delta.get('type') == 'input_json_delta' and plan is not None:
                 plan += delta['partial_json']
@@ -608,7 +628,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
-        if self.path != '/gestures.html':
+        if self.path == '/gestures.html':
+            self.send_header('Content-Security-Policy',"sandbox allow-scripts; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+        else:
             self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         if data is not None:
             buf = data if isinstance(data, bytes) else encode(data)
@@ -631,6 +653,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global KEY
         if (not self.local() or self.headers.get('Origin') != 'http://' + self.headers['Host']
+                or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin'
                 or self.headers.get('X-Jarvis') != '1' or self.headers.get_content_type() != 'application/json'):
             self.send({}, 403)
             return
@@ -640,6 +663,12 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 8000000:
                 raise ValueError('请求过大')
             d = json.loads(self.rfile.read(length))
+            if self.path=='/security' and watch:
+                return self.send(dict(**watch.request(d),database=vault.status(DB)))
+            if self.path=='/encrypt':
+                if d.get('confirmed') is not True or d.get('op')!='encrypt':
+                    raise ValueError('请先确认加密和备份。')
+                return self.send(vault.migrate(DB))
             if self.path == '/companion' and background:
                 op=d.get('op','status')
                 if op=='status':
@@ -685,6 +714,8 @@ class Handler(BaseHTTPRequestHandler):
                 KEY = key
                 return self.send(dict(ai=bool(KEY)))
             if self.path == '/action':
+                if d.get('confirmed') is not True:
+                    raise ValueError('请先确认电脑操作。')
                 return self.send(dict(message=action(d['name'])))
             if self.path == '/chat':
                 streaming = True
@@ -735,6 +766,9 @@ if __name__ == '__main__':
             print('Local AI unavailable:', exc, flush=True)
     url = f'http://127.0.0.1:{server.server_port}/'
     background=companion.Companion(connect,url)
+    watch=sentinel.Watch(connect,security_notice)
+    if sentinel.AVAILABLE:
+        threading.Thread(target=watch.run,daemon=True).start()
     threading.Thread(target=reminders, daemon=True).start()
     print('JARVIS   ' + url + '   |   Ctrl+C to stop', flush=True)
     if not args.no_browser:
@@ -744,6 +778,8 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         pass
     finally:
+        watch.stop.set()
+        watch.wake.set()
         background.stop_listener()
         server.server_close()
 

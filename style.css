@@ -81,6 +81,15 @@ dialog::backdrop{background:#010710be;backdrop-filter:blur(6px)}
 .dialogTitle h2{margin:0;font-size:19px}
 #body{padding:20px 24px 24px;display:grid;gap:14px;overflow-wrap:anywhere}
 #body>*{min-width:0}
+.security{display:grid;gap:12px}
+.security>*{min-width:0}
+.security .row{justify-content:space-between}
+.security small,.security summary{color:var(--ice)}
+.security article{padding-top:12px;border-top:1px solid var(--line);display:grid;gap:5px;grid-template-columns:minmax(0,1fr)}
+.security p{margin:0;font-size:14px;line-height:1.65}
+.security .brief{border-left:2px solid var(--ice);padding-left:12px}
+.security summary{cursor:pointer;font-size:14px;padding:5px 0}
+.security .inventory{max-height:240px;overflow:auto;white-space:pre-wrap;font:13px/1.6 Consolas,monospace;background:#0003;padding:10px;border-radius:6px;user-select:text}
 #body label{display:grid;gap:6px;font-size:14px}
 #body label.inline,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 #body form{display:grid;gap:14px;min-width:0}

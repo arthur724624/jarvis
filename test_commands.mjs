@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {stripWake,switchRequest,chooseVoice,performanceReport,toolRequest} from './assistants.js';
 for(const command of ['帮我检查为什么电脑这么慢','电脑为什么这么慢？','性能分析','检查一下我的电脑性能','我的电脑最近很卡','why is my laptop so slow?']){
   assert.equal(toolRequest(command),'performance',command);
@@ -23,6 +24,13 @@ assert.equal(chooseVoice(voices,'jarvis',true,true).name,'Kangkang');
 assert.equal(chooseVoice(voices,'friday',false,true),undefined);
 assert.match(performanceReport({cpu:91,disk:97},[[1000,99],[13000,91]]),/平均 95%，峰值 99%.*磁盘空间紧张/s);
 import {commands,reminder,calendar,toolRoute} from './commands.js';
+const fridayMorning=new Date(2026,11,25,10);
+const reminderCases=JSON.parse(readFileSync(new URL('./reminder_cases.json',import.meta.url),'utf8'));
+for(const [phrase,expected] of reminderCases){
+  assert.deepEqual(reminder(phrase+'提醒我喝水',fridayMorning),
+    {title:'喝水',due:expected?Date.parse(expected)/1000:null},phrase);
+}
+assert.deepEqual(reminder('晚一点提醒我',fridayMorning),{title:'',due:null});
 for(const q of ['先查一下内存占用，然后打开计算器','帮我打开记事本，再过十分钟提醒我休息','半小时后提醒我交作业，顺便查一下磁盘空间','检查电脑性能，十五分钟后提醒我喝水，然后打开记事本']){
   assert.equal(toolRoute(q),'plan',q);
 }

@@ -41,26 +41,71 @@ export function commands(input){
   return actions.length?actions:null;
 }
 
-export function reminder(text,now=new Date()){
-  const rel=text.match(/^(?:请|帮我)?(\d{1,4})\s*(秒钟?|分钟|小时|天)后提醒我\s*(.+)$/)||
-    text.match(/^remind me in (\d{1,4}) (seconds?|minutes?|hours?|days?) (?:to )?(.+)$/i);
-  if(rel){
-    const mul=/秒|second/i.test(rel[2])?1:/分钟|minute/i.test(rel[2])?60:/小时|hour/i.test(rel[2])?3600:86400;
-    return {title:rel[3],due:Math.ceil(+now/1000)+Number(rel[1])*mul};
-  }
-  const abs=text.match(/^(今天|明天|后天)?\s*(早上|上午|下午|晚上)?\s*(\d{1,2})(?:[:：点时](\d{1,2})?分?)\s*提醒我\s*(.+)$/);
-  if(!abs)return null;
-  let hour=Number(abs[3]),minute=Number(abs[4]||0);
-  if(hour>23||minute>59)throw Error('时间无效，请用 24 小时制。');
-  if(['下午','晚上'].includes(abs[2])&&hour<12)hour+=12;
+function timeNumber(s){
+  const digits=s.replace(/[零〇一二两三四五六七八九]/g,c=>'001223456789'['零〇一二两三四五六七八九'.indexOf(c)]);
+  const ten=digits.match(/^(\d?)十(\d?)$/);
+  return ten?Number(ten[1]||1)*10+Number(ten[2]||0):Number(digits);
+}
+
+function localClock(s,now){
+  const match=s.match(/^(?:(今天|明天|后天|大后天)|((?:下下|下|本|这)个?(?:周|星期|礼拜))([一二三四五六日天1-7])|(?:(\d{4})年)?(\d{1,2})月(\d{1,2})[日号])?(早上|上午|下午|晚上|中午|凌晨|午夜)?(\d{1,2})(?:[:：](\d{2})|[点时](?:(半|一刻|三刻)|(\d{1,2})分?)?)$/);
+  if(!match)return null;
+  const [,day,week,weekday,year,month,date,period,h,digital,quarter,m]=match;
+  let hour=Number(h);
+  const minute=quarter?{'半':30,'一刻':15,'三刻':45}[quarter]:Number(digital||m||0);
+  if(hour>23||minute>59||(period&&(hour<1||hour>12)))return null;
   const when=new Date(now);
-  when.setDate(now.getDate()+({明天:1,后天:2}[abs[1]]||0));
-  when.setHours(hour,minute,0,0);
-  if(when<=now){
-    if(abs[1])throw Error('这个时间已过，请重新指定提醒时间。');
-    when.setDate(when.getDate()+1);
+  if(day)when.setDate(when.getDate()+({今天:0,明天:1,后天:2,大后天:3}[day]));
+  if(week){
+    const target=/日|天/.test(weekday)?7:timeNumber(weekday);
+    const weeks=week.startsWith('下下')?2:week.startsWith('下')?1:0;
+    when.setDate(when.getDate()+weeks*7+target-(when.getDay()||7));
   }
-  return {title:abs[5],due:Math.floor(+when/1000)};
+  if(month){
+    const mo=Number(month)-1,d=Number(date);
+    const next=mo<now.getMonth()||(mo===now.getMonth()&&d<now.getDate());
+    const y=year?Number(year):now.getFullYear()+Number(next);
+    when.setFullYear(y,mo,d);
+    if(when.getFullYear()!==y||when.getMonth()!==mo||when.getDate()!==d)return null;
+  }
+  if(period==='晚上'&&hour===12){
+    when.setDate(when.getDate()+1);hour=0;
+  }else if(['下午','晚上','中午'].includes(period)&&hour<12)hour+=12;
+  else if(['凌晨','午夜','上午'].includes(period)&&hour===12)hour=0;
+  when.setHours(hour,minute,0,0);
+  if(when<=now&&!day&&!week&&!month)when.setDate(when.getDate()+1);
+  return when>now&&when.getFullYear()<2100?Math.floor(+when/1000):null;
+}
+
+export function reminder(text,now=new Date()){
+  const english=text.match(/^remind me in (\d{1,4}) (seconds?|minutes?|hours?|days?) (?:to )?(.+)$/i);
+  if(english){
+    const unit=/second/i.test(english[2])?1:/minute/i.test(english[2])?60:/hour/i.test(english[2])?3600:86400;
+    return {title:english[3],due:Number(english[1])?Math.ceil(+now/1000)+Number(english[1])*unit:null};
+  }
+  const request=text.trim().match(/^(.+?)提醒我\s*(.*)$/);
+  if(!request)return null;
+  const s=request[1].replace(/\s+/g,'').replace(/^(?:请|帮我|麻烦你|在|再过|过)+/,'')
+    .replace(/(?:记得|请|帮我|，|,)+$/,'').replace(/([天日号]|(?:周|星期|礼拜)[一二三四五六1-7])[,，]/,'$1');
+  const title=request[2].trim();
+  if(!s||/不要|别(?!忘)|取消|禁止|如何|怎么|举例|解释|翻译|假如|如果/.test(s))return null;
+  const rel=s.match(/^(\d{1,4}|[零〇一二两三四五六七八九十]{1,3}|半)个?(半)?(秒钟?|分钟|小时|刻钟|天)(半|[\d零〇一二两三四五六七八九十]{1,4}分钟)?(?:之后|以后|后)$/);
+  if(rel){
+    const n=rel[1]==='半'?0.5:timeNumber(rel[1]);
+    const factor={秒:1,秒钟:1,分钟:60,刻钟:900,小时:3600,天:86400}[rel[3]];
+    const extra=rel[2]||rel[4];
+    if(extra&&(rel[3]!=='小时'||rel[1]==='半'||(rel[2]&&rel[4])))return {title,due:null};
+    const seconds=n*factor+(!extra?0:extra==='半'?1800:timeNumber(extra.slice(0,-2))*60);
+    return {title,due:seconds>0&&seconds<=366*86400?Math.ceil(+now/1000+seconds):null};
+  }
+  // Only convert numerals belonging to time fields. Never strip date qualifiers.
+  const normalized=s.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})(?=[早上下午晚凌夜]|\d{1,2}[:：点时])/, '$1年$2月$3日')
+    .replace(/[零〇一二两三四五六七八九十]+(?=月|日|号|点|时|分)/g,n=>String(timeNumber(n)));
+  const due=localClock(normalized,now);
+  if(due!=null)return {title,due};
+  if(/晚一点|早一点|迟一点|晚点|早点|等会|一会|稍后|过会|左右|大概|差不多|[年月日号周]|星期|礼拜|[上下午晚夜晨天]|[:：点时]\d*/.test(s))
+    return {title,due:null};
+  return null;
 }
 
 // Import only single events with unambiguous floating-local or UTC start times.
