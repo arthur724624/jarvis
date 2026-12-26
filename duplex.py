@@ -156,8 +156,8 @@ class Player:
 
 def window(text):
     if re.search(r'确认|confirm',text,re.I):
-        return 14
-    return 18 if re.search(r'[?？]|请问|要不要|可以吗',text) else 8
+        return 16
+    return 20 if re.search(r'[?？]|请问|要不要|可以吗',text) else 12
 
 
 def transcribe(model,audio,partial=False):
@@ -166,7 +166,7 @@ def transcribe(model,audio,partial=False):
     return ''.join(s.text for s in segments if s.no_speech_prob<.65).strip()
 
 
-def run(wake,stt,vad,emit):
+def run(wake,stt,vad,emit,lift,wake_score):
     identity=Identity() if PROFILE.is_file() else None
     capture=queue.Queue(120)
     frames=queue.Queue(28)
@@ -205,11 +205,12 @@ def run(wake,stt,vad,emit):
     chunks=[]
     voiced=0
     last=deadline=ignore=0
-    follow=8
+    follow=12
+    acknowledge=0
     end=False
     spoken=''
     partial=None
-    pause=.64
+    pause=.48
     with ThreadPoolExecutor(max_workers=1) as decoder, sd.Stream(samplerate=16000,channels=1,dtype='int16',blocksize=N,callback=callback) as device:
         echo.delay=max(0,min(500,round(sum(device.latency)*1000)))
         emit(ready=True)
@@ -218,18 +219,23 @@ def run(wake,stt,vad,emit):
             if player.failed:
                 raise ValueError('TTS failed')
             now=time.monotonic()
-            if max(wake.predict(block).values())>=.6 and now-last>1.8:
+            playing=bool(player.busy())
+            if not playing:
+                block=lift(block)
+            threshold=.60 if playing else wake_score
+            if max(wake.predict(block).values())>=threshold and now-last>1.8:
                 serial+=1
                 emit(cancel=True,serial=serial)
                 last=now
                 wake.reset()
                 player.clear()
-                spoken='我在。'
-                player.speak(spoken)
-                state='speaking'
+                # Listen immediately. Only speak the acknowledgement if the user paused.
+                spoken=''
+                acknowledge=now+.48
+                state='listen'
                 end=False
-                follow=10
-                chunks=[];tail.clear();voiced=0;ignore=now+.32;partial=None
+                follow=12;deadline=now+follow
+                chunks=[];tail.clear();voiced=0;ignore=0;partial=None
                 continue
             if state=='wake':
                 continue
@@ -251,16 +257,26 @@ def run(wake,stt,vad,emit):
             if state=='speaking' and not player.busy():
                 state='wake' if end else 'listen'
                 deadline=now+follow
-                ignore=now+.15
+                ignore=now+.08
                 tail.clear();voiced=0
                 continue
             if now<ignore:
                 continue
             tail.append(block)
-            if len(tail)<3:
+            if len(tail)<2:
                 continue
-            sample=np.concatenate(list(tail)[-3:])[-2560:].astype(np.float32)/32768
-            talking=max(vad(sample)[-3:])>.66
+            size=min(6,len(tail)//2*2)
+            sample=np.concatenate(list(tail)[-size:]).astype(np.float32)/32768
+            talking=max(vad(sample)[-3:])>(.66 if playing else .48)
+            if acknowledge:
+                if talking:
+                    acknowledge=0
+                elif now>=acknowledge:
+                    acknowledge=0
+                    spoken='我在。'
+                    player.speak(spoken)
+                    state='speaking'
+                    continue
             voiced=voiced+1 if talking else 0
             if state in ('waiting','speaking'):
                 if voiced<3:
@@ -276,13 +292,13 @@ def run(wake,stt,vad,emit):
                         state='wake'
                     continue
                 chunks=list(tail)
-                pause=.64
+                pause=.48
             else:
                 chunks.append(block)
             # Streaming hypotheses may extend the pause but cannot issue actions.
             if partial and partial.done():
                 draft=partial.result()
-                pause=1.25 if re.search(r'(还有|然后|以及|接着|还有一个|and|then|because|dan)[,，。.\s]*$',draft,re.I) else .68
+                pause=1.15 if re.search(r'(还有|然后|以及|接着|还有一个|and|then|because|dan)[,，。.\s]*$',draft,re.I) else .48
                 partial=None
             if len(chunks)%36==0 and partial is None:
                 partial=decoder.submit(transcribe,stt,np.concatenate(chunks).astype(np.float32)/32768,True)
@@ -297,12 +313,17 @@ def run(wake,stt,vad,emit):
                 continue
             partial=None
             text=decoder.submit(transcribe,stt,audio).result()
+            text=re.sub(r'^(?:hey\s+jarvis\b|jarvis\b|贾维斯)[,，。.!！\s]*','',text,flags=re.I).strip()
             while not frames.empty():
                 frames.get_nowait()
             normal=lambda s:re.sub(r'[\W_]+','',s.casefold())
             confirm=normal(text) in ('确认执行','确认设置','confirmaction','confirmreminder')
             if not normal(text) or (not confirm and normal(text) in normal(spoken)):
-                state='wake'
+                # A swallowed wake tail must not end the newly opened listening window.
+                if time.monotonic()-last<6:
+                    state='listen';deadline=time.monotonic()+6
+                else:
+                    state='wake'
                 continue
             spoken=''
             emit(text=text[:500],serial=serial)

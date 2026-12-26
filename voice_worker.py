@@ -18,6 +18,16 @@ from faster_whisper import WhisperModel
 from faster_whisper.vad import get_vad_model
 from openwakeword.model import Model
 
+WAKE_SCORE=.50
+
+
+def lift(block):
+    """Boost quiet 16-bit speech without amplifying digital silence or clipping."""
+    peak=int(np.max(np.abs(block.astype(np.int32))))
+    if peak<40 or peak>=9000:
+        return block
+    return (block.astype(np.float32)*min(2.2,9000/peak)).astype(np.int16)
+
 
 def models():
     wake=Model(wakeword_models=[str(ROOT/'hey_jarvis_v0.1.onnx')],inference_framework='onnx',
@@ -45,7 +55,7 @@ def run(check):
     if advanced:
         import duplex
         if not check:
-            return duplex.run(wake,stt,vad,emit)
+            return duplex.run(wake,stt,vad,emit,lift,WAKE_SCORE)
         ref=duplex.synth(speaker,'This is a local voice and audio check.')
         vector=duplex.Identity(False).vector(ref.astype(np.float32)/32768)
         assert len(vector)>0 and np.isfinite(vector).all()
@@ -82,9 +92,9 @@ def run(check):
     with sd.InputStream(samplerate=16000,channels=1,dtype='int16',blocksize=1280,callback=receive):
         emit(ready=True)
         while True:
-            block=blocks.get(timeout=6)
+            block=lift(blocks.get(timeout=6))
             now=time.monotonic()
-            detected=max(wake.predict(block).values())>=.6
+            detected=max(wake.predict(block).values())>=WAKE_SCORE
             if detected and now-last>1.8:
                 serial+=1
                 last=now
@@ -114,16 +124,16 @@ def run(check):
             if now<begin:
                 continue
             chunks.append(block)
-            if len(chunks)%4:
+            if len(chunks)%2:
                 continue
-            sample=np.concatenate(chunks[-8:]).astype(np.float32)/32768
-            if max(vad(sample))>.53:
+            sample=np.concatenate(chunks[-6:]).astype(np.float32)/32768
+            if max(vad(sample)[-5:])>.46:
                 voiced=True
-                deadline=now+.55
+                deadline=now+.48
             if not voiced:
                 if now>=deadline:
                     state='wake'
-                chunks=chunks[-8:]
+                chunks=chunks[-6:]
                 continue
             if now<deadline and len(chunks)<188:
                 continue

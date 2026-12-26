@@ -59,6 +59,9 @@ p{margin:6px 0;color:var(--muted);font-size:14px;line-height:1.7}
 #message{border:none;background:none;font-size:16px;padding:8px;min-width:0}
 #send,#mic,#stop{width:42px;height:42px;flex:none;border-radius:11px}
 #mic{color:var(--ice)}
+#listenInfo{display:flex;align-items:center;gap:10px;padding:9px 16px 0;font-size:13px;color:var(--ice);text-align:left}
+#micLevel{flex:0 0 54px;width:54px;height:10px;accent-color:var(--ice)}
+#listenState{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #mic.active,#stop{background:#7a402f66;color:#ffbc95}
 #send,.primary{background:var(--ice);color:#042233;font-weight:600}
 #send:hover,.primary:hover{background:#bbf0ff;color:#061c2c}

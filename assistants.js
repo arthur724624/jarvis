@@ -5,6 +5,32 @@ const fridayWake=/^(?:hey\s+)?(?:friday\b(?=$|[,，。!！]|[\u3400-\u9fff]|\s+(
 export function stripWake(text,assistant){
   return text.replace(assistant==='friday'?fridayWake:wake,'').trim();
 }
+
+// Browser transcripts may insert punctuation, filler words and spaces in a name.
+// Only consume a name at the beginning. Never remove an initial negation.
+export function speechInput(text,assistant){
+  const raw=text.trim(),prefix=/^(?:hey|hi|hello|嘿|嗨|你好|哈喽)[，,。.!！、\s]*/i;
+  const candidate=raw.replace(prefix,'');
+  const jarvis=/^(?:jar[\s-]*vis\b|贾\s*维\s*[斯丝思]|贾\s*威\s*斯|[加嘉佳家假]\s*维\s*斯|贾\s*维\s*史|贾\s*韦\s*斯)[，,。.!！?？、：:\s]*/i;
+  const friday=/^(?:friday\b(?=$|[\s，,。.!！?？、：:\u3400-\u9fff])|弗\s*莱\s*[迪蒂]|芙\s*莱\s*[迪蒂]|佛莱迪|星期五(?=[，,。.!！?？、：:]))[，,。.!！?？、：:\s]*/i;
+  const match=candidate.match(assistant==='friday'?friday:jarvis);
+  if(!match)return {woke:false,q:raw};
+  if(assistant==='friday'&&candidate===raw&&/^friday\s+[a-z]/i.test(raw)&&stripWake(raw,assistant)===raw)
+    return {woke:false,q:raw};
+  return {woke:true,q:candidate.slice(match[0].length).trim()};
+}
+
+export function isRecentEcho(text,spoken,reading,elapsed){
+  const clean=s=>s.toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
+  const input=clean(text);
+  return !!input&&(reading||elapsed<950)&&clean(spoken).includes(input);
+}
+
+export const speechProfiles={
+  sensitive:{gain:2.1,follow:20000,gap:520},
+  normal:{gain:1,follow:12000,gap:850},
+  noisy:{gain:.9,follow:8000,gap:1050}
+};
 export function switchRequest(raw){
   const text=raw.trim().replace(/[，。！.!]+$/,'').trim();
   const command=text.replace(wake,'').replace(fridayWake,'');

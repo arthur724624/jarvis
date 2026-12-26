@@ -12,6 +12,13 @@ class VoiceTest(unittest.TestCase):
         wake,stt,vad,speaker=voice_worker.models()
         signal=duplex.synth(speaker,'Hey Jarvis. Check my computer performance. Please tell me about memory usage.')
         clean=signal.astype('float32')/32768
+        quiet=(signal.astype('float32')*.08).astype('int16')
+        raised=np.concatenate([voice_worker.lift(quiet[i:i+1280]) for i in range(0,len(quiet),1280)])
+        self.assertGreater(np.std(raised),np.std(quiet)*1.5)
+        self.assertFalse(voice_worker.lift(np.zeros(1280,dtype=np.int16)).any())
+        quiet_words=duplex.transcribe(stt,raised.astype('float32')/32768)
+        print('Soft speech',quiet_words)
+        self.assertIn('computer',quiet_words.lower())
         text=duplex.transcribe(stt,clean)
         print('STT',text)
         self.assertIn('computer',text.lower())

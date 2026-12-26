@@ -1,30 +1,45 @@
 import {renderCore} from './core.js';
 
 export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phase}){
-  let audio,stream,frame,waveId=0;
+  let audio,stream,processed,frame,waveId=0;
   function endWave(){
     waveId++;cancelAnimationFrame(frame);
     stream?.getTracks().forEach(t=>t.stop());stream=null;
+    processed?.getTracks().forEach(t=>t.stop());processed=null;
     audio?.close().catch(()=>{});audio=null;$('scope').hidden=true;
   }
-  async function wave(){
+  async function wave(gain=1,level=()=>{}){
     endWave();
     const id=waveId;
     try{
       audio=new AudioContext();
       await audio.resume();
       if(id!==waveId)return;
-      const media=await navigator.mediaDevices.getUserMedia({audio:true});
+      const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
       if(id!==waveId){media.getTracks().forEach(t=>t.stop());return}
       stream=media;
       const analyzer=audio.createAnalyser();analyzer.fftSize=1024;
-      audio.createMediaStreamSource(media).connect(analyzer);
+      const boost=audio.createGain(),limiter=audio.createDynamicsCompressor();
+      boost.gain.value=gain;
+      limiter.threshold.value=-10;limiter.knee.value=6;limiter.ratio.value=12;
+      limiter.attack.value=.003;limiter.release.value=.15;
+      const output=audio.createMediaStreamDestination();
+      processed=output.stream;
+      audio.createMediaStreamSource(media).connect(boost).connect(limiter).connect(analyzer).connect(output);
       const signal=new Uint8Array(analyzer.fftSize);
+      const samples=new Float32Array(analyzer.fftSize);
+      let last=0;
       const scope=$('scope'),ctx=scope.getContext('2d');
       scope.hidden=false;
       function draw(){
         if(id!==waveId)return;
         analyzer.getByteTimeDomainData(signal);ctx.clearRect(0,0,172,46);
+        if(performance.now()-last>60){
+          last=performance.now();analyzer.getFloatTimeDomainData(samples);
+          let sum=0;
+          for(const v of samples)sum+=v*v;
+          level(Math.sqrt(sum/samples.length));
+        }
         ctx.fillStyle=getComputedStyle(scope).color;
         for(let k=0;k<43;k++){
           let peak=0;
@@ -35,6 +50,7 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
         frame=requestAnimationFrame(draw);
       }
       draw();
+      return {track:processed.getAudioTracks()[0],source:media.getAudioTracks()[0]};
     }catch(e){if(id===waveId)endWave();throw e}
   }
 

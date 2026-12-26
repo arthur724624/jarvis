@@ -45,7 +45,7 @@ sys.path.insert(0, str(ROOT / '.local-ai' / 'libs'))
 DB = ROOT / 'jarvis.db'
 STATIC = {'index.html', 'style.css', 'font.css', 'OFL.txt', 'app.js', 'core.js',
           'gestures.html', 'gestures.js', 'commands.js', 'desktop.js', 'assistants.js','vision.js','hud.js',
-          'workspace.js','project.js','companion_ui.js','transfer.js','live.js'}
+          'workspace.js','project.js','companion_ui.js','transfer.js','live.js','listening.js'}
 KEY = os.environ.pop('ANTHROPIC_API_KEY', '').strip()
 MODELS = ('claude-haiku-5-5', 'claude-sonnet-5-5')
 SITES = {

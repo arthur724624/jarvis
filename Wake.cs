@@ -13,7 +13,7 @@ internal class Wake {
             if (info == null || args.Length != 1) return 2;
             using (var engine = new SpeechRecognitionEngine(info)) {
                 var choices = info.Culture.Name == "zh-CN"
-                    ? new Choices("贾维斯", "你好贾维斯") : new Choices("Hey Jarvis", "Jarvis");
+                    ? new Choices("贾维斯", "你好贾维斯", "嘿贾维斯", "贾维丝") : new Choices("Hey Jarvis", "Jarvis", "Hi Jarvis");
                 var grammar = new GrammarBuilder { Culture = info.Culture };
                 grammar.Append(choices);
                 engine.LoadGrammar(new Grammar(grammar));
@@ -25,7 +25,7 @@ internal class Wake {
                     engine.SetInputToDefaultAudioDevice();
                     while (!owner.HasExited) {
                         var match = engine.Recognize(TimeSpan.FromSeconds(3));
-                        if (match != null && match.Confidence >= 0.80) return 10;
+                        if (match != null && match.Confidence >= 0.72) return 10;
                     }
                 }
             }

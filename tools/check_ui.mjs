@@ -113,5 +113,57 @@ phone.setDefaultTimeout(6000);phone.on('pageerror',e=>errors.push(e.message));
  await btn('断开并撤销配对').click();await phone.getByText(/连接已结束/).waitFor();
  console.log('WebRTC handshake + gated chat + scoped task sync + revocation ok');
 }
+{
+ // Simulated speech events and a generated tone only. No microphone is opened.
+ await p.evaluate(()=>{
+   window.voiceTest={starts:0,stops:0};
+   navigator.mediaDevices.getUserMedia=async()=>{
+     const ctx=new AudioContext(),osc=ctx.createOscillator(),gain=ctx.createGain(),dest=ctx.createMediaStreamDestination();
+     await ctx.resume();osc.connect(gain).connect(dest);gain.gain.value=.08;osc.start();
+     Object.assign(voiceTest,{ctx,osc,gain,source:dest.stream.getAudioTracks()[0]});return dest.stream;
+   };
+   window.SpeechRecognition=class {
+     start(track){Object.assign(voiceTest,{track,engine:this});voiceTest.starts++;this.onstart()}
+     stop(){voiceTest.stops++;this.onend()}
+     abort(){this.onend()}
+   };
+   window.sayTest=(s,final=true)=>{
+     const row=[{transcript:s}];row.isFinal=final;
+     voiceTest.engine.onresult({resultIndex:0,results:[row]});
+   };
+ });
+ const voice=async text=>p.evaluate(t=>sayTest(t),text);
+ await p.click('#mic');await p.waitForFunction(()=>voiceTest.starts===1&&document.getElementById('micLevel').value>0);
+ assert(await p.evaluate(()=>voiceTest.track.kind==='audio'&&voiceTest.track!==voiceTest.source));
+ await voice('没有唤醒');await p.locator('#listenState').getByText(/请先说/).waitFor();
+ await p.evaluate(()=>{sayTest('贾维斯，打开计算器',false);voiceTest.gain.gain.value=0});
+ await p.waitForFunction(()=>voiceTest.starts>1);assert.equal(await p.isVisible('#modal'),false);
+ await voice('嘿，贾 维 斯！');await p.locator('#response').getByText('我在，请说。').waitFor();
+ await voice('现在几点');await p.waitForFunction(()=>document.getElementById('response').textContent.includes(':'));
+ await p.waitForFunction(()=>!document.body.classList.contains('busy'));
+ await voice('记住今天的练习');await p.locator('#title').waitFor();await close();
+ await p.click('#settings');assert.equal(await p.inputValue('#sensitivity'),'sensitive');
+ await p.selectOption('#sensitivity','normal');await btn('保存设置').click();
+ await p.locator('#listenInfo').waitFor({state:'hidden'});
+ assert(await p.evaluate(()=>voiceTest.track.readyState==='ended'&&voiceTest.source.readyState==='ended'));
+ await p.evaluate(()=>voiceTest.ctx.close());
+ await p.click('#mic');await p.waitForFunction(()=>voiceTest.starts>=3&&voiceTest.source.readyState==='live');
+ await voice('Jarvis');await p.locator('#listenState').getByText(/12 秒/).waitFor();
+ await p.click('[data-persona=friday]');
+ await voice('Hey Friday, 现在几点');await p.waitForFunction(()=>document.getElementById('listenState').textContent.includes('直接说话'));
+ let quick=false;
+ await p.route('**/chat',async route=>{
+   quick=route.request().postDataJSON().mode==='fast';
+   await new Promise(r=>setTimeout(r,1500));
+   await route.fulfill({body:JSON.stringify({done:true,text:'old result'})+'\n'}).catch(()=>{});
+ });
+ const requested=p.waitForRequest('**/chat');
+ await voice('弗莱迪，给我讲一个小故事');await requested;
+ await voice('Friday，系统状态');await p.locator('#response').getByText(/处理器/).first().waitFor();
+ assert(quick);await p.click('#mic');
+ assert(await p.evaluate(()=>voiceTest.track.readyState==='ended'&&voiceTest.source.readyState==='ended'));
+ await p.evaluate(()=>voiceTest.ctx.close());
+ console.log('synthetic mic track, silence, final-only, wake, follow-up, confirmation, interruption and shutdown ok');
+}
 assert.deepEqual(errors,[]);console.log('OK');
 }catch(e){console.log(errors,await p.locator('#body').innerText().catch(()=>''));throw e}finally{await browser.close()}

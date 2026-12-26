@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripWake,switchRequest,chooseVoice,performanceReport,toolRequest} from './assistants.js';
+import {speechInput,isRecentEcho} from './assistants.js';
+for(const [heard,who,q] of [['嘿，贾 维 斯，现在几点','jarvis','现在几点'],['Hey, Jar vis!','jarvis',''],['你好贾维斯','jarvis',''],
+  ['Hi Friday, what time is it','friday','what time is it'],['弗莱迪，电脑状态','friday','电脑状态'],['贾维斯不要打开画图','jarvis','不要打开画图']])
+  assert.deepEqual(speechInput(heard,who),{woke:true,q});
+for(const [heard,who] of [['不要叫贾维斯','jarvis'],['星期五下午上课','friday'],['Friday meeting','friday'],['yesterday Jarvis','jarvis']])
+  assert.equal(speechInput(heard,who).woke,false);
+assert.equal(isRecentEcho('继续','请问要继续吗？',false,1100),false);
+assert.equal(isRecentEcho('请问要继续吗','请问要继续吗？',false,100),true);
 for(const command of ['帮我检查为什么电脑这么慢','电脑为什么这么慢？','性能分析','检查一下我的电脑性能','我的电脑最近很卡','why is my laptop so slow?']){
   assert.equal(toolRequest(command),'performance',command);
 }

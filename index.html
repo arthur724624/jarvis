@@ -65,6 +65,7 @@
       <input id="sourceInput" type="file" accept=".pdf,.docx,.pptx,.md,.txt,.csv,.json,.html,.py,.js,.css,.log" hidden>
     </div>
     <div class="composer">
+      <div id="listenInfo" hidden><meter id="micLevel" min="0" max="1" value="0" aria-label="语音输入电平"></meter><span id="listenState" role="status"></span></div>
       <div id="attachment" hidden><img id="preview" alt="将要发送的画面"><span id="filename"></span><button id="analyzeFrame" hidden>本机视觉分析</button><button id="detach" data-icon="close" aria-label="移除附件"></button></div>
       <form id="chat">
         <button type="button" id="mic" data-icon="mic" aria-label="语音控制" title="语音控制"></button>
