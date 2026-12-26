@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import {inspect,apply,improves} from './review.mjs';
+import {inspect,apply,improves,routesFor,excluded} from './review.mjs';
+assert.deepEqual(routesFor('/reports'),['/','/reports']);
+for(const route of ['//outside','/../etc','https://other','/x?t=1','/a\\b'])assert.throws(()=>routesFor(route));
+for(const file of ['secret.js','data.sqlite3','key.pem','db.db-wal','credentials.json'])assert(excluded(file));
 import {mkdtemp,writeFile,readFile,realpath,unlink,rmdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -23,6 +26,9 @@ try{
   await writeFile(file,source);
   await assert.rejects(apply(root,[change],async()=>{throw Error('failed check')}));
   assert.equal(await readFile(file,'utf8'),source);
+  await assert.rejects(apply(root,[change],async()=>{await writeFile(file,'external');throw Error('changed')}),/手动恢复/);
+  assert.equal(await readFile(file,'utf8'),'external');
+  await writeFile(file,source);
   await apply(root,[change],async()=>{});
   assert.equal(await readFile(file,'utf8'),change.next);
   await assert.rejects(apply(root,[change],async()=>{}));

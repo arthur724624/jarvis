@@ -48,6 +48,16 @@ def bundle(html,plan):
            'check.py':(TEMPLATES/'records_check.py').read_text(encoding='utf8'),
            '.gitignore':'records.db*\n__pycache__/\n*.json.bak\n',
            'README.md':'# 本机记录应用\n\n使用 Python 3.10 或更高版本。解压后运行 python check.py，再运行 python app.py，打开 http://127.0.0.1:8788/ 。\n\n只供本机单人使用。数据库明文保存，保留上一个版本。用页面的 JSON 备份和导入恢复数据。不要把数据库或个人备份提交到 Git。\n'}
+    files['README.md']+="""
+## 本机接口与数据模型
+
+POST /records 只接受同源 JSON 和 X-Records 请求头值 1。
+传 {"action":"load"} 读取 version 和 rows。保存时传 action 为 save、刚读到的 version 和完整 rows。
+每行是按 schema.json 字段顺序排列的数组。409 表示输入或版本冲突，请保留本地修改并重新读取。
+
+SQLite 单表 state 的 version 是整数主键，data 是全量行的 JSON 文本。
+最近两版位于同一个数据库，不能代替独立备份。部署前在空目录解包运行 check.py。
+"""
     # Only fixed code runs. Generated names and choices stay in JSON.
     with tempfile.TemporaryDirectory() as folder:
         for name in ('schema.json','app.py','check.py'):

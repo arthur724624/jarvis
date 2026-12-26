@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="font.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="flight.css">
 </head>
 <body>
 <div id="launchHelp"><h1>启动 J.A.R.V.I.S.</h1><p>请双击同一文件夹里的 <b>Start-Jarvis.cmd</b>。本地服务启动后会自动打开控制台。</p><p>如果服务已经启动，请访问 <a href="http://127.0.0.1:8765/">本机控制台</a>。</p></div>
@@ -51,9 +52,15 @@
         <button id="spin" data-icon="pause" title="自动旋转" aria-label="自动旋转"></button>
         <button id="import" data-icon="cube" title="导入 OBJ 点云" aria-label="导入 OBJ 点云"></button>
         <input type="file" hidden id="obj" accept=".obj">
+        <select id="displayMode" aria-label="显示模式">
+          <option value="standard">完整</option><option value="daily">简洁</option>
+          <option value="eco">低耗</option><option value="still">静态</option>
+        </select>
+        <button id="showPanels" hidden aria-expanded="false">面板</button>
       </div>
     </div>
     <div id="response" aria-live="polite"><h1 id="hello">准备就绪</h1><p>输入指令，或开启麦克风后说「贾维斯」。</p></div>
+    <button id="dayFocus" hidden></button>
     <div id="reasonBar">
       <div id="modes" role="group" aria-label="本地模型">
         <button data-mode="auto" aria-pressed="true" title="按问题与内存自动选用 2B、4B 或 9B">自动</button>
@@ -75,6 +82,7 @@
       </form>
     </div>
     <div class="toolbar">
+      <button id="flight" data-icon="route" title="任务指挥舱 (Alt+J)">指挥舱</button>
       <button id="vision" data-icon="camera">视觉</button><button id="file" data-icon="clip">文件</button><button id="history" data-icon="history">对话</button><button id="help" data-icon="help">指令</button>
       <input type="file" id="upload" hidden accept=".txt,.md,.json,.csv,.py,.html,.js,.css,.log,.jpeg,.jpg,.png,.pdf,.ics">
     </div>

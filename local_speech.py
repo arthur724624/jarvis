@@ -22,5 +22,6 @@ def lift(block):
 
 def transcribe(model,audio,partial=False,language=None):
     segments,_=model.transcribe(audio,beam_size=1 if partial else 2,multilingual=not language,language=language,
+        hotwords=None if partial else 'UTAR, WBLE, Kampar, assignment, VS Code',
         condition_on_previous_text=False,vad_filter=not partial,vad_parameters={'min_silence_duration_ms':550})
     return ''.join(s.text for s in segments if s.no_speech_prob<.65).strip()

@@ -41,7 +41,16 @@ function tasks(items){
    current=r;$('editor').open=true;$('title').value=r.title;$('done').checked=r.done;
    const date=new Date(r.due*1000);$('due').value=r.due?new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16):'';
   };
-  row.append(name,b);$('items').append(row)
+  row.append(name,b);
+  if(Number.isInteger(r.progress)&&r.progress>0){
+   const amount=document.createElement('small');amount.textContent='进度 '+r.progress+'%';row.append(amount);
+  }
+  if(r.due&&!r.done){
+   const later=document.createElement('button');later.textContent='延后 10 分钟';
+   later.onclick=()=>{b.click();const date=new Date((r.due+600)*1000);$('due').value=new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16)};
+   row.append(later);
+  }
+  $('items').append(row)
  }
  if(!items.length)$('items').textContent='没有共享待办。';
 }
@@ -57,9 +66,11 @@ $('chat').onsubmit=e=>{
 $('edit').onsubmit=e=>{
  e.preventDefault();const title=$('title').value.trim();if(!title)return;
  const base=current?[current.title,current.due,current.done]:null;
- channel.send(JSON.stringify({type:'change',id:current?.id??null,base,title,done:$('done').checked,due:$('due').value?Date.parse($('due').value)/1000:null}));reset();
+ const cid=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+ channel.send(JSON.stringify({type:'change',cid,id:current?.id??null,base,title,done:$('done').checked,due:$('due').value?Date.parse($('due').value)/1000:null}));reset();
 };
 $('cancel').onclick=reset;$('end').onclick=end;window.onpagehide=end;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('work').hidden)end()});
 $('pair').onclick=async()=>{
  try{
  if(!packet){
@@ -69,8 +80,10 @@ $('pair').onclick=async()=>{
   channel=e.channel;channel.onclose=end;
   channel.onopen=()=>{say('等待电脑核对编号。');$('pair').hidden=true;$('end').hidden=false};
   channel.onmessage=event=>{
+   if(!peer||channel.readyState!=='open')return;
    const d=JSON.parse(event.data);
    if(d.type==='tasks'){
+    if(document.hidden){end();return}
     if($('work').hidden){$('work').hidden=false;say('已连接电脑。');$('code').textContent=''}
     tasks(d.items)
    }else if(d.type==='reply'){add((d.role==='friday'?'FRIDAY':'JARVIS')+' · '+d.text);$('ask').disabled=false;say('已收到回答。')}

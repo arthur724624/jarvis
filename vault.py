@@ -91,6 +91,29 @@ def _save(path,raw,backup=False):
         tmp.unlink(missing_ok=True)
 
 
+def snapshot_copy(source,target):
+    """Copy a stopped DB to a new DPAPI file. Never restore in-place."""
+    if not SUPPORTED or not source.is_file():
+        raise ValueError('需要已有数据库和同一 Windows 账户。')
+    with _exclusive(source):
+        if any(Path(str(source)+s).exists() for s in ('-wal','-journal','-shm')):
+            raise ValueError('数据库仍有日志，请先停服并检查。')
+        data=source.read_bytes()
+        raw=_dpapi(data[len(HEADER):],False) if data.startswith(HEADER) else data
+        if not raw.startswith(b'SQLite format 3\x00'):
+            raise ValueError('源数据格式异常。')
+        with closing(sqlite3.connect(':memory:')) as check:
+            check.deserialize(raw)
+            check.execute('PRAGMA trusted_schema=OFF')
+            check.execute('PRAGMA query_only=ON')
+            if check.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
+                raise ValueError('备份校验失败。')
+        with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+            verified=Path(temp)/'verified'
+            _save(verified,raw)
+            os.link(verified,target)
+
+
 def migrate(path):
     with _exclusive(path):
         if status(path)['encrypted']:
@@ -152,3 +175,14 @@ def connect(path):
             db.close()
         guard.__exit__(None,None,None)
         raise
+
+
+if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser(description='仅向不存在的新文件备份或恢复同账户加密副本。请先停止服务。')
+    parser.add_argument('source',type=Path)
+    parser.add_argument('target',type=Path)
+    parser.add_argument('--confirm-copy',action='store_true',required=True)
+    args=parser.parse_args()
+    snapshot_copy(args.source.resolve(strict=True),args.target.absolute())
+    print('已验证并创建加密副本。原文件未替换。')

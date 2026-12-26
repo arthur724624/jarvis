@@ -4,6 +4,8 @@ from datetime import datetime,timedelta
 import json
 import re
 import statistics
+import secrets
+import threading
 import time
 import urllib.request as http
 
@@ -74,14 +76,14 @@ def merge(connect,data):
     return dict(count=len(changes),created=created)
 
 
-def snapshot(connect,ids):
+def snapshot(connect,ids,progress=False):
     if not isinstance(ids,list) or len(ids)>40 or any(type(i) is not int or not 0<i<2**53 for i in ids):
         raise ValueError('请选择不超过 40 个待办。')
     if not ids:
         return []
     with closing(connect()) as db:
-        return [dict(id=r[0],title=r[1],due=r[2],done=bool(r[3])) for r in db.execute(
-            "SELECT id,title,due,done FROM entries WHERE kind='task' AND id IN ("+','.join('?' for _ in ids)+')',ids)]
+        return [dict(id=r[0],title=r[1],due=r[2],done=bool(r[3]),**({'progress':r[4]} if progress else {})) for r in db.execute(
+            "SELECT id,title,due,done,progress FROM entries WHERE kind='task' AND id IN ("+','.join('?' for _ in ids)+')',ids)]
 
 
 class NoRedirect(http.HTTPRedirectHandler):
@@ -93,6 +95,8 @@ class Home:
     def __init__(self,address,token,allowed):
         self.address=address
         self.token=token
+        self.study_lock=threading.Lock()
+        self.plan=None
         self.allowed=[s for s in dict.fromkeys(allowed) if re.fullmatch(r'(?:light|fan|sensor)\.[a-z0-9_]+',s)][:30] if address and token else []
 
     def request(self,path,body=None):
@@ -109,13 +113,57 @@ class Home:
         if not isinstance(info,dict) or info.get('entity_id')!=device:
             raise ValueError('设备读回结果不匹配。')
         attrs=info.get('attributes',{})
+        if not isinstance(attrs,dict):
+            raise ValueError('设备属性无效。')
         b=attrs.get('brightness')
         return dict(id=device,state=str(info.get('state','unknown'))[:60],
                     unit=str(attrs.get('unit_of_measurement',''))[:15],
                     level=round(b/2.55) if type(b) in (int,float) else None)
 
+    def study(self,data):
+        with self.study_lock:
+            if data['op']=='study':
+                self.plan=None
+                items=[]
+                for device in self.allowed:
+                    try:
+                        before=self.state(device)['state']
+                    except (ValueError,OSError):
+                        before='unknown'
+                    items.append(dict(device=device,before=before,target=None if device.startswith('sensor.') else 'on'))
+                key=secrets.token_urlsafe(24)
+                self.plan=(key,time.monotonic()+60,items)
+                return dict(ticket=key,items=items)
+            if not self.plan or self.plan[0]!=data.get('ticket'):
+                raise ValueError('预览失效，请重新读取设备。')
+            _,expiry,items=self.plan
+            self.plan=None
+            if data['op']=='cancel-study':
+                return dict(cancelled=True)
+            if data.get('confirmed') is not True or time.monotonic()>=expiry:
+                raise ValueError('学习模式需要重新确认。')
+        for item in items:
+            device=item['device']
+            item['result']='unknown'
+            if not item['target']:
+                item['result']='read-only'
+                continue
+            try:
+                if item['before'] not in ('off','on') or time.monotonic()>=expiry:
+                    continue
+                if self.state(device)['state']!=item['before']:
+                    item['result']='changed'
+                    continue
+                if item['before']=='on' or self.handle(dict(device=device,op='turn_on',confirmed=True))['verified']:
+                    item['result']='verified'
+            except (ValueError,OSError):
+                continue
+        return dict(items=items)
+
     def handle(self,data):
         op=data.get('op','list')
+        if op in ('study','apply-study','cancel-study'):
+            return self.study(data)
         if op=='list':
             return dict(devices=self.allowed)
         device=data.get('device')

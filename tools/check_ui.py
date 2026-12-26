@@ -39,13 +39,16 @@ with tempfile.TemporaryDirectory() as tmp:
     worker=threading.Thread(target=srv.serve_forever,daemon=True)
     worker.start()
     try:
-        subprocess.run(['node',str(Path(__file__).with_suffix('.mjs')),url],cwd=tmp,check=True,timeout=120)
+        subprocess.run(['node',str(Path(__file__).with_suffix('.mjs')),url,*sys.argv[1:]],cwd=tmp,check=True,timeout=120)
+        if '--smoke' in sys.argv or '--vision' in sys.argv:
+            sys.exit(0)
         assert len(versions)==2 and 'output' in versions[-1]
         import zipfile
         from templates import records_backend as project
         with zipfile.ZipFile(Path(tmp)/'bundle.zip') as archive:
-            for name in ('schema.json','index.html'):
+            for name in ('schema.json','index.html','app.py','check.py'):
                 (Path(tmp)/name).write_bytes(archive.read(name))
+        subprocess.run([sys.executable,'-B','-E','-s','check.py'],cwd=tmp,check=True,timeout=15)
         project.ROOT=Path(tmp)
         project.DB=project.ROOT/'test-records.db'
         with project.serve(0) as app:

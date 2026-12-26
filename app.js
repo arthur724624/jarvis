@@ -3,6 +3,7 @@ import {stripWake,switchRequest,chooseVoice,performanceDetails,toolRequest,speec
 import {listen} from './listening.js';
 import {speechInput} from './assistants.js';
 import {offline} from './offline.js';
+import {flightDeck} from './flight.js';
 import {measure,diagnostics,reviewMemories} from './monitor.js';
 import {control,loadModel} from './core.js';
 import {setupDesktop,parseDesktop,emergency} from './desktop.js';
@@ -12,6 +13,7 @@ import {makeWorkspace,addDetails,entryInfo} from './workspace.js';
 const $=id=>document.getElementById(id);
 $('launchHelp').remove();
 const icons={
+ route:'M4 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M16 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 6h9a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9',
  code:'m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18',
  chart:'M3 3v18h18M8 16v-4m5 4V6m5 10V9',
  diagnose:'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14M15 15l6 6M7 10h6m-3-3v6',
@@ -61,15 +63,22 @@ function failure(e){
   }else toast(msg);
 }
 function dialog(title,html=''){
+  $('modal').classList.remove('wideFlight');
   $('heading').textContent=title;$('body').innerHTML=html;
   if(!$('modal').open)$('modal').showModal();
   $('modal').scrollTop=0;return $('body');
 }
 function close(){$('modal').close()}
 $('close').onclick=close;
-$('modal').onclose=()=>{if(!$('modal').open){delete measure.trial;$('body').replaceChildren()}};
+$('modal').onclose=()=>{if(!$('modal').open){delete measure.trial;$('body').replaceChildren();$('modal').classList.remove('wideFlight')}};
 const headers={'Content-Type':'application/json','X-Jarvis':'1'};
 async function api(path,data={},signal){
+  if(path==='action'||(path==='desktop'&&data.op==='execute')||(path==='home'&&['turn_on','turn_off'].includes(data.op))){
+    const snapshot=JSON.parse(JSON.stringify(data));
+    const {ticket}=await api('permit',{route:path,payload:snapshot},signal);
+    signal?.throwIfAborted();
+    data={...snapshot,ticket};
+  }
   const res=await fetch('/'+path,{method:'POST',headers,body:JSON.stringify(data),signal});
   const result=await res.json();
   if(!res.ok)throw Error(result.error||'操作失败。');
@@ -133,9 +142,13 @@ async function refresh(){
   embedding=d.embedding;readings(d.metrics);connected(true);render();
 }
 async function update(data){
+  const memory=entries.some(e=>e.id===data.id&&e.kind==='memory');
   entries=await api('entries',data);render();
+  if(memory){context={};session=[]}
 }
 function render(){
+  const open=entries.filter(e=>e.kind==='task'&&!e.done);
+  $('dayFocus').textContent=open.length?'待办 '+open.length+'　·　'+open[0].title:'查看任务指挥舱';
   const complete=entries.filter(e=>e.done).length;
   $('completed').hidden=!complete;
   $('completed').textContent=(doneVisible?'收起':'显示')+'已完成 ('+complete+')';
@@ -308,7 +321,7 @@ function searchDialog(files){
     try{
       let data;
       do{
-        data=await api('retrieve',{scope:/^\d+$/.test(selected)?Number(selected):selected,text:query.value,build:indexing});
+        data=await api('retrieve',{scope:/^\d+$/.test(selected)?Number(selected):selected,text:query.value,build:indexing,role:prefs.assistant,project:work.project()});
         if(!status.isConnected||!$('modal').open)return;
         status.textContent=data.mode+' · '+(data.total-data.pending)+' / '+data.total+' 段已索引'+
           (data.pending&&data.mode==='关键词'?' · 请检查本机向量模型。':indexing&&data.pending?' · 关闭窗口后停止下一批。':'');
@@ -518,6 +531,9 @@ $('settings').onclick=()=>{
     }
   }).catch(()=>{});
   $('body').prepend(button('记忆复查',reviewOld,'secondary','memory'));
+  const demo=node('a','独立课表演示 · 60 秒');
+  demo.href='/showcase.html';demo.target='_blank';demo.rel='noopener noreferrer';
+  $('body').prepend(demo);
   $('body').prepend(button('响应诊断',()=>diagnose(),'secondary','pulse'));
   $('review').checked=prefs.review!==false;
   $('sensitivity').value=prefs.sensitivity||'sensitive';
@@ -570,6 +586,8 @@ $('settings').onclick=()=>{
 };
 $('help').onclick=()=>{
   const box=dialog('试试这些指令');
+  for(const ex of ['安排冲刺，整理资料十分钟，写报告三十分钟，校对五分钟','拆解目标：准备数据库课程项目演示','下一步做什么'])
+    box.append(button(ex,()=>{close();$('message').value=ex;$('message').focus()},'secondary'));
   box.append(node('p','点击填入输入框，按 Enter 发送。语音请先说「'+wakeName()+'」，回复后 '+profile().follow/1000+' 秒内可以追问。'));
   for(const ex of ['响应诊断','为什么电脑这么卡','任务试排','记忆复查','手机直连','开发应用','帮我准备明天的实验课','检查网页项目布局','工作状态','双助理工作台','帮我看看哪里错了','提取屏幕文字','开启实时物体识别','开启报错监测','停止画面采集'])
     box.append(button(ex,()=>{close();$('message').value=ex;$('message').focus()},'secondary'));
@@ -668,7 +686,9 @@ function speak(text,role=prefs.assistant,local=localMode(),next=null){
   cancelVoice();
   const line=text.replace(/https?:\/\/\S+/g,'').replace(/[*#_~·]/g,'').slice(0,420);
   const u=new SpeechSynthesisUtterance(line),zh=/[\u3400-\u9fff]/.test(line);
-  const v=pickVoice(zh,local,role);if(local&&!v){next?.();return}
+  const v=pickVoice(zh,local,role);
+  measure.voice=local&&!v?'没有匹配的本机声音，已保留文字':v?.name||'系统默认';
+  if(local&&!v){next?.();return}
   u.lang=v?.lang||(zh?'zh-CN':'en-GB');if(v)u.voice=v;
   const token=voiceId;talking=true;lastSpeech=line;stopState();
   const finish=()=>{
@@ -686,14 +706,23 @@ function answer(text,read=true,role=prefs.assistant,parts=null){
   log('assistant',text,parts?parts.map(p=>p.role.toUpperCase()).join(' → '):role.toUpperCase(),parts);allowFollow();
   if(read)speak(text,role);
 }
+let approval=null;
+function dropApproval(){
+  const id=approval;approval=null;
+  if(id)api('deadline',{op:'cancel',id}).catch(()=>{});
+}
+$('modal').addEventListener('close',dropApproval);
 function stop(){
+  dropApproval();
   if(desktop.active())desktop.cancel();
   busy?.abort();busy=null;cancelVoice();
   document.body.classList.remove('busy');$('send').disabled=false;stopState();
 }
 $('stop').onclick=()=>{stop();answer('已停止。',false)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').open)stop()});
+let releaseMic;
 function micOff(){
+  releaseMic?.();releaseMic=null;
   clearTimeout(wakeReply);if(acknowledging)cancelVoice();
   follow=0;$('listenInfo').hidden=true;$('listenState').textContent='';$('micLevel').value=0;
   const r=rec;rec=null;if(r)r.abort();
@@ -715,11 +744,13 @@ $('mic').onclick=()=>{
     },
     fail:msg=>{micOff();toast(msg)},
     result:(t,{q,woke})=>{
+      if(rec!==current)return;
       measure.total=(measure.total||0)+1;
       const other=isFriday()?'jarvis':'friday',alt=speechInput(t,other);
       const switchRole=!woke&&alt.woke&&!/^星期五/.test(t);
       if(switchRole){woke=true;q=alt.q}
       if(woke)measure.hits=(measure.hits||0)+1;
+      if(woke)measure.wake=new Date().toLocaleTimeString();
       if(measure.trial&&$('modal').open){measure.trial(woke);return}
       if(visionCommand(q)==='stop'&&(stream||shareStream)){cameraOff();toast('已停止画面采集。');return}
       if((emergency(q)||emergency(stripWake(t,isFriday()?'jarvis':'friday')))&&(desktop.active()||busy||talking||$('modal').open||stream||shareStream)){
@@ -750,7 +781,17 @@ $('mic').onclick=()=>{
       submit(q,null,false,true);
     }});
   const current=rec;
-  current.init().catch(e=>{if(rec===current){micOff();failure(e)}});
+  const own=async lock=>{
+    if(rec!==current)return;
+    if(!lock){micOff();return toast('另一个控制台正在监听，请先关闭那里的麦克风。')}
+    const untilClosed=new Promise(resolve=>{releaseMic=resolve});
+    await api('companion',{op:'heartbeat',paused:false},AbortSignal.timeout(5000));
+    if(rec!==current)return;
+    await current.init();
+    await untilClosed;
+  };
+  const request=navigator.locks?navigator.locks.request('jarvis-voice',{ifAvailable:true},own):own(true);
+  request.catch(e=>{if(rec===current){micOff();failure(e)}});
 };
 function change(op,x,y){
   const spinning=control(op,x,y);icon($('spin'),spinning?'pause':'play');
@@ -881,6 +922,7 @@ async function ask(text,file,signal,voice=false){
 }
 
 async function submit(raw,file=null,preserveInput=false,voice=false){
+  dropApproval();
   const target=!file&&switchRequest(raw);
   if(target){
     if(changeAssistant(target)){
@@ -900,6 +942,33 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
     if(!file&&visionCommand(cmd)==='stop'){cameraOff();return answer('已停止画面采集。',false)}
     if(!file&&!libraryScope){
       const query=cmd.replace(/[\s，,]/g,'');
+      const resume=query.match(/^继续(昨天|刚刚|\d{4}-\d\d-\d\d)的工作$/);
+      if(resume){
+        const result=await api('resume-project',{role:prefs.assistant,project:work.project(),period:resume[1]},signal);
+        if(!signal.aborted)answer(result.text,false);
+        return;
+      }
+      if(voice&&/(今天|明天|后天|周[一二三四五六日])(?:1[012]|[1-9]|[一二两三四五六七八九十]{1,2})点.*(?:提醒我|叫我|通知我)/.test(query))
+        return answer('请说明上午或下午，再说一次时间和提醒内容。');
+      if(query.endsWith('安排并提醒')){
+        const draft=await api('deadline',{op:'preview',text:cmd},signal);
+        if(signal.aborted)return;
+        if(!draft.id)return answer(draft.text);
+        approval=draft.id;
+        const box=dialog('确认开始提醒');
+        box.append(node('p',draft.text),button('取消',close),button('确认添加提醒',async()=>{
+          if(approval!==draft.id)return;
+          approval=null;close();
+          try{answer((await api('deadline',{op:'approve',id:draft.id})).text);await refresh()}
+          catch(e){answer(e.message+' 请先检查待办，避免重复提交。')}
+        },'primary'));
+        return;
+      }
+      const rapid=cmd.match(/^(?:帮我)?(?:安排冲刺|专注计划|plan sprint)\s*[：:,， ]*\s*(.+)$/i);
+      if(rapid)return await flights.open(rapid[1],true);
+      const mission=cmd.match(/^(?:打开)?(?:任务指挥舱|指挥舱|目标拆解|拆解目标|mission control)(?:\s*[：:,， ]\s*(.+))?$/i);
+      if(mission)return await flights.open(mission[1]);
+      if(/^(?:下一步做什么|下一步该做什么|专注进度|我的专注|当前专注)$/.test(query))return answer(await flights.brief(signal));
       if(/^(?:响应诊断|语音诊断|为什么你今天反应这么慢|你为什么这么慢|为什么反应这么慢|为什么你这么慢|你怎么这么慢|whyareyousoslow)$/i.test(query))return await diagnose(true,false,signal);
       if(/^(?:为什么(?:我的)?电脑(?:这么|很)?卡|电脑为什么(?:这么|很)?卡|分析电脑卡顿|电脑卡顿诊断)$/.test(query))return await diagnose(true,true,signal);
       if(query==='记忆复查')return reviewOld();
@@ -1072,7 +1141,7 @@ function cameraOff(){
 async function screen(mode='screen'){
   close();cameraOff();const token=camVersion;
   if(!navigator.mediaDevices?.getDisplayMedia)throw Error('浏览器不支持屏幕分享。');
-  const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+  const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false,surfaceSwitching:'exclude'});
   if(token!==camVersion)return release(s);
   shareStream=s;
   try{
@@ -1081,6 +1150,7 @@ async function screen(mode='screen'){
     if(token!==camVersion||s.getVideoTracks()[0].readyState==='ended')return;
     if(mode==='watch'||mode==='scene'){
       s.getVideoTracks()[0].onended=()=>{if(token===camVersion)cameraOff()};
+      s.getVideoTracks()[0].onmute=()=>{if(token===camVersion)cameraOff()};
       $('camera').hidden=false;eyes.live(mode);return;
     }
     eyes.snapshot('屏幕截图',v,mode);
@@ -1290,8 +1360,12 @@ async function heartbeat(){
 }
 const work=makeWorkspace({$,api,node,button,dialog,close,toast,failure,edit,refresh,entries:()=>entries,
   role:()=>prefs.assistant,reset:()=>{context={}},review:securityDialog,weather:()=>getWeather(prefs.city,AbortSignal.timeout(12000))});
+const flights=flightDeck({$,api,node,button,dialog,toast,failure,refresh});
+const launchFlight=()=>{if(!busy&&!desktop.active()&&!$('modal').open&&$('sleeping').hidden)flights.open().catch(failure)};
+$('flight').onclick=launchFlight;
+document.addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.code==='KeyJ'){e.preventDefault();launchFlight()}});
 const hud=makeHud({$,api,toast,failure,securityDialog,getWeather,city:()=>prefs.city,
-  phase:()=>desktop.active()?'执行中':talking?'回答中':busy?'分析中':rec?'聆听中':'待命'});
+  phase:()=>approval?'等待确认提醒':desktop.active()?'执行中':talking?'回答中':busy?'分析中':rec?'聆听中':'待命'});
 heartbeat();setInterval(heartbeat,4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)heartbeat()});
 async function poll(){
@@ -1305,6 +1379,23 @@ async function poll(){
     online=false;connected(false);readings({});$('trace').removeAttribute('d');$('area').removeAttribute('d');samples.length=0;
   }finally{checking=false}
 }
+function displayMode(mode,expanded=false){
+  if(!['daily','standard','still','eco'].includes(mode))mode='standard';
+  document.documentElement.dataset.display=mode;
+  $('displayMode').value=mode;
+  $('showPanels').hidden=mode!=='daily';
+  $('dayFocus').hidden=mode!=='daily'||expanded;
+  $('showPanels').setAttribute('aria-expanded',String(expanded));
+  $('showPanels').textContent=expanded?'收起':'面板';
+  document.body.classList.toggle('compact',mode==='daily'&&!expanded);
+}
+$('dayFocus').onclick=launchFlight;
+$('displayMode').onchange=e=>{
+  displayMode(e.target.value);
+  try{localStorage.setItem('jarvis.display',e.target.value)}catch{}
+};
+$('showPanels').onclick=()=>displayMode('daily',document.body.classList.contains('compact'));
+try{displayMode(localStorage.getItem('jarvis.display'))}catch{displayMode('standard')}
 poll();setInterval(poll,2000);
 window.addEventListener('focus',()=>{refresh().catch(()=>connected(false))});
 setInterval(render,60000);

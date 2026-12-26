@@ -54,7 +54,7 @@ def search(name,query):
             if not re.fullmatch(r'[A-Z]{2,8}',source) or not re.fullmatch('[A-Za-z0-9_-]+',ident):
                 continue
             if paper.get('abstractText'):
-                rows.append(dict(title=clean(paper['title']),body=passage(paper['abstractText'],query),
+                rows.append(dict(title=clean(paper['title']),body=passage(paper['abstractText'],query),published=paper.get('firstPublicationDate') or paper.get('pubYear'),
                                  url='https://europepmc.org/article/'+source+'/'+ident,provider='Europe PMC'))
     elif name=='crossref':
         api='https://api.crossref.org/works?'
@@ -63,7 +63,7 @@ def search(name,query):
             if not item.get('title') or not re.fullmatch(r'10\.\d{4,9}/\S{1,180}',item.get('DOI','')):
                 continue
             year=item.get('published',{}).get('date-parts',[['']])[0]
-            rows.append(dict(title=clean(item['title'][0]),body='出版年 '+str(year[0] if year else '未知'),doi=item['DOI'],
+            rows.append(dict(title=clean(item['title'][0]),body='出版年 '+str(year[0] if year else '未知'),doi=item['DOI'],published=year[0] if year else None,
                              url='https://doi.org/'+url.quote(item['DOI'],safe='/'),provider='Crossref'))
     return rows
 
@@ -117,7 +117,7 @@ def compare(query,items):
         best=max((i for i,r in enumerate(kept) if r['provider']==provider),
                  key=lambda i:len(words&kept[i]['terms']))
         note+=f"\n{provider} [{best+1}] · "+kept[best]['title'][:85]
-    lines=[f"[{i}] {r['provider']} · {r['title']}\n{r['body'][:170]}{r.get('check','')}\n{r['url']}" for i,r in enumerate(kept,1)]
+    lines=[f"[{i}] {r['provider']} · {r['title']} · {r.get('published') or '日期未知'}\n{r['body'][:170]}{r.get('check','')}\n{r['url']}" for i,r in enumerate(kept,1)]
     return dict(text=note+'\n\n'+'\n\n'.join(lines),links=[r['url'] for r in kept],
                 evidence=[r['body'][:170] for r in kept],matched=bool(shared))
 

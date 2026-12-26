@@ -307,6 +307,9 @@ def run(wake,stt,vad,emit,lift,wake_score,dual=False):
                 if voiced<3:
                     continue
                 # An interruption revokes the previous pending confirmation.
+                if partial:
+                    partial.cancel()
+                    partial=None
                 player.clear()
                 serial+=1
                 emit(cancel=True,serial=serial,interrupt=True)
@@ -332,6 +335,9 @@ def run(wake,stt,vad,emit,lift,wake_score,dual=False):
             if now<deadline and len(chunks)<200:
                 continue
             audio=np.concatenate(chunks).astype(np.float32)/32768
+            if partial:
+                partial.cancel()
+                partial=None
             chunks=[];tail.clear();voiced=0
             if identity and not identity.match(audio):
                 state='wake'

@@ -143,6 +143,8 @@ export function makeWorkspace(ui){
         item.append(node('small',[states[job.status],tag,job.persist?'本机保留':'本次会话'].join(' · ')),node('div',job.text));
         if(job.phase&&job.status==='running')item.append(node('small',job.phase+'…'));
         if(job.log.length)item.append(node('p',job.log.join(' → ')));
+        for(const s of Object.values(job.graph||{}))
+          item.append(node('small',s.tool+' · '+s.state+' · 本轮及连续失败尝试 '+s.attempts+' · '+s.evidence));
         if(job.status==='paused'&&job.preview)item.append(node('div',job.preview,'log'));
         if(['waiting','running'].includes(job.status)&&['team','workflow','research','timetable','builder'].includes(job.kind))
           item.append(job.pause?node('small','本步结束后暂停'):button('暂停任务',()=>send({op:'pause',id:job.id}),'more'));
@@ -151,8 +153,11 @@ export function makeWorkspace(ui){
           if(confirm('从有效检查点继续？过期信息将重新读取。'+(online?'\n允许再次向 Wikipedia、Crossref'+(job.extended?' 和 Europe PMC':'')+' 查询 '+job.text:'')+(job.share?'将检索授权资料。':'')))return send({op:'resume',id:job.id,confirmed:true,online});
         },'more'));
         if(['waiting','running','paused'].includes(job.status))item.append(button('取消任务',()=>send({op:'cancel',id:job.id}),'more'));
-        if(job.lesson)item.append(button('审核经验草稿',()=>edit('memory',{title:job.lesson,owner:agent,
-          category:job.project?'project':'procedure',project:job.project}),'more'));
+        if(job.lesson&&job.status!=='done')item.append(node('small',job.lesson));
+        if(job.lesson&&job.status==='done')item.append(button('审核经验草稿',()=>{
+          if(!confirm('请先独立复测并核对实际结果。已复测通过，继续审核草稿？'))return;
+          edit('memory',{title:job.lesson,owner:agent,
+          category:job.project?'project':'procedure',project:job.project})},'more'));
         if(learning&&job.lesson){
           const rating=node('select');rating.setAttribute('aria-label','本次反馈');
           for(const [value,name] of Object.entries({'':'给本次反馈…',good:'有帮助',bad:'没解决',short:'同类回答更简短',steps:'同类回答分步骤',detail:'同类回答更详细'}))

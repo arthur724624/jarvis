@@ -112,6 +112,9 @@ class Companion:
         self.dialogue_factory=dialogue_factory
         self.insight=insight
         self.next_advice=0
+        self.failures=0
+        self.retry_at=0
+        self.spawned=0
         self.voice_session=None
 
     def stop_listener(self):
@@ -169,6 +172,7 @@ class Companion:
                 db.executemany('INSERT OR REPLACE INTO preferences VALUES(?,?)',
                                [(key,int(data[key])) for key in DEFAULTS])
             self.settings={key:data[key] for key in DEFAULTS}
+            self.failures=self.retry_at=0
             self.failure=''
             self.heartbeat(False)
             if not data['alerts']:
@@ -227,11 +231,21 @@ class Companion:
             if child.poll() is None:
                 child.terminate()
 
+    def failed_listener(self,message):
+        self.failures+=1
+        if self.failures>=4:
+            self.failure=message+' 已暂停自动重试，请检查后重新保存设置。'
+        else:
+            self.retry_at=time.monotonic()+4*2**(self.failures-1)
+
     def tick(self):
         with self.lock:
             if self.paused or not self.settings['wake'] or self.failure or time.monotonic()-self.last_seen<12:
                 return
             if self.listener is None:
+                if time.monotonic()<self.retry_at:
+                    return
+                self.spawned=time.monotonic()
                 try:
                     if self.settings['dialogue']:
                         self.voice_session=self.dialogue_factory()
@@ -247,17 +261,19 @@ class Companion:
                     self.listener=subprocess.Popen([str(LISTENER),str(os.getpid())],cwd=ROOT,creationflags=FLAGS,
                         stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                 except (OSError,subprocess.SubprocessError,ValueError):
-                    self.failure='离线唤醒启动失败，请检查 .NET Framework 和 Windows 语音组件。'
+                    self.failed_listener('离线唤醒启动失败，请检查 .NET Framework 和 Windows 语音组件。')
                 return
             code=self.listener.poll()
             if code is None:
+                if time.monotonic()-self.spawned>=120:
+                    self.failures=0
                 return
             self.listener=None
             if self.settings['dialogue']:
-                self.failure='后台语音对话已停止，请检查离线模型、语音和默认麦克风。'
+                self.failed_listener('后台语音对话已停止，请检查离线模型、语音和默认麦克风。')
                 return
             if code!=10:
-                self.failure='后台唤醒不可用，请检查麦克风权限和 Windows 语音包，保存设置后重试。'
+                self.failed_listener('后台唤醒不可用，请检查麦克风权限和 Windows 语音包。')
                 return
             self.last_seen=time.monotonic()
         webbrowser.open(self.url)

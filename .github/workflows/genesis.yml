@@ -1,0 +1,23 @@
+name: GENESIS offline checks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Optional local parsers
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Offline tests
+        run: python -B tools/regress.py

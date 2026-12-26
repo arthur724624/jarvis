@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课表重排 · 独立演示</title>
+<style>
+*{box-sizing:border-box}body{background:#06101b;color:#def4ff;font:16px/1.6 system-ui;margin:0;min-height:100svh;display:grid;place-items:center}
+main{width:min(90%,760px);padding:5vh 0}header,footer,section{display:flex;align-items:center;justify-content:space-between;gap:12px}
+section{margin:8vh 0}small{color:#93b7cc}article{color:#81e6ff;text-align:center;flex:1}article+article{color:#ffad72}
+i{width:min(30vw,200px);aspect-ratio:1;border-radius:50%;border:1px solid;display:grid;place-items:center;margin:0 auto 22px;background:repeating-radial-gradient(transparent 0 7%,currentColor 7.2% 7.6%,transparent 8% 12%)}
+i:before{content:"";width:78%;height:78%;border:6px dashed currentColor;border-radius:50%;animation:turn 30s linear infinite}
+article+article i:before{animation-direction:reverse}@keyframes turn{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){i:before{animation:none}}
+h1{font-size:clamp(22px,4vw,34px);line-height:1.25}button{font:inherit;color:inherit;padding:10px 16px;border-radius:10px;background:#142b3b;border:1px solid #517289;cursor:pointer}#advance{background:#83e7ff;color:#06101b}footer{margin-top:30px}
+</style><main><header>课表演示 · 合成数据 <small id="timer">60 秒</small></header>
+<section><article><i></i>JARVIS<br>安排课程</article><article><i></i>FRIDAY<br>核对冲突</article></section>
+<div aria-live="polite"><h1 id="step"></h1><p id="detail"></p></div>
+<footer><button id="advance">开始演示</button><button id="cancel">停止并重置</button></footer></main>
+<script src="showcase.js"></script></html>

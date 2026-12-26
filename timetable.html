@@ -14,6 +14,7 @@ form{padding:18px 0;align-items:end}label{flex:1 1 105px;font-size:14px}input,se
 #msg{color:#82421e}footer{color:#42556e;font-size:14px}@media(max-width:560px){nav{gap:4px}nav button{padding:8px 4px}article{padding:12px;gap:6px}article div{flex-basis:100%}}
 </style></head><body><main>
 <small>UTAR　 /　WEEKLY PLANNER</small><header><h1>我的周课表</h1><span id="count"></span></header>
+<label>筛选课程或地点<input id="filter" type="search" maxlength="60" placeholder="输入课程名或教室"></label>
 <nav id="days" aria-label="星期筛选"></nav><section id="list"></section>
 <details open><summary>添加课程</summary><form id="add">
 <label>课程名<input name="title" required maxlength="60"></label><label>星期<select name="day"></select></label>
@@ -34,7 +35,8 @@ function render(){
  el('count').textContent=data.length+' 节课 / 周';el('days').replaceChildren();
  ['全部',...days].forEach((v,i)=>{const b=btn(v,()=>{day=i;render()});b.setAttribute('aria-pressed',String(day===i));el('days').append(b)});
  const list=el('list');list.replaceChildren();
- for(const r of data.sort((a,b)=>a.day-b.day||a.start.localeCompare(b.start)).filter(r=>!day||r.day===day)){
+ const q=el('filter').value.trim().toLowerCase();
+ for(const r of data.sort((a,b)=>a.day-b.day||a.start.localeCompare(b.start)).filter(r=>(!day||r.day===day)&&(r.title+' '+r.place).toLowerCase().includes(q))){
   const row=document.createElement('article'),info=document.createElement('div'),name=document.createElement('strong');
   name.textContent=r.title;info.append(name,'周'+days[r.day-1]+'　'+r.start+' – '+r.end+'　'+r.place);
   row.append(info,btn('编辑',()=>{for(const key of ['day','start','end','title','place'])form.elements[key].value=r[key];form.current=r;form.closest('details').open=true;form.elements.title.focus();form.querySelector('button').textContent='保存修改'}),
@@ -43,7 +45,8 @@ function render(){
  }
  if(!list.childElementCount)list.textContent='这个时段没有课程。'
 }
-function reset(){form.reset();form.current=null;form.querySelector('button').textContent='添加'}
+el('filter').oninput=render;
+function reset(){form.reset();el('filter').value='';form.current=null;form.querySelector('button').textContent='添加'}
 [...days].forEach((v,i)=>form.elements.day.add(new Option('周'+v,i+1)));
 form.onsubmit=e=>{
  e.preventDefault();const row=Object.fromEntries(new FormData(form));row.day=Number(row.day);

@@ -5,7 +5,7 @@ import {chromium} from 'playwright-core';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:net';
 import {createInterface} from 'node:readline/promises';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {join,resolve,dirname,relative,sep} from 'node:path';
 import * as fs from 'node:fs/promises';
@@ -68,13 +68,21 @@ export function inspect(name,source){
   return inspectJS(source);
 }
 
+export function routesFor(route){
+  if(!route||route==='/')return ['/'];
+  if(!/^\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*\/?$/i.test(route)||route.length>180)throw Error('请输入站内路径，例如 /reports');
+  return ['/',route];
+}
+export const excluded=name=>/(?:^|[._-])(?:secrets?|credentials?|private|tokens?|passwords?|apikey|keystore|id_rsa)(?:[._-]|$)|\.(?:key|pem|jks|db|sqlite3?|pfx|log|dpapi|bak)(?:-.+)?$/i.test(name);
 async function scan(root){
   const changes=[],graph={},errors=[];
   let size=0,count=0;
   async function walk(dir){
     for(const entry of await fs.readdir(dir,{withFileTypes:true})){
       if(entry.name.startsWith('.')||['node_modules','dist','out','coverage','build','vendor','public'].includes(entry.name)||entry.isSymbolicLink())continue;
+      if(excluded(entry.name))continue;
       const file=join(dir,entry.name),name=relative(root,file);
+      if(await fs.realpath(file)!==file)throw Error('路径不一致，停止索引。');
       if(entry.isDirectory()){await walk(file);continue}
       if(!entry.isFile()||!(js.test(name)||/\.(css|vue)$/.test(name))||/\.min\.|\.config\.|\.d\.ts$/.test(name))continue;
       const stat=await fs.stat(file);
@@ -100,7 +108,7 @@ async function port(){
 }
 const env={...process.env,NEXT_TELEMETRY_DISABLED:'1',BROWSER:'none',CI:'1'};
 for(const key of Object.keys(env))if(/TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY|JARVIS_/i.test(key))delete env[key];
-async function browserCheck(root,tool,report,label){
+async function browserCheck(root,tool,report,label,routes){
   const p=String(await port()),url='http://127.0.0.1:'+p;
   const target=join(root,'node_modules',tool==='next'?'next/dist/bin/next':tool==='vite'?'vite/bin/vite.js':
     tool==='vue'?'@vue/cli-service/bin/vue-cli-service.js':'react-scripts/bin/react-scripts.js');
@@ -132,13 +140,16 @@ async function browserCheck(root,tool,report,label){
     if(!ready)throw Error('本地开发服务未就绪\n'+logs());
     browser=await chromium.launch({channel:process.env.JARVIS_BROWSER==='msedge'?'msedge':'chrome',headless:true});
     const rows=[];
-    for(const width of widths){
+    for(const [index,path] of routes.entries())for(const width of widths){
       const page=await browser.newPage({viewport:{width,height:850},serviceWorkers:'block'});
       const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
+      page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('Failed to load resource'))errors.push(m.text())});
       await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
-      const response=await page.goto(url,{waitUntil:'load',timeout:40000});
+      const response=await page.goto(url+path,{waitUntil:'load',timeout:40000});
       await page.waitForTimeout(900);
+      if(new URL(page.url()).pathname.replace(/\/$/,'')!==path.replace(/\/$/,''))throw Error('路由被重定向，无法验证。');
+      await page.keyboard.press('Tab');
       if(!response?.ok()||errors.length||await page.locator('vite-error-overlay').count())throw Error('页面运行异常 '+errors.join(' ').slice(0,280));
       const row=await page.evaluate(()=>{
         const doc=document.documentElement;
@@ -147,8 +158,8 @@ async function browserCheck(root,tool,report,label){
         return {width:innerWidth,overflow:Math.max(0,doc.scrollWidth-innerWidth),controls,content:document.body.innerText.trim().length};
       });
       if(!row.content&&!row.controls)throw Error('空白页面，无法核对。');
-      rows.push(row);
-      await page.screenshot({path:join(report,label+'-'+width+'.png'),animations:'disabled'});
+      rows.push({...row,path,focused:await page.evaluate(()=>document.activeElement!==document.body)});
+      await page.screenshot({path:join(report,label+'-'+index+'-'+width+'.png'),animations:'disabled'});
       await page.close();
     }
     return rows;
@@ -160,7 +171,7 @@ async function browserCheck(root,tool,report,label){
 
 export function improves(a,b){
   return a.length===b.length&&a.some((r,i)=>r.overflow>b[i].overflow)&&a.every((r,i)=>
-    b[i].width===r.width&&b[i].overflow<=r.overflow&&b[i].controls>=r.controls&&b[i].content>=r.content);
+    b[i].path===r.path&&(!r.focused||b[i].focused)&&b[i].width===r.width&&b[i].overflow<=r.overflow&&b[i].controls>=r.controls&&b[i].content>=r.content);
 }
 async function checked(file,expected,value){
   if((await fs.lstat(file)).isSymbolicLink()||await fs.realpath(file)!==file||decoder.decode(await fs.readFile(file))!==expected)
@@ -196,7 +207,9 @@ async function review(){
     const input=process.argv[2]||await io.question('输入可信项目目录 > ');
     const root=await fs.realpath(input.trim().replace(/^"|"$/g,''));
     if(root===rootDir||rootDir.startsWith(root+sep))throw Error('请选择单独的前端项目。');
-    const pkg=JSON.parse(decoder.decode(await fs.readFile(join(root,'package.json'))));
+    const manifest=join(root,'package.json');
+    if(await fs.realpath(manifest)!==manifest)throw Error('不读取外链配置。');
+    const pkg=JSON.parse(decoder.decode(await fs.readFile(manifest)));
     const deps={...pkg.dependencies,...pkg.devDependencies};
     const tool=deps.next?'next':deps.vite?'vite':deps['@vue/cli-service']?'vue':deps['react-scripts']?'react':'';
     const {changes,graph,errors}=await scan(root);
@@ -204,11 +217,13 @@ async function review(){
     console.log('组件依赖',graph);
     if(errors.length)throw Error(errors.join('\n'));
     for(const c of changes){
-      console.log('建议修改',c.name);
+      console.log('建议修改',c.name,'SHA256',createHash('sha256').update(c.source).digest('hex'));
       const old=c.source.split('\n');
       c.next.split('\n').forEach((s,i)=>{if(old[i]!==s)console.log(i+1,s.slice(0,240))});
     }
     if(!tool)return;
+    const routes=routesFor((await io.question('附加只读页面路径，例如 /reports，回车仅首页 > ')).trim());
+    console.log('将以 Node 运行本机依赖',tool,'build 及开发服务',tool==='next'?'dev':tool==='vite'?'--strictPort':tool==='vue'?'serve':'start',routes,'。依赖目录共享，构建可联网，不是安全沙箱。');
     if(await io.question('构建和开发服务会以当前 Windows 权限运行项目代码。仅限可信项目，输入 TEST 在本机副本测试 > ')!=='TEST')return;
     const report=join(rootDir,'.local-ai/project-runs',randomUUID()),trial=join(report,'trial');
     if(report.startsWith(root+sep))throw Error('项目目录与测试目录重叠。');
@@ -219,6 +234,7 @@ async function review(){
       const parts=relative(root,file).split(sep);
       if(parts.some(n=>n.startsWith('.')||['node_modules','coverage','out','dist','build'].includes(n))||
         /\.(?:pem|key|db|pfx|sqlite|log|dpapi|bak)$/i.test(file))return false;
+      if(parts.some(excluded))return false;
       const stat=await fs.lstat(file);
       if(stat.isSymbolicLink())return false;
       if(++count>5000||(bytes+=stat.size)>150000000)throw Error('项目超过副本上限。');
@@ -227,16 +243,16 @@ async function review(){
     await fs.symlink(join(root,'node_modules'),join(trial,'node_modules'),'junction');
     await fs.writeFile(join(report,'dependencies.json'),JSON.stringify(graph,null,2));
     try{
-      const before=await browserCheck(trial,tool,report,'before');
+      const before=await browserCheck(trial,tool,report,'before',routes);
       console.table(before);
       if(!before.some(r=>r.overflow)||!changes.length)return console.log('没有可验证的修复，未写入原项目。');
       let after;
       await apply(await fs.realpath(trial),changes,async()=>{
-        after=await browserCheck(trial,tool,report,'after');
+        after=await browserCheck(trial,tool,report,'after',routes);
         console.table(after);
         if(!improves(before,after))throw Error('未显著改善或控件、内容减少。');
       });
-      const gallery=widths.map(w=>'<h2>'+w+' px</h2><div><img src="before-'+w+'.png"><img src="after-'+w+'.png"></div>').join('');
+      const gallery=routes.flatMap((route,i)=>widths.map(w=>'<h2>'+route+' · '+w+' px</h2><div><img src="before-'+i+'-'+w+'.png"><img src="after-'+i+'-'+w+'.png"></div>')).join('');
       await fs.writeFile(join(report,'compare.html'),'<!doctype html><meta charset="utf-8"><title>FRIDAY</title><style>body{font:16px system-ui;background:#111;color:white}div{display:flex;gap:1%}img{width:49%;object-fit:contain;object-position:top}</style><h1>原页面 / 修复预览</h1>'+gallery);
       console.log('打开本地对比页核对效果',pathToFileURL(join(report,'compare.html')).href);
       if(await io.question('将上述变化写回原项目？仅改固定宽度，输入 APPLY 进行备份和写入 > ')!=='APPLY')return;

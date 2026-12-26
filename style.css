@@ -206,6 +206,17 @@ section+section{margin-top:24px}
 .toolbar{margin-top:7px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+:root{--focus-ring:2px solid var(--ice);--hud-gap:12px}
+:focus-visible{outline:var(--focus-ring);outline-offset:3px}
+body.compact main{display:block;max-width:950px}
+body.compact main>aside{display:none}
+#displayMode{background:var(--ink);border:1px solid var(--line);border-radius:7px;color:var(--ice);font-size:13px;padding:4px;width:auto}
+#showPanels{color:var(--ice);white-space:nowrap;padding:4px}
+#dayFocus{display:block;max-width:92%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;color:var(--ice);font-size:14px;margin-bottom:var(--hud-gap)}
+#body a[href="/showcase.html"]{color:var(--ice);display:block;margin-bottom:var(--hud-gap)}
+html[data-display=still] *{transition:none!important;animation:none!important}
+@media(max-width:580px){.modelTools{gap:2px!important}.modelTools button{padding:4px!important}.compact #model{display:none}}
+@media(forced-colors:active){button,select{border:1px solid ButtonText}}
 #reasonBar,#modes,.sourceRow{display:flex;align-items:center;gap:4px}
 #reasonBar{justify-content:space-between;width:100%;max-width:720px;margin:0 0 8px;flex-wrap:wrap;color:#abc3d5;font-size:13px}
 #reasonBar button{padding:7px 10px}

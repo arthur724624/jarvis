@@ -19,7 +19,7 @@ const verbs={最大化:'maximize',最小化:'minimize',切换到:'focus',切到:
 const verbNames={maximize:'最大化',minimize:'最小化',restore:'还原',focus:'切换到'};
 const open=/^(?:打开|启动|运行|开启|(?:open|launch|start)\s+(?:the\s+)?)/i;
 const connector=/\s*(?:，?然后|并且|接着|并|再|,?\s+and(?:\s+then)?\s+|,?\s+then\s+)\s*/i;
-export const emergency=t=>/^(?:停|停止|停止操作|全部停止|紧急停止|停止所有操作|stop(?: everything| all| now)?|cancel all)[。.!！]?$/i.test(t.trim());
+export const emergency=t=>/^(?:停|停止|停止操作|全部停止|紧急停止|停止所有操作|(?:等一下|算了)[，, ]*(?:取消|不要打开|停下)|stop(?: everything| all| now)?|cancel all)[。.!！]?$/i.test(t.trim());
 export function parseDesktop(input){
   if(toolRoute(input)==='blocked'||/^(?:打开|启动|开启)(?:它|那个|这个|刚才那个软件)$|^(?:open|launch|start) (?:it|that|something)$/i.test(input.trim()))return null;
   const text=input.trim().replace(/^(?:请帮我|请|帮我|please\s+)/i,'').trim();
@@ -131,8 +131,11 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
       trust=node('input');trust.type='checkbox';trust.checked=trusted.has(first.action.app);
       line.append(trust,node('span','本页内再次按完整名称打开此软件时免确认'));box.append(line);
     }
+    const expires=performance.now()+60000;
     box.append(button('取消',()=>{waiting=false;close();answer('已取消，未执行电脑操作。',false)},'secondary'),
       button('确认执行',()=>{
+        if(!waiting||job)return;
+        if(performance.now()>=expires){cancel();return answer('操作预览已过期，请重新核对。',false)}
         if(trust){
           if(trust.checked)trusted.add(first.action.app);
           else trusted.delete(first.action.app);
@@ -246,11 +249,13 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
       box.append(block);
     }
     waiting=true;
-    box.append(node('small','执行中可按 Esc 或点停止。已完成的操作不会撤回。'),
+    const expires=performance.now()+60000;
+    box.append(node('small','请在 60 秒内确认。执行中可按 Esc 或点停止。已完成的操作不会撤回。'),
       button('取消全部',()=>{waiting=false;close();answer('已取消计划，未执行任何步骤。',false)},'secondary'),
       button('确认执行 '+steps.length+' 步',()=>{
         if(!waiting||job)return;
         const validated=fields.map(get=>get());
+        if(performance.now()>=expires){cancel();return answer('多步计划已过期，请重新核对。',false)}
         return execute(validated);
       },'primary'));
   }

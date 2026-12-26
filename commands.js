@@ -43,7 +43,7 @@ export function commands(input){
   return actions.length?actions:null;
 }
 
-function timeNumber(s){
+export function timeNumber(s){
   const digits=s.replace(/[零〇一二两三四五六七八九]/g,c=>'001223456789'['零〇一二两三四五六七八九'.indexOf(c)]);
   const ten=digits.match(/^(\d?)十(\d?)$/);
   return ten?Number(ten[1]||1)*10+Number(ten[2]||0):Number(digits);

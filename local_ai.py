@@ -241,12 +241,17 @@ def start():
 
 @atexit.register
 def stop():
-    if _accelerator and _accelerator.poll() is None:
-        _accelerator.terminate()
-        _accelerator.wait(timeout=8)
-    if _process and _process.poll() is None:
-        _process.terminate()
-        _process.wait(timeout=8)
+    for child in (_accelerator,_process):
+        if child and child.poll() is None:
+            try:
+                child.terminate()
+                try:
+                    child.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait(timeout=2)
+            except (OSError,subprocess.TimeoutExpired):
+                print('Local AI child shutdown incomplete.')
 
 
 def pull(model):

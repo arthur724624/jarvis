@@ -49,10 +49,12 @@ export function renderCore(now){
   const active=document.body.matches('.busy,.listening,.speaking')||drag;
   if(active)quietSince=now;
   const idle=now-quietSince>12000;
-  if(document.body.classList.contains('sleep')||now-last<(idle?80:32))return;
+  const mode=document.documentElement.dataset.display,eco=mode==='eco',still=mode==='still'||reduced;
+  if(document.body.classList.contains('sleep')||now-last<(drag?32:still?400:eco?125:idle?80:32))return;
   const d=Math.min(65,now-last); last=now;
-  if(auto&&!drag){angle+=d*.00028;phase+=d*.00032}
-  const w=c.clientWidth,h=c.clientHeight,p=Math.min(2,devicePixelRatio);
+  if(auto&&!drag&&!still){angle+=d*.00028;phase+=d*.00032}
+  if(still)now=0;
+  const w=c.clientWidth,h=c.clientHeight,p=Math.min(eco?1:2,devicePixelRatio);
   if(c.width!==Math.round(w*p)||c.height!==Math.round(h*p)){c.width=Math.round(w*p);c.height=Math.round(h*p)}
   g.setTransform(p,0,0,p,0,0);g.clearRect(0,0,w,h);g.translate(w/2,h*.51);
   const R=Math.min(w*.45,h*.455),busy=document.body.classList.contains('busy');
@@ -98,7 +100,7 @@ export function renderCore(now){
   g.globalCompositeOperation='lighter';
   const scale=Math.max(.72,R/194);
   g.fillStyle=busy?'#ffcd82':friday?'#ff642d':'#51d3ff';
-  const stride=idle&&points.length>4000?2:1;
+  const stride=eco&&points.length>4000?3:idle&&points.length>4000?2:1;
   for(let k=0;k<points.length;k+=stride){
     const [x,y,z,lit]=points[k];
     const x1=x*ca-z*sa,z1=x*sa+z*ca,y1=y*cp-z1*sp,z2=y*sp+z1*cp;

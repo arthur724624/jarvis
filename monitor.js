@@ -26,11 +26,31 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
       return;
     }
     const box=dialog('响应诊断'),panel=node('div','','agentForm');box.append(panel);
+    const report=node('div','','agentForm');
+    panel.append(button('只读自检',async()=>{
+      report.textContent='检查中…';
+      try{
+        const {checks}=await api('pulse',{op:'health'});
+        report.replaceChildren(...checks.map(c=>node('small',[c.name,c.code,ms(c.ms),c.hint].join(' '))));
+      }catch{report.textContent='自检未完成，请检查服务并重启到当前版本。'}
+    }),button('预览脱敏诊断包',async()=>{
+      const data=await api('pulse',{op:'diagnostic'});
+      const preview=node('textarea');preview.readOnly=true;preview.rows=7;
+      preview.setAttribute('aria-label','诊断 JSON');
+      preview.value=JSON.stringify(data,null,2);
+      report.replaceChildren(node('small','只含本次启动的排队、耗时及近 24 小时内最近 64 条故障时间和类型。'),preview,
+        button('下载本机诊断',()=>{
+          const a=node('a');a.download='jarvis-diagnostic.json';
+          a.href=URL.createObjectURL(new Blob([preview.value],{type:'application/json'}));a.click();
+          setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+        }));
+    }),report);
     panel.append(node('strong',state),node('small',data.runtime.policy+' · 推理中 '+data.active+' · 排队 '+data.queued+' · 活跃任务 '+data.jobs));
     for(const [title,value] of [
       ['麦克风峰值 · 当前',db(measure.peak)+' · '+db(measure.rms)],
       ['离线引擎准备 · 断句 · 转写', [measure.load,measure.pause,measure.stt].map(ms).join(' / ')],
       ['网页识别开始至定稿',ms(measure.asr)],
+      ['上次唤醒 · 朗读声音',[measure.wake||'—',measure.voice||'—'].join(' / ')],
       ['唤醒命中 / 收到的定稿',(measure.hits||0)+' / '+(measure.total||0)],
       ['网页请求至首字 · 朗读启动',ms(measure.first)+' / '+ms(measure.tts)],
       ['最近模型 · 加载',r?r.model+' · '+ms(r.load):'—'],

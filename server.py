@@ -1,5 +1,6 @@
 """JARVIS desktop service. Localhost only."""
 import argparse
+import socket
 import csv
 from decimal import Decimal, InvalidOperation
 import io
@@ -41,12 +42,16 @@ import reasoning
 import desktop
 import pulse
 import speech_bridge
+import flight
+import dispatch
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / '.local-ai' / 'libs'))
 DB = ROOT / 'jarvis.db'
 STATIC = {'index.html', 'style.css', 'font.css', 'OFL.txt', 'app.js', 'core.js',
           'offline.js','capture.js','monitor.js',
+          'flight.js','flight.css','focus.js',
+          'showcase.html','showcase.js',
           'gestures.html', 'gestures.js', 'commands.js', 'desktop.js', 'assistants.js','vision.js','hud.js',
           'workspace.js','project.js','companion_ui.js','transfer.js','live.js','listening.js'}
 KEY = os.environ.pop('ANTHROPIC_API_KEY', '').strip()
@@ -73,6 +78,10 @@ def connect():
     return vault.connect(DB)
 
 
+deadlines=dispatch.Book(connect)
+permits=dispatch.Permits()
+
+
 def setup():
     with closing(connect()) as db, db:
         knowledge.setup(db)
@@ -81,6 +90,7 @@ def setup():
             title TEXT NOT NULL, due INTEGER, done INTEGER DEFAULT 0,
             alerted INTEGER DEFAULT 0)''')
         agents.setup(db)
+        flight.setup(db)
         personal.setup(db)
         semantic.setup(db)
         companion.setup(db)
@@ -161,20 +171,20 @@ def notify(text,title):
         print(text,flush=True)
 
 
-def reminders():
-    while True:
+def reminders(stop):
+    while not stop.is_set():
         try:
             titles = due_now()
             if titles:
                 notify('\n'.join(titles),'到期提醒')
-            if background:
+            if background and not stop.is_set():
                 alerts=background.check(metrics(),int(time.time()))
                 if alerts:
                     notify('\n'.join(alerts),'主动提醒')
                 background.tick()
-        except Exception as error:
-            print('Reminder error:', error)
-        time.sleep(4)
+        except Exception:
+            pulse.fault('TIMER')
+        stop.wait(4)
 
 
 class Memory(ct.Structure):
@@ -224,6 +234,44 @@ def metrics():
 class NoRedirect(http.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None
+
+
+class LocalServer(ThreadingHTTPServer):
+    allow_reuse_address = os.name != 'nt'
+
+    def server_bind(self):
+        if os.name == 'nt':
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def health():
+    rows=[]
+    def probe(name,fn,hint):
+        start=time.monotonic()
+        try:
+            code=fn()
+        except Exception:
+            code='CHECK_ERROR'
+        rows.append(dict(name=name,code=code,ms=round((time.monotonic()-start)*1000,1),
+                         hint=hint if code!='OK' else ''))
+    def database():
+        if not DB.is_file() or not DB.stat().st_size:
+            return 'DB_MISSING'
+        try:
+            vault.status(DB)
+            return 'OK'
+        except ValueError:
+            return 'DB_INVALID'
+    def model():
+        names=local_ai.installed()
+        return 'MODEL_OFFLINE' if names is None else 'OK' if local_ai.MODEL in names else 'MODEL_MISSING'
+    probe('服务',lambda:'OK','检查本机端口')
+    probe('快速模型',model,'检查 Ollama 服务和快速模型安装')
+    probe('后台语音文件',lambda:'OK' if companion.voice_available() else 'VOICE_MISSING','检查 Install-Voice.ps1 安装结果')
+    probe('数据库文件头',database,'保留原文件并检查权限及同账户备份')
+    probe('队列',lambda:'BUSY' if workers.handle(dict(op='count'))['active']>=12 else 'OK','检查任务面板并暂停不急的任务')
+    return rows
 
 
 def action(name):
@@ -394,6 +442,10 @@ def local_chat(data):
     prefs=learning.advice(connect,lead,text) if not data.get('isolated') else {}
     deep=deep or (mode=='auto' and prefs.get('deepen'))
     model = (local_ai.DEEP_MODEL if data.get('attachment') else local_ai.choose()) if deep else local_ai.MODEL
+    if mode=='auto' and model==local_ai.EXPERT_MODEL and pulse.constrained(model):
+        if local_ai.DEEP_MODEL in (local_ai.installed() or set()):
+            model=local_ai.DEEP_MODEL
+            yield dict(phase='推理排队或连续三次首字超过 5 秒，改用已安装的 4B')
     size=model.split(':')[-1].upper()
     refs = []
     if library:
@@ -464,7 +516,7 @@ def local_chat(data):
     title = specialty or '分析问题'
     phase = f'{lead.upper()} · {title}'
     if deep or specialty:
-        yield dict(lead=lead, phase=phase, method=size+(' 深度' if deep else ' 快速'))
+        yield dict(lead=lead, phase=phase, method=size+(' 深度 · 本机容量选型' if deep else ' 快速'))
     if not deep:
         if data.get('voice') is True:
             body['options']['num_predict']=260
@@ -705,7 +757,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
-        if self.path == '/gestures.html':
+        if self.path=='/showcase.html':
+            self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        elif self.path == '/gestures.html':
             self.send_header('Content-Security-Policy',"sandbox allow-scripts; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
         else:
             self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
@@ -751,9 +805,27 @@ class Handler(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(length))
             if not isinstance(d,dict):
                 raise ValueError('请求格式无效。')
+            if self.path=='/permit':
+                return self.send(dict(ticket=permits.issue(d.get('route'),d.get('payload'))))
+            if self.path=='/action' or (self.path=='/desktop' and d.get('op')=='execute') or (
+                    self.path=='/home' and d.get('op') in ('turn_on','turn_off')):
+                permits.consume(self.path[1:],d)
             if self.path=='/speech':
                 return self.send(speech_bridge.request(d))
+            if self.path=='/flight':
+                return self.send(flight.handle(connect,d))
+            if self.path=='/deadline':
+                if d.get('op')=='preview':
+                    return self.send(deadlines.preview(label(d.get('text'),180)))
+                if d.get('op') in ('approve','cancel'):
+                    fn=deadlines.approve if d['op']=='approve' else deadlines.cancel
+                    return self.send(fn(label(d.get('id'),80)))
+                raise ValueError('未知安排操作。')
             if self.path=='/pulse':
+                if d.get('op')=='diagnostic':
+                    return self.send(pulse.diagnostic())
+                if d.get('op')=='health':
+                    return self.send(dict(checks=health()))
                 if d.get('op')=='warm':
                     return self.send(pulse.warm())
                 report=pulse.report(metrics(),workers.handle(dict(op='count'))['active'])
@@ -772,7 +844,7 @@ class Handler(BaseHTTPRequestHandler):
                 if d.get('op')=='live-template':
                     return self.send(dict(html=(ROOT/'phone.html').read_text(encoding='utf8')))
                 if d.get('op')=='snapshot':
-                    return self.send(dict(items=personal.snapshot(connect,d.get('ids'))))
+                    return self.send(dict(items=personal.snapshot(connect,d.get('ids'),d.get('progress') is True)))
                 if d.get('op')=='question':
                     question=label(d.get('text'),600)
                     role='FRIDAY, a technical assistant' if d.get('role')=='friday' else 'JARVIS, a personal assistant'
@@ -837,12 +909,18 @@ class Handler(BaseHTTPRequestHandler):
                                       embedding=availability(local_ai.EMBED_MODEL),metrics=metrics()))
             if self.path == '/library':
                 return self.send(knowledge.manage(connect,d))
+            if self.path=='/resume-project':
+                return self.send(dict(text=semantic.resume(connect,d.get('role'),d.get('project'),label(d.get('period'),10))))
             if self.path == '/retrieve':
                 scope=d.get('scope','all')
                 if scope not in ('memory','all') and (type(scope) is not int or scope<=0):
                     raise ValueError('无效的搜索范围。')
                 query='' if d.get('build') is True else label(d.get('text'),500)
-                return self.send(semantic.search(connect,scope,query,limit=6))
+                role=d.get('role','jarvis')
+                project=d.get('project','')
+                if role not in agents.ROLES or not isinstance(project,str) or len(project)>64:
+                    raise ValueError('无效的搜索范围。')
+                return self.send(semantic.search(connect,scope,query,limit=6,role=role,project=project))
             if self.path == '/desktop':
                 return self.send(desktop.handle(d))
             if self.path == '/metrics':
@@ -880,6 +958,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             msg = '连接或启动失败，请检查网络、软件安装与权限。'
         except Exception:
+            pulse.fault('HTTP')
             msg = '请求失败，请检查输入和本地数据库。'
         if streaming:
             self.wfile.write(encode(dict(error=msg)) + b'\n')
@@ -893,14 +972,17 @@ if __name__ == '__main__':
     parser.add_argument('--no-browser', action='store_true')
     args = parser.parse_args()
     try:
-        server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+        server = LocalServer(('127.0.0.1', args.port), Handler)
     except OSError as exc:
-        if exc.errno != errno.EADDRINUSE and getattr(exc, 'winerror', None) != 10048:
+        if exc.errno != errno.EADDRINUSE and getattr(exc, 'winerror', None) not in (10048,10013):
             raise
         existing = f'http://127.0.0.1:{args.port}/'
-        with http.urlopen(existing, timeout=3) as response:
-            if response.read(100000) != (ROOT / 'index.html').read_bytes():
-                raise SystemExit('Port in use. Choose another port with --port.')
+        try:
+            with http.build_opener(http.ProxyHandler({}),NoRedirect()).open(existing, timeout=3) as response:
+                if response.read(100000) != (ROOT / 'index.html').read_bytes():
+                    raise ValueError()
+        except (OSError,ValueError):
+            raise SystemExit('Port unavailable. Choose another port with --port.')
         if not args.no_browser:
             webbrowser.open(existing)
         raise SystemExit(0)
@@ -913,22 +995,25 @@ if __name__ == '__main__':
         except (OSError, ValueError) as exc:
             print('Local AI unavailable:', exc, flush=True)
     url = f'http://127.0.0.1:{server.server_port}/'
-    background=companion.Companion(connect,url,lambda:dialogue.Session(chat,entries,modify,action,metrics),advisor.advise)
+    background=companion.Companion(connect,url,lambda:dialogue.Session(chat,entries,modify,action,metrics,
+                                  lambda:flight.brief(connect),deadlines),advisor.advise)
     watch=sentinel.Watch(connect,security_notice)
     threading.Thread(target=trips.loop,args=(watch.stop,notify),daemon=True).start()
     if sentinel.AVAILABLE:
         threading.Thread(target=watch.run,daemon=True).start()
-    threading.Thread(target=reminders, daemon=True).start()
+    timer=threading.Thread(target=reminders,args=(watch.stop,),daemon=True)
+    timer.start()
     print('JARVIS   ' + url + '   |   Ctrl+C to stop', flush=True)
     if not args.no_browser:
         webbrowser.open(url)
     try:
-        server.serve_forever()
+        server.serve_forever(poll_interval=.1)
     except KeyboardInterrupt:
         pass
     finally:
         watch.stop.set()
         watch.wake.set()
+        timer.join(timeout=3)
         background.stop_listener()
         server.server_close()
 

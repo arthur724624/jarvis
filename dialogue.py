@@ -8,7 +8,9 @@ import pulse
 
 
 class Session:
-    def __init__(self,chat,entries,modify,action,metrics):
+    def __init__(self,chat,entries,modify,action,metrics,brief=None,deadlines=None):
+        self.deadlines=deadlines
+        self.brief=brief
         self.chat,self.entries,self.modify,self.action,self.metrics=chat,entries,modify,action,metrics
         self.lock=threading.RLock()
         self.pending=None
@@ -20,6 +22,8 @@ class Session:
     def cancel(self,serial=-1,keep_history=False,role=None):
         with self.lock:
             self.serial=serial
+            if self.pending and self.pending[1]=='deadline':
+                self.deadlines.cancel(self.pending[2])
             self.pending=None
             if role in ('jarvis','friday') and role!=self.role:
                 self.role=role
@@ -36,9 +40,19 @@ class Session:
             if not self.current(serial):
                 return dict(text='已停止。',end=True)
             pending,self.pending=self.pending,None
+            if pending and pending[1]=='deadline':
+                if q=='确认设置' and not self.read_only:
+                    return self.deadlines.approve(pending[2])
+                self.deadlines.cancel(pending[2])
+            if self.deadlines and q.endswith('安排并提醒') and not self.read_only:
+                proposal=self.deadlines.preview(q)
+                if proposal.get('id'):
+                    self.pending=(time.monotonic()+60,'deadline',proposal['id'])
+                    return dict(text=proposal['text']+' 请说确认设置。')
+                return proposal
             if self.read_only and q in ('确认执行','确认设置','confirm action','confirm reminder'):
                 return dict(text='只读模式，请在控制台操作。')
-            if q in ('停止','取消','不用了','再见','stop','goodbye','cancel','结束对话'):
+            if q in ('停止','取消','不用了','再见','stop','goodbye','cancel','结束对话') or re.fullmatch(r'(?:等一下|算了)[，, ]*(?:取消|不要打开|停下)',q):
                 self.history.clear()
                 return dict(text='好的。',end=True)
             if q in ('确认执行','确认设置','confirm action','confirm reminder'):
@@ -58,6 +72,8 @@ class Session:
             if q in ('我的任务','今天的任务','任务列表','my tasks'):
                 tasks=[e['title'] for e in self.entries() if e['kind']=='task' and not e['done']]
                 return dict(text='。'.join(tasks[:5]) or '暂时没有待办。')
+            if self.brief and q in ('下一步做什么','下一步该做什么','专注进度','当前专注',"what's next"):
+                return dict(text=self.brief())
             if q in ('响应诊断','语音诊断','为什么你今天反应这么慢','你为什么这么慢','为什么反应这么慢','why are you so slow'):
                 return dict(text=pulse.spoken_report(self.metrics()))
             policy=planner.screen(q)
@@ -76,6 +92,8 @@ class Session:
                 self.pending=(time.monotonic()+25,'app','notepad' if name in ('记事本','notepad') else 'calculator')
                 return dict(text='将打开'+name+'。请说确认执行，或取消。')
             if policy['code']=='R':
+                if re.search(r'(?:今天|明天|后天|周[一二三四五六日])\s*(?:1[012]|[1-9]|[一二两三四五六七八九十]{1,2})点',q):
+                    return dict(text='请说明上午或下午，再说一次时间和提醒内容。')
                 when=planner.explicit_time(q,datetime.now())
                 title=re.search(r'(?:提醒我|叫我|通知我|remind me in \d+ \w+ to |ingatkan saya dalam \d+ \w+ untuk )(.{1,140})$',text,re.I)
                 if not when or not title:

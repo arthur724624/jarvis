@@ -4,6 +4,7 @@ from contextlib import closing
 import json
 import math
 import threading
+from datetime import datetime, timedelta
 
 import knowledge
 import local_ai
@@ -56,7 +57,50 @@ def _cache(db,kind):
         'SELECT item,vector FROM vectors WHERE kind=? AND model=?',(kind,local_ai.EMBED_MODEL))}
 
 
+def resume(connect,role,project,period,now=None):
+    if role not in ('jarvis','friday') or not isinstance(project,str) or len(project)>64:
+        raise ValueError('请核对助理和项目。')
+    if not project.strip():
+        return '请在双助理工作台选择项目。请选择唯一项目名。'
+    now=now or datetime.now()
+    if period=='刚刚':
+        start=now-timedelta(minutes=30)
+        end=now+timedelta(seconds=1)
+    else:
+        start=(now-timedelta(days=1)).replace(hour=0,minute=0,second=0,microsecond=0) if period=='昨天' else datetime.strptime(period,'%Y-%m-%d')
+        end=start+timedelta(days=1)
+    with closing(connect()) as db:
+        rows=list(db.execute("""SELECT id,title,reviewed FROM entries WHERE kind='memory'
+            AND category='project' AND project=? AND owner IN ('shared',?)
+            AND reviewed>=? AND reviewed<? ORDER BY reviewed DESC,id DESC LIMIT 5""",
+            (project,role,start.timestamp(),min(end.timestamp(),now.timestamp()+1))))
+        checkpoints=[]
+        for row in db.execute('SELECT payload FROM agent_jobs'):
+            task=json.loads(row[0])
+            if task.get('role')!=role or task.get('project')!=project or task.get('status')=='cancelled':
+                continue
+            for key,step in task.get('checks',{}).items():
+                at=step.get('at',0)
+                if start.timestamp()<=at<end.timestamp() and at<=now.timestamp():
+                    checkpoints.append((at,key,task['status']))
+    lines=[f'记忆 #{r[0]} · {datetime.fromtimestamp(r[2]):%m-%d %H:%M} · {r[1]}' for r in rows]
+    lines.extend(f'检查点 {datetime.fromtimestamp(t):%m-%d %H:%M} · {k} · {s}' for t,k,s in sorted(checkpoints,reverse=True)[:4])
+    if not lines:
+        return '该时段没有可核实的项目记录。要换一个日期吗？'
+    return project+' · 本机时间\n'+'\n'.join(lines)+'\n请在工作台核对未完成步骤后手动恢复。'
+
+
 def search(connect,scope,question='',limit=3,role=None,project=None):
+    result=_search(connect,scope,question,limit,role,project)
+    # Embedding runs outside the database lock. Recheck even on lexical fallback.
+    if scope=='memory' and result['refs']:
+        with closing(connect()) as db:
+            current={r['item']:dict(r) for r in _rows(db,scope,role,project)}
+        result['refs']=[r for r in result['refs'] if current.get(r['item'])==r]
+    return result
+
+
+def _search(connect,scope,question='',limit=3,role=None,project=None):
     """Each call can add one batch. An empty query builds the next batch only."""
     kind='memory' if scope=='memory' else 'passage'
     with LOCK:

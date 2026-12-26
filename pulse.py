@@ -9,6 +9,22 @@ gate=threading.Condition()
 waiting=[]
 running=set()
 samples=deque(maxlen=40)
+faults=deque(maxlen=64)
+
+
+def fault(code):
+    if code not in ('TIMER','HTTP','VOICE','MODEL'):
+        return
+    with gate:
+        faults.append((int(time.time()),code))
+
+
+def diagnostic():
+    with gate:
+        while faults and faults[0][0]<time.time()-86400:
+            faults.popleft()
+        return dict(active=len(running),queued=len(waiting),failures=list(faults),
+                    latency=[{k:r.get(k) for k in ('first','elapsed','queue')} for r in samples])
 
 
 @contextmanager
@@ -52,6 +68,12 @@ def track(body,source,voice=False):
                 with gate:
                     samples.append(row)
             yield part
+
+
+def constrained(model):
+    with gate:
+        recent=[s['first'] for s in samples if s['model']==model and s.get('first') is not None][-3:]
+        return bool(waiting) or len(recent)==3 and min(recent)>5000
 
 
 def report(stats,jobs):

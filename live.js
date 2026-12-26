@@ -34,8 +34,8 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
     if(!window.RTCPeerConnection)throw Error('当前浏览器不支持 WebRTC。');
     const peer=new RTCPeerConnection({iceServers:[]}),channel=peer.createDataChannel('jarvis');
     const s=current={peer,box,aborter:new AbortController()};
-    const valid=()=>current===s;
-    const setLimit=ms=>{clearTimeout(s.limit);s.limit=setTimeout(disconnect,ms)};
+    const valid=()=>current===s&&Date.now()<s.expires;
+    const setLimit=ms=>{s.expires=Date.now()+ms;clearTimeout(s.limit);s.limit=setTimeout(disconnect,ms)};
     setLimit(300000);
     const status=node('p','正在准备配对信息…'),panel=node('div','','agentForm'),pending=node('div','','agentForm');
     const label=t=>{badge.textContent=t+' · 管理';badge.hidden=false};
@@ -43,11 +43,15 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
     box.replaceChildren(status,panel,pending,button('断开并撤销配对',disconnect,'secondary'));
     const send=data=>{if(valid()&&channel.readyState==='open')channel.send(JSON.stringify(data))};
     let approved=false,loading=false,working=false,review=false,last='',rows=[],answerCode='';
+    const receipts=new Set(),info=node('small');
+    box.append(info);
     const sync=async()=>{
       if(!approved||loading||!valid())return;
       loading=true;
       try{
-        const {items}=await api('portable',{op:'snapshot',ids},s.aborter.signal);
+        const {items}=await api('portable',{op:'snapshot',ids,progress:true},s.aborter.signal);
+        if(!valid())return;
+        info.textContent='已授权 '+items.length+' 项待办及进度 · '+new Date(s.expires).toLocaleTimeString()+' 到期 · 最近同步 '+new Date().toLocaleTimeString();
         rows=items;
         const value=JSON.stringify(items);
         if(last!==value){send({type:'tasks',items});last=value}
@@ -63,8 +67,13 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
       if((d.id!==null&&!row)||JSON.stringify(d.base)!==JSON.stringify(base)||(!row&&ids.length>=40))
         return send({type:'notice',text:'原记录已变化或已达上限，请刷新核对。'});
       review=true;label('手机变更待审核');toast('手机有待办变更，请在手机连接中核对。');
-      const item={id:d.id,base,cid:crypto.randomUUID().replaceAll('-',''),title:d.title.trim(),due:d.due,done:d.done};
-      const finish=text=>{review=false;pending.replaceChildren();label('手机已连接');send({type:'notice',text})};
+      const cid=d.cid??crypto.randomUUID().replaceAll('-','');
+      if(typeof cid!=='string'||!/^[0-9a-f]{32}$/.test(cid)||receipts.has(cid)||receipts.size>=200){
+        review=false;label('手机已连接');return send({type:'notice',text:'请求重复或无效，请核对同步状态。'});
+      }
+      receipts.add(cid);
+      const item={id:d.id,base,cid,title:d.title.trim(),due:d.due,done:d.done};
+      const finish=text=>{review=false;pending.replaceChildren();label('手机已连接');send({type:'notice',text,cid})};
       const accept=button('确认写入电脑',async()=>{
         if(!valid())return;
         pending.inert=true;
@@ -94,6 +103,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
       if(!valid())return;
       status.textContent='请在手机核对编号 '+answerCode+'，一致后再允许连接。';
       panel.replaceChildren(button('编号一致，允许连接',async()=>{
+        if(!valid()||approved)return;
         approved=true;setLimit(3600000);label('手机已连接');
         status.textContent='连接有效期 1 小时。关闭面板仍保持连接，休眠或关闭控制台会断开。';
         panel.replaceChildren(node('small','共享待办 '+ids.length+' 项 · 聊天仅使用本机 2B。'));

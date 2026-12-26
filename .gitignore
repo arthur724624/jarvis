@@ -1,4 +1,6 @@
 .local-ai/
+jarvis-diagnostic*.json
+.taste-skill/
 jarvis.db*
 __pycache__/
 .env

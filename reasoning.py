@@ -263,5 +263,7 @@ def sequence(text):
 
 
 def solve(text):
+    if re.search(r'^(?:依次|按顺序).+截止(?:[一二两三四五六七八九十]{1,2}|1[012]|[1-9])点.*最(?:晚|迟)',text):
+        return '时间澄清','请指定上午或下午，并确认各段使用同一时区。'
     return sequence(text) or latest_start(text) or compare_numbers(text) or schedule(text) or arithmetic(text)
 

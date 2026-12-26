@@ -38,7 +38,7 @@ export function segmenter(mode,emit,begin,tooLong){
 
 export function offline({$,api,hud,prefs,ready,result,fail,status,idle,heard,measure}){
   const controller=new AbortController(),signal=controller.signal;
-  let tap,busy=0,loading;
+  let tap,busy=0,loading,sequence=0,delivered=0;
   function abort(){
     controller.abort();tap?.disconnect();tap?.port.close();hud.endWave();
   }
@@ -46,6 +46,7 @@ export function offline({$,api,hud,prefs,ready,result,fail,status,idle,heard,mea
     if(signal.aborted)return;
     if(busy>=2){status('转写繁忙，请稍后再说。');return}
     busy++;
+    const serial=++sequence;
     try{
       status('本机转写中…');
       const bytes=new Uint8Array(samples.buffer);
@@ -56,6 +57,8 @@ export function offline({$,api,hud,prefs,ready,result,fail,status,idle,heard,mea
       const started=performance.now();
       const {text}=await api('speech',{op:'decode',pcm:btoa(raw),lang:prefs.offlineLang||'auto'},signal);
       if(signal.aborted)return;
+      if(serial<=delivered)return;
+      delivered=serial;
       measure.stt=Math.round(performance.now()-started);measure.pause=pause;
       if(!text)return status('没有听清，请再说一次。');
       result(text,speechInput(text,prefs.assistant));

@@ -22,6 +22,21 @@ class Paused(Exception): pass
 class Invalid(ValueError): pass
 
 
+def steps(keys,goal,deps=None):
+    if not isinstance(goal,str) or not goal.strip() or not 1<=len(keys)<=12 or len(set(keys))!=len(keys):
+        raise Invalid('计划为空、重复或超过 12 步。')
+    ordered={}
+    for key in keys:
+        parents=(deps or {}).get(key,[])
+        if key not in ('calendar','schedule','health','security','memory','knowledge','summary','recheck') or \
+                not isinstance(parents,list) or any(p not in ordered for p in parents):
+            raise Invalid('未知工具或循环、缺失的依赖。')
+        ordered[key]=dict(tool=key,depends=parents,risk='read',goal=goal[:120],input=digest(goal),
+                          expected='本机证据' if key!='summary' else '建议',timeout=600,
+                          attempts=0,state='pending',evidence='')
+    return ordered
+
+
 def checkpoint(job,key,label,fn,save,ttl=None):
     def stop():
         if job['status']=='cancelled' or job.get('pause'):
@@ -29,13 +44,15 @@ def checkpoint(job,key,label,fn,save,ttl=None):
     stop()
     data=job.setdefault('checks',{})
     cached=data.get(key)
-    if cached and (ttl is None or 0<=time.time()-cached['at']<ttl):
+    scope=digest(json.dumps([job.get(k) for k in ('text','source','project','share','role','projectVersion')],ensure_ascii=True))
+    compatible=cached and (cached.get('scope')==scope or ('scope' not in cached and job.get('kind')!='workflow'))
+    if compatible and (ttl is None or 0<=time.time()-cached['at']<ttl):
         return cached['value']
     job['phase']=label
     result=fn()
     if job['status']=='cancelled':
         raise Paused()
-    data[key]=dict(value=result,at=int(time.time()))
+    data[key]=dict(value=result,at=int(time.time()),scope=scope)
     job['log']=[*job['log'],label+' ✓'][-32:]
     save(job)
     stop()
@@ -180,10 +197,10 @@ def lesson(job):
     name={'workflow':'分步检查','team':'联合复核','research':'公开资料检索','timetable':'课程排程',
           'analysis':'分析','schedule':'日程','health':'设备检查','builder':'应用开发'}[job['kind']]
     if job['status']=='partial':
-        missing='、'.join(str(s) for s in job.get('missing',[]))[:90]
-        return f"经验 · {name} · {job['text'][:48]}。缺少{missing}，先核实缺项，再从有效检查点继续。"
+        return f"待复测 · {name}有 {len(job.get('missing',[]))} 项缺失。核实缺项后再从有效检查点继续。"
     if job['status']=='failed':
-        return f"经验 · {name}未完成。{job['result'][:128]} 下次先复查输入和缺失证据，避免直接重做。"
+        reason='时段无解，请增设备选。' if job['kind']=='timetable' and '无解' in job['result'] else '请核对输入与前置条件。'
+        return f"待复测 · {name}未完成。{reason} 请先查明已执行步骤，避免重复操作。"
     if job['kind']=='timetable':
         method='每门课选一个时段。初排重叠时优先安排备选少的科目，逐一回溯，按日排序复核后再生成。'
     elif job['kind']=='research':
@@ -191,5 +208,5 @@ def lesson(job):
     elif job.get('review') in ('分歧','待核实'):
         method='两份独立意见没有达成一致，先验证原始数据，再作决定。'
     else:
-        method=' → '.join(job['log'][-4:]) or job['result'][:125]
-    return ('经验 · '+name+' · '+job['text'][:55]+'。'+method)[:240]
+        method='根据已完成步骤逐项检查输出，复测后再采纳。'
+    return ('经验 · '+name+'。'+method)[:240]

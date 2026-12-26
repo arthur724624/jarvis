@@ -1,0 +1,110 @@
+"""Disposable, hardware-free local HTTP/SQLite soak. No production daemon or tokens."""
+import argparse, ctypes, json, os, sys, threading, time, tempfile, http.client
+from contextlib import closing
+from pathlib import Path
+
+root=Path(__file__).resolve().parents[1]
+for key in list(os.environ):
+    if key.startswith(('JARVIS_', 'ANTHROPIC_', 'OLLAMA_', 'GOOGLE_ROUTES_')):
+        os.environ.pop(key)
+sys.path.insert(0,str(root))
+import server
+
+def process_stats():
+    if os.name!='nt':
+        return None,None
+    kernel=ctypes.windll.kernel32
+    count=ctypes.c_ulong()
+    handle=ctypes.c_void_p(-1)
+    class Info(ctypes.Structure):
+        _fields_=[('size',ctypes.c_ulong),('faults',ctypes.c_ulong),('peak',ctypes.c_size_t),
+                  ('current',ctypes.c_size_t),('other',ctypes.c_size_t*6)]
+    info=Info()
+    info.size=ctypes.sizeof(info)
+    ok=ctypes.windll.psapi.GetProcessMemoryInfo(handle,ctypes.byref(info),info.size)
+    handles=kernel.GetProcessHandleCount(handle,ctypes.byref(count))
+    return round(info.current/1048576,2) if ok else None,count.value if handles else None
+
+
+def sample(httpd,stats):
+    port=httpd.server_port
+    with closing(http.client.HTTPConnection('127.0.0.1',port,timeout=4)) as client:
+        client.request('POST','/intent',json.dumps({'text':'检查内存'}),
+                       {'X-Jarvis':'1','Origin':f'http://127.0.0.1:{port}','Content-Type':'application/json'})
+        response=client.getresponse()
+        if response.status!=200 or json.loads(response.read())['code']!='P':
+            raise RuntimeError('routing')
+    server.modify(dict(op='add',items=[dict(title='Synthetic',kind='task',due=1)]))
+    due=server.due_now()+server.due_now()
+    stats['duplicates']+=max(0,len(due)-1)
+    with closing(server.connect()) as db,db:
+        if due!=['Synthetic'] or db.execute('PRAGMA quick_check').fetchone()[0]!='ok':
+            raise RuntimeError('integrity')
+        db.execute("DELETE FROM entries WHERE kind='task' AND title='Synthetic'")
+
+
+def run(args):
+    output=root/'.local-ai/genesis-soak'
+    output.mkdir(parents=True,exist_ok=True)
+    path=output/('long.jsonl' if args.hours else 'smoke.jsonl')
+    stats=dict(active=0,unobserved=0,downtime=0,checks=0,failures=0,duplicates=0,restarts=0)
+    if args.resume:
+        with path.open('rb') as f:
+            from collections import deque
+            last=json.loads(deque(f,1)[0])
+        for k in stats:
+            stats[k]=last[k]
+        stats['restarts']+=1
+        stats['downtime']+=max(0,time.time()-last['wall'])
+    limit=args.hours*3600 if args.hours else 5
+    period=30 if args.hours else 1
+    if stats['active']>=limit:
+        raise SystemExit('Run already complete')
+    mode='a' if args.resume or not args.hours else 'x'
+    with path.open(mode,encoding='utf8') as log,tempfile.TemporaryDirectory() as folder:
+        server.DB=Path(folder)/'synthetic.db'
+        server.setup()
+        server.workers=server.agents.Queues(None,None,connect=server.connect)
+        with server.LocalServer(('127.0.0.1',0),server.Handler) as httpd:
+            thread=threading.Thread(target=httpd.serve_forever,daemon=True)
+            thread.start()
+            last=time.monotonic()
+            try:
+                while stats['active']<limit:
+                    try:
+                        sample(httpd,stats)
+                        ok=True
+                    except Exception:
+                        stats['failures']+=1
+                        ok=False
+                    now=time.monotonic()
+                    delta=now-last
+                    last=now
+                    prior=stats['active']
+                    if delta>period+5:
+                        stats['unobserved']+=delta
+                    elif ok:
+                        stats['active']+=delta
+                    stats['checks']+=1
+                    mem,handles=process_stats()
+                    milestones=[h for h in (1,8,24,72,168) if prior<h*3600<=stats['active']]
+                    row=dict(stats,wall=time.time(),memoryMiB=mem,handles=handles,integrity=ok,
+                             queue=server.workers.handle(dict(op='count'))['active'],milestones=milestones)
+                    print(json.dumps(row),file=log,flush=True)
+                    if milestones or not args.hours or stats['checks']%120==1:
+                        print(row,flush=True)
+                    if not ok or stats['duplicates']:
+                        raise SystemExit('Soak stopped on failed check')
+                    if stats['active']<limit:
+                        time.sleep(period)
+            except KeyboardInterrupt:
+                print('Stopped. Metrics saved.')
+            finally:
+                httpd.shutdown()
+                thread.join()
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser()
+    p.add_argument('--hours',type=int,choices=[1,8,24,72,168])
+    p.add_argument('--resume',action='store_true')
+    run(p.parse_args())

@@ -1,6 +1,6 @@
 import {seal,unpack,download} from './transfer.js';
 
-export function extras({node,button,dialog,api,refresh,entries,toast,close}){
+export function extras({$,node,button,dialog,api,refresh,entries,toast,close}){
   const describe=([title,due,done])=>[title,due?new Date(due*1000).toLocaleString():'无期限',done?'已完成':'待办'].join(' · ');
   function mobile(){
     const body=dialog('手机助手 · 离线同步'),box=node('div','','agentForm');
@@ -44,6 +44,30 @@ export function extras({node,button,dialog,api,refresh,entries,toast,close}){
   async function home(){
     const body=dialog('智能家居'),box=node('div','','agentForm');body.append(box);
     const {devices}=await api('home',{op:'list'});
+    if(devices.some(d=>!d.startsWith('sensor.'))){
+      const preview=node('div','','agentForm');
+      let ticket;
+      const revoke=()=>{if(ticket)api('home',{op:'cancel-study',ticket}).catch(()=>{});ticket=null};
+      $('modal').addEventListener('close',revoke,{once:true});
+      box.append(button('预览学习模式',async()=>{
+        revoke();preview.textContent='正在读取白名单设备…';
+        const plan=await api('home',{op:'study'});
+        ticket=plan.ticket;
+        if(!preview.isConnected){revoke();return}
+        const describe=x=>x.device+' · '+x.before+' → '+(x.target||'只读');
+        preview.replaceChildren(...plan.items.map(x=>node('small',describe(x))));
+        preview.append(node('p','60 秒内确认开启以上可用灯和风扇。跳过状态未知或已变化的设备。'),
+          button('取消预览',()=>{revoke();preview.replaceChildren()}),
+          button('确认学习模式',async()=>{
+            const key=ticket;ticket=null;
+            preview.textContent='正在逐项核实，若中断请逐个读取状态。';
+            const result=await api('home',{op:'apply-study',ticket:key,confirmed:true});
+            const states={verified:'已核实',unknown:'未知，请读回核实',changed:'已变化，未执行','read-only':'只读'};
+            preview.replaceChildren(...result.items.map(x=>node('p',describe(x)+' · '+states[x.result]+
+              (x.before==='off'&&x.result==='verified'?'。如需恢复请在下方核对后关闭。':''))));
+          },'primary'));
+      }),preview);
+    }
     if(!devices.length)box.append(node('p','尚未配置设备。启动服务前设置 JARVIS_HA_URL、JARVIS_HA_TOKEN 和 JARVIS_HOME_ENTITIES。设备 ID 用英文逗号隔开，支持灯、风扇和只读传感器。'));
     for(const device of devices){
       const wrap=node('section','','jobline'),status=node('p','未读取'),actions=node('div','','row'),level=node('input');
