@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>UTAR · 我的周课表</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#122740;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{width:min(950px,92%);margin:5vh auto}
+h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.03em;margin:4px 0}small{font-weight:650;color:#286363;letter-spacing:.1em}
+header,nav,form,article,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,article{justify-content:space-between}
+button,input,select{font:inherit;padding:9px 13px;border:1px solid #cbd6e4;border-radius:10px;color:inherit;background:white;min-width:0}
+button{cursor:pointer}button[aria-pressed=true],button.primary{background:#104f57;color:white;border-color:#104f57}
+nav{margin:24px 0 16px}nav button{flex:1}article{background:white;border-left:5px solid #28897c;padding:18px;border-radius:12px;margin:10px 0}
+strong{display:block;font-size:19px;overflow-wrap:anywhere}article div{flex:1 1 200px;overflow-wrap:anywhere}
+form{padding:18px 0;align-items:end}label{flex:1 1 105px;font-size:14px}input,select{width:100%;display:block}details{margin:24px 0;border-top:1px solid #d4deea;padding-top:15px}summary{cursor:pointer;font-weight:600}
+#msg{color:#82421e}footer{color:#42556e;font-size:14px}@media(max-width:560px){nav{gap:4px}nav button{padding:8px 4px}article{padding:12px;gap:6px}article div{flex-basis:100%}}
+</style></head><body><main>
+<small>UTAR　 /　WEEKLY PLANNER</small><header><h1>我的周课表</h1><span id="count"></span></header>
+<nav id="days" aria-label="星期筛选"></nav><section id="list"></section>
+<details open><summary>添加课程</summary><form id="add">
+<label>课程名<input name="title" required maxlength="60"></label><label>星期<select name="day"></select></label>
+<label>开始<input name="start" type="time" required></label><label>结束<input name="end" type="time" required></label>
+<label>地点<input name="place" maxlength="60"></label><button class="primary">添加</button></form>
+<p id="msg" role="status"></p></details>
+<footer><button id="save">导出课表 JSON</button><button id="load">导入课表</button><input hidden type="file" id="file" accept=".json" style="display:none">修改仅留在此页，请导出保存。非校方系统。</footer>
+</main><script>
+const days='一二三四五六日',el=id=>document.getElementById(id),form=el('add');
+let data=/*COURSES*/[],day=0;
+function btn(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b}
+function check(r,items){
+ const clock=x=>typeof x==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x);
+ if(!r||typeof r.title!=='string'||!r.title.trim()||r.title.length>60||typeof r.place!=='string'||r.place.length>60||!Number.isInteger(r.day)||r.day<1||r.day>7||!clock(r.start)||!clock(r.end)||r.start>=r.end)throw Error('请核对课程和时间。');
+ if(items.some(s=>s.day===r.day&&r.start<s.end&&s.start<r.end))throw Error('时间冲突，请换一个时段。');
+}
+function render(){
+ el('count').textContent=data.length+' 节课 / 周';el('days').replaceChildren();
+ ['全部',...days].forEach((v,i)=>{const b=btn(v,()=>{day=i;render()});b.setAttribute('aria-pressed',String(day===i));el('days').append(b)});
+ const list=el('list');list.replaceChildren();
+ for(const r of data.sort((a,b)=>a.day-b.day||a.start.localeCompare(b.start)).filter(r=>!day||r.day===day)){
+  const row=document.createElement('article'),info=document.createElement('div'),name=document.createElement('strong');
+  name.textContent=r.title;info.append(name,'周'+days[r.day-1]+'　'+r.start+' – '+r.end+'　'+r.place);
+  row.append(info,btn('编辑',()=>{for(const key of ['day','start','end','title','place'])form.elements[key].value=r[key];form.current=r;form.closest('details').open=true;form.elements.title.focus();form.querySelector('button').textContent='保存修改'}),
+   btn('移除',()=>{if(confirm('从当前课表移除这节课？')){if(form.current===r)reset();data=data.filter(i=>i!==r);render()}}));
+  list.append(row)
+ }
+ if(!list.childElementCount)list.textContent='这个时段没有课程。'
+}
+function reset(){form.reset();form.current=null;form.querySelector('button').textContent='添加'}
+[...days].forEach((v,i)=>form.elements.day.add(new Option('周'+v,i+1)));
+form.onsubmit=e=>{
+ e.preventDefault();const row=Object.fromEntries(new FormData(form));row.day=Number(row.day);
+ try{const other=data.filter(r=>r!==form.current);check(row,other);data=[...other,row];day=0;reset();render();el('msg').textContent='已更新。'}catch(e){el('msg').textContent=e.message}
+};
+el('save').onclick=()=>{const a=document.createElement('a');a.download='timetable.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+el('load').onclick=()=>el('file').click();
+el('file').onchange=async e=>{
+ try{const f=e.target.files[0];if(!f||f.size>100000)throw Error();const items=JSON.parse(await f.text());
+ if(!Array.isArray(items)||items.length>200)throw Error();items.forEach((r,i)=>check(r,items.slice(0,i)));
+ if(confirm('替换当前课表？共 '+items.length+' 节课。')){data=items;reset();day=0;render();el('msg').textContent='已导入。'}
+ }catch{el('msg').textContent='导入失败，请核对格式或冲突。'}finally{e.target.value=''}
+};render();
+</script></body></html>

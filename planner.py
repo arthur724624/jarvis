@@ -9,7 +9,7 @@ import local_ai
 
 TOOLS = {
     'reminder': r'提醒|喊我|叫我|通知我|别忘|别让|记得|闹钟|定时|倒计时|备忘|到点|提示我|remind|alarm|notify|don.t let me forget',
-    'launch': r'打开|启动|调出|开一下|开个|开下|开一[个下]|运行|帮我开|拉起|想用|切到|进入|调出来|开起来|用一下|开启|开软件|开台|\b(?:open|launch|start|bring up|pull up)\b',
+    'launch': r'打开|启动|调出|开一下|开个|开下|开一[个下]|运行|帮我开(?!发)|拉起|想用|切到|进入|调出来|开起来|用一下|开启|开软件|开台|\b(?:open|launch|start|bring up|pull up)\b',
     'performance': r'卡顿|卡死|好卡|好慢|变慢|内存|磁盘|硬盘|性能|cpu|处理器|ram\b|系统资源|电脑.{0,8}(?:慢|卡|不流畅)|占用|空间.*够|电脑体检|系统负载|\b(?:slow|memory|disk|performance)\b',
 }
 SCHEMA = {

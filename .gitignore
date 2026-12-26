@@ -3,6 +3,13 @@ jarvis.db*
 __pycache__/
 .env
 Jarvis Drafts/
+Jarvis-Mobile*.html
+Jarvis-Pair*.html
+*.jpair
+jarvis-records*.json
+Jarvis-App*.html
+*.jvs
+timetable*.json
 jarvis_v3_claude.html
 .env.*
 *.log

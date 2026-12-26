@@ -1,0 +1,142 @@
+"""Local agenda suggestions, transactional mobile merges and allowlisted home controls."""
+from contextlib import closing
+from datetime import datetime,timedelta
+import json
+import re
+import statistics
+import time
+import urllib.request as http
+
+
+def predict(rows,now):
+    # A repeated task must have occurred on at least three consecutive dates/weeks.
+    groups={}
+    for r in rows:
+        if r['kind']!='task' or not r['due']:
+            continue
+        key=' '.join(r['title'].lower().split())
+        if now-75*86400<=r['due']<now and r['done']:
+            groups.setdefault(key,[]).append(r)
+    result=[]
+    for key,events in groups.items():
+        events.sort(key=lambda r:r['due'])
+        dates=[datetime.fromtimestamp(r['due']) for r in events[-3:]]
+        if len(dates)<3:
+            continue
+        delta=(dates[1].date()-dates[0].date()).days
+        if delta not in (1,7) or (dates[2].date()-dates[1].date()).days!=delta:
+            continue
+        mins=[v.hour*60+v.minute for v in dates]
+        if max(mins)-min(mins)>60:
+            continue
+        when=datetime.combine(dates[-1].date(),datetime.min.time())+timedelta(days=delta,minutes=statistics.median(mins))
+        due=int(when.timestamp())
+        if due<=now or any(r['kind']=='task' and r['due'] and abs(r['due']-due)<43200 and
+                           ' '.join(r['title'].lower().split())==key for r in rows):
+            continue
+        result.append(dict(title=events[-1]['title'],due=due,reason='最近 3 次'+('每天' if delta==1 else '每周')+
+                           '同一时段完成的同名待办，按截止时间中位数推算。'))
+    return sorted(result,key=lambda r:r['due'])[:6]
+
+
+def setup(db):
+    db.execute('CREATE TABLE IF NOT EXISTS synced_changes (change_id TEXT PRIMARY KEY)')
+
+
+def merge(connect,data):
+    created=[]
+    changes=data.get('changes')
+    if data.get('confirmed') is not True or not isinstance(changes,list) or not 1<=len(changes)<=100:
+        raise ValueError('请先预览并确认 1 至 100 条待办变更。')
+    with closing(connect()) as db,db:
+        db.execute('BEGIN IMMEDIATE')
+        for item in changes:
+            if not isinstance(item,dict) or set(item)!={'cid','id','title','due','done','base'}:
+                raise ValueError('仅允许同步待办。')
+            cid,title,due,done=item['cid'],item['title'],item['due'],item['done']
+            if (not isinstance(cid,str) or not re.fullmatch('[0-9a-f]{32}',cid) or
+                not isinstance(title,str) or not 1<=len(title.strip())<=240 or type(done) is not bool or
+                (due is not None and (type(due) is not int or not 946684800<=due<4102444800))):
+                raise ValueError('无效的手机记录。')
+            if not db.execute('INSERT OR IGNORE INTO synced_changes VALUES(?)',(cid,)).rowcount:
+                raise ValueError('这批记录含已处理的变更，未重复写入。')
+            if item['id'] is None and item['base'] is None:
+                cur=db.execute("INSERT INTO entries(kind,title,due,done) VALUES('task',?,?,?)",(title.strip(),due,done))
+                created.append(cur.lastrowid)
+            elif type(item['id']) is int:
+                row=db.execute("SELECT title,due,done FROM entries WHERE kind='task' AND id=?",(item['id'],)).fetchone()
+                if not row or item['base']!=[row[0],row[1],bool(row[2])]:
+                    raise ValueError('电脑端待办已经变化，本批未写入。请重新导出核对。')
+                db.execute('UPDATE entries SET title=?,alerted=CASE WHEN due IS ? AND done=? THEN alerted ELSE 0 END,'
+                           'due=?,done=? WHERE id=?',(title.strip(),due,done,due,done,item['id']))
+            else:
+                raise ValueError('变更格式不正确。')
+    return dict(count=len(changes),created=created)
+
+
+def snapshot(connect,ids):
+    if not isinstance(ids,list) or len(ids)>40 or any(type(i) is not int or not 0<i<2**53 for i in ids):
+        raise ValueError('请选择不超过 40 个待办。')
+    if not ids:
+        return []
+    with closing(connect()) as db:
+        return [dict(id=r[0],title=r[1],due=r[2],done=bool(r[3])) for r in db.execute(
+            "SELECT id,title,due,done FROM entries WHERE kind='task' AND id IN ("+','.join('?' for _ in ids)+')',ids)]
+
+
+class NoRedirect(http.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+
+
+class Home:
+    def __init__(self,address,token,allowed):
+        self.address=address
+        self.token=token
+        self.allowed=[s for s in dict.fromkeys(allowed) if re.fullmatch(r'(?:light|fan|sensor)\.[a-z0-9_]+',s)][:30] if address and token else []
+
+    def request(self,path,body=None):
+        req=http.Request(self.address+'/api/'+path,None if body is None else json.dumps(body).encode(),
+                         {'Authorization':'Bearer '+self.token,'Content-Type':'application/json'})
+        try:
+            with http.build_opener(NoRedirect).open(req,timeout=6) as res:
+                return json.loads(res.read(500000))
+        except (OSError,ValueError):
+            raise ValueError('Home Assistant 未返回可用结果，请在设备端确认。') from None
+
+    def state(self,device):
+        info=self.request('states/'+device)
+        if not isinstance(info,dict) or info.get('entity_id')!=device:
+            raise ValueError('设备读回结果不匹配。')
+        attrs=info.get('attributes',{})
+        b=attrs.get('brightness')
+        return dict(id=device,state=str(info.get('state','unknown'))[:60],
+                    unit=str(attrs.get('unit_of_measurement',''))[:15],
+                    level=round(b/2.55) if type(b) in (int,float) else None)
+
+    def handle(self,data):
+        op=data.get('op','list')
+        if op=='list':
+            return dict(devices=self.allowed)
+        device=data.get('device')
+        if device not in self.allowed:
+            raise ValueError('设备未授权。')
+        if op=='state':
+            return self.state(device)
+        domain=device.split('.')[0]
+        if op not in ('turn_on','turn_off') or domain not in ('light','fan') or data.get('confirmed') is not True:
+            raise ValueError('需要明确确认可控灯具或风扇。')
+        payload=dict(entity_id=device)
+        level=data.get('level')
+        if level is not None:
+            if domain!='light' or op!='turn_on' or type(level) is not int or not 1<=level<=100:
+                raise ValueError('灯光亮度范围为 1 至 100。')
+            payload['brightness_pct']=level
+        self.request('services/'+domain+'/'+op,payload)
+        for attempt in range(3):
+            if attempt:
+                time.sleep(.4)
+            result=self.state(device)
+            if result['state']==op[5:] and (level is None or (result['level'] is not None and abs(result['level']-level)<=2)):
+                return dict(**result,verified=True)
+        return dict(**result,verified=False)

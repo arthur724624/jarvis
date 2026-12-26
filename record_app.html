@@ -1,0 +1,87 @@
+<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>本地应用</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5f0;color:#182b30;font:16px/1.55 system-ui,sans-serif}
+main{width:min(1110px,92%);margin:6vh auto}header,nav,article,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font-size:clamp(28px,4vw,46px);letter-spacing:-.035em;margin:10px 0;overflow-wrap:anywhere}
+small,label,dt,p{color:#46605f;font-size:14px}small{letter-spacing:.13em}nav{margin:30px 0 12px}
+#stats{color:#075749;font-weight:600;overflow-wrap:anywhere}
+#filter{flex:1;min-width:160px}button,input,select{font:inherit;border-radius:9px;border:1px solid #c7cfcb;padding:10px 14px;min-width:0;max-width:100%;color:inherit;background:white}
+label{display:grid;gap:6px;align-content:start;overflow-wrap:anywhere}label input,label select{width:100%;font-size:16px;color:#182b30}
+input[type=checkbox]{width:22px;height:22px;accent-color:#036854}button{cursor:pointer}button.primary{background:#075749;color:white;border-color:#075749}
+form,article{background:white;border:1px solid #e2e4de;border-radius:14px;padding:19px;margin:10px 0}
+#fields,dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(164px,100%),1fr));gap:14px;margin:0;min-width:0}
+dl{flex:1 1 570px;grid-template-columns:repeat(auto-fit,minmax(min(118px,100%),1fr))}
+dd,dt{margin:0;overflow-wrap:anywhere}dd{font-size:17px;font-weight:550}.actions{margin-top:18px;justify-content:flex-end}
+#msg{color:#90411a} [hidden]{display:none}
+</style></head><body><main>
+<small>JARVIS　/　LOCAL WORKSPACE</small>
+<header><h1 id="title"></h1><button class="primary" id="new">＋ 添加记录</button></header>
+<div id="stats"></div>
+<form id="editor" hidden><div id="fields"></div><div class="actions"><button type="button" id="cancel">取消</button><button class="primary" id="save">保存</button></div></form>
+<nav><input type="search" id="filter" placeholder="搜索全部字段"><button id="export">备份 JSON</button><button id="load">导入</button><input type="file" id="file" accept=".json" hidden></nav>
+<div id="msg" role="status"></div><section id="list"></section>
+<p>记录仅存于当前浏览器。更换浏览器、移动文件或清理数据前请先备份。备份文件为明文。</p></main>
+<script>
+'use strict';
+const plan=/*PLAN*/null;
+const $=id=>document.getElementById(id),make=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
+document.title=$('title').textContent=plan.title;
+const key='jarvis.records.'+JSON.stringify(plan),fields=plan.fields;
+let editing=-1,rows=[];
+const inputs=fields.map(f=>{
+ const label=make('label',f.label),input=document.createElement(f.kind==='select'?'select':'input');
+ if(f.kind==='select')for(const c of f.choices)input.add(new Option(c,c));else input.type=f.kind;
+ if(f.kind==='number'){input.step='any';input.min=-1e12;input.max=1e12}
+ if(f.kind==='text')input.maxLength=250;
+ input.required=f.kind!=='checkbox';label.append(input);$('fields').append(label);return input;
+});
+function valid(data){
+ return Array.isArray(data)&&data.length<=2000&&data.every(r=>Array.isArray(r)&&r.length===fields.length&&r.every((v,i)=>{
+ const f=fields[i];if(f.kind==='checkbox')return typeof v==='boolean';
+ if(typeof v!=='string'||!v.trim()||v.length>250)return false;
+ if(f.kind==='select')return f.choices.includes(v);
+ if(f.kind==='number')return Number.isFinite(+v)&&Math.abs(+v)<=1e12;
+ if(f.kind==='date')return /^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().startsWith(v);
+ return true;
+ }));
+}
+function edit(index){
+ editing=index;$('editor').reset();$('editor').hidden=false;
+ if(index>=0)inputs.forEach((input,i)=>input[fields[i].kind==='checkbox'?'checked':'value']=rows[index][i]);
+ inputs[0].focus();
+}
+function show(){
+ const filter=$('filter').value.trim().toLowerCase(),found=[];$('list').replaceChildren();
+ rows.forEach((row,index)=>{
+ if(!row.join(' ').toLowerCase().includes(filter))return;
+ found.push(row);const article=make('article',''),content=make('dl','');
+ row.forEach((val,i)=>{const cell=make('div','');cell.append(make('dt',fields[i].label),make('dd',typeof val==='boolean'?(val?'是':'否'):val));content.append(cell)});
+ const change=make('button','编辑'),remove=make('button','删除');change.onclick=()=>edit(index);
+ remove.onclick=()=>{if(confirm('删除这条记录？'))commit(rows.filter((_,i)=>i!==index))};
+ article.append(content,change,remove);$('list').append(article);
+ });
+ const stats=[found.length+' / '+rows.length+' 条记录'];
+ fields.forEach((f,i)=>{
+ if(f.kind==='number'||f.kind==='checkbox')stats.push(f.label+'合计 '+Number(found.reduce((s,r)=>s+Number(r[i]),0).toFixed(6)));
+ });
+ $('stats').textContent=stats.join('　·　');
+ if(!found.length)$('list').textContent=rows.length?'未找到匹配记录':'点击「添加记录」开始。';
+}
+function commit(data){
+ if(!valid(data))return $('msg').textContent='请检查输入格式，最多保留 2000 项。';
+ try{localStorage.setItem(key,JSON.stringify(data))}catch{return $('msg').textContent='无法保存，请检查浏览器存储权限或空间。'}
+ rows=data;$('msg').textContent='已保存在此浏览器。';$('editor').hidden=true;$('filter').value='';show()
+}
+$('new').onclick=()=>edit(-1);$('cancel').onclick=()=>$('editor').hidden=true;$('filter').oninput=show;
+$('editor').onsubmit=e=>{e.preventDefault();const next=rows.slice();next[editing<0?next.length:editing]=inputs.map(i=>i.type==='checkbox'?i.checked:i.value.trim());commit(next)};
+$('export').onclick=()=>{const a=make('a','');a.download='jarvis-records.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({plan,rows})],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('load').onclick=()=>$('file').click();$('file').onchange=async()=>{
+ try{const file=$('file').files[0];if(!file||file.size>6000000)throw Error();const data=JSON.parse(await file.text());
+ if(JSON.stringify(data.plan)!==JSON.stringify(plan)||!valid(data.rows))throw Error();
+ if(confirm('用备份中的 '+data.rows.length+' 条记录替换现有数据？'))commit(data.rows);
+ }catch{$('msg').textContent='无法导入，请核对应用和备份格式。'}finally{$('file').value=''}
+};
+try{const saved=JSON.parse(localStorage.getItem(key)||'[]');if(valid(saved))rows=saved;else throw Error()}catch{$('msg').textContent='本地记录无法读取，请检查备份。'}
+show();
+</script></body></html>

@@ -1,8 +1,11 @@
 import {projectDesk} from './project.js';
+import {extras} from './companion_ui.js';
+import {download} from './transfer.js';
+import {connectPhone} from './live.js';
 
 const categories={preference:'个人偏好',episode:'事件经历',procedure:'操作经验',project:'项目进展'};
 const owners={shared:'共享',jarvis:'JARVIS',friday:'FRIDAY'};
-const states={paused:'待恢复',waiting:'排队中',running:'处理中',done:'已完成',cancelled:'已取消',failed:'未完成'};
+const states={partial:'部分完成',paused:'待恢复',waiting:'排队中',running:'处理中',done:'已完成',cancelled:'已取消',failed:'未完成'};
 export function entryInfo(e){
   if(e.kind==='memory')return [categories[e.category],e.project,owners[e.owner]].filter(Boolean).join(' · ');
   return [e.effort?'进度 '+e.progress+'%':null,e.travel?'通勤 '+e.travel+' 分钟':null].filter(Boolean).join(' · ');
@@ -39,6 +42,83 @@ export function makeWorkspace(ui){
   let activeProject='',panel=null,listing=null,last='',polling=false;
   const project=()=>activeProject;
   const audit=projectDesk({...ui,discuss:goal=>open(goal,false)});
+  const {home,mobile}=extras(ui);
+  const {live,disconnect}=connectPhone(ui);
+  let learning=false;
+  async function learn(op='status'){
+    const box=dialog('本机学习偏好'),form=node('div','','agentForm');box.append(form);
+    const data=await api('learning',{op,confirmed:op!=='status'});
+    learning=data.enabled;
+    form.append(node('strong',learning?'已启用 · 本机统计':'未启用'),
+      node('p','开启后按助理和任务类别记住最近的成败、反馈及回答偏好。最多 200 项，不保存问题或答案。连续不满意时自动模式会优先深度分析。关闭后停止记录和使用，可另行清空。'),
+      button(learning?'关闭学习':'开启学习',()=>learn(learning?'off':'on'),'primary'));
+    for(const g of data.groups)form.append(node('div',[
+      owners[g.role]+' · '+g.topic+' · '+g.count+' 次',g.verified+' 次应用验证成功，'+g.failures+' 次未完成',
+      g.style,g.hint,g.deepen?'自动偏好深度推理':''].filter(Boolean).join(' / '),'jobline'));
+    form.append(button('清空学习统计',()=>{if(confirm('删除学习统计和回答偏好？保留任务和记忆。'))return learn('clear')},'secondary'),
+      button('返回工作台',()=>open(),'secondary'));
+  }
+  async function build(goal='',fields=[],persist=false,old={}){
+    const box=dialog('开发离线应用'),form=node('div','','agentForm');box.append(form);
+    const plan=await api('agents',{op:'plan',kind:'builder'});
+    const prompt=node('textarea'),must=node('input'),keep=node('input'),label=node('label','','inline');
+    prompt.rows=4;prompt.maxLength=600;prompt.value=goal;prompt.placeholder='例：做一个学生记账本，记录项目、金额、消费日期与类别。';
+    must.placeholder='必需字段，用逗号分隔，例如 项目，金额';must.value=fields.join('，');
+    const type=node('select'),action=node('input'),expected=node('input'),info=node('small'),steps=node('div','','agentForm');
+    type.add(new Option('记录管理 · 单表与统计','table'));type.add(new Option('交互网页 · 模型编写 HTML / CSS / JS','web'));
+    type.value=old.interactive?'web':'table';type.setAttribute('aria-label','开发类型');
+    action.placeholder='验收按钮名称，例如 加一';expected.placeholder='点击后新出现的独立一行文字，例如 1';
+    [action.value,expected.value]=old.accept||['',''];action.maxLength=expected.maxLength=80;
+    type.onchange=()=>{
+      const web=type.value==='web';must.hidden=web;action.hidden=expected.hidden=!web;
+      info.textContent=web?'编写独立交互页并在临时浏览器的隔离框架中运行。只提交可信需求，不输入隐私。可填一项点击验收条件。':'模型设计 2 至 9 个字段，生成可搜索、编辑、汇总和备份的独立 HTML。';
+      prompt.placeholder=web?'例：制作计数器，初始为 0，点击加一后单独显示数字 1。':'例：做一个学生记账本，记录项目、金额、消费日期与类别。';
+      const list=web?['根据需求编写前端代码','检查基础控件和脚本限制','断网测试页面、脚本、宽度与指定交互','根据失败反馈重写，最多三版']:plan.steps;
+      steps.replaceChildren(...list.map((s,i)=>node('div',(i+1)+'  '+s)));
+    };
+    type.onchange();
+    form.append(type,info,prompt,must,action,expected,steps,node('small','需要本机模型、Node.js、Playwright 和 Chrome 或 Edge。'));
+    keep.type='checkbox';keep.checked=persist;label.append(keep,'将需求、设计和测试检查点保留在本机');
+    const run=button('确认开发并测试',async()=>{
+      if(!prompt.value.trim())return prompt.focus();
+      const interactive=type.value==='web',accept=interactive?[action.value.trim(),expected.value.trim()].filter(Boolean):[];
+      if(accept.length===1)throw Error('请同时填写验收按钮与结果，或同时留空。');
+      run.disabled=true;
+      try{
+        await send({op:'add',role:'friday',kind:'builder',text:prompt.value.trim(),confirmed:true,persist:keep.checked,
+          interactive,accept,fields:interactive?[]:must.value.split(/[,，]/).map(s=>s.trim()).filter(Boolean)});
+        if(form.isConnected)await open();
+      }finally{run.disabled=false}
+    },'primary');
+    form.append(label,run,button('返回工作台',()=>open(),'secondary'));
+  }
+  const study=(query='')=>special('research',query);
+  async function special(kind,goal='',source='',agent=role(),persist=false){
+    const online=kind==='research',title=online?'公开资料研究':'生成离线课表';
+    const body=dialog(title),box=node('div','','agentForm');body.append(box);
+    const plan=await api('agents',{op:'plan',kind,text:title});
+    const query=node('input'),courses=node('textarea'),keep=node('input'),label=node('label','','inline');
+    query.placeholder='只输入公开关键词，例如 solar cell';query.value=goal;query.maxLength=160;
+    courses.value=source||plan.example||'';courses.rows=6;courses.maxLength=4000;
+    box.append(node('small',online?'向 Wikipedia、Crossref 和 Europe PMC 查询公开关键词。报告包含资料摘录和书目核对，请打开原文核实结论。':
+      '以下为可编辑的课程数据。每行填课程 | 星期 | 起止时间 | 地点。同名课程只选一个时段。讲座和实验课请用不同名称。'),online?query:courses);
+    plan.steps.forEach((step,i)=>box.append(node('div',(i+1)+'  '+step)));
+    const review=node('input'),gate=node('label','','inline');review.type='checkbox';
+    if(!online){gate.append(review,'初排后暂停，先查看冲突再继续');box.append(gate)}
+    else{review.checked=true;gate.append(review,'本机模型解读摘录并逐条匹配原文引句（耗时较长）');box.append(gate)}
+    keep.type='checkbox';keep.checked=persist;label.append(keep,'保留本机检查点与结果，重启后手动恢复');
+    const run=button(online?'确认检索范围':'确认并生成课表',async()=>{
+      const text=online?query.value.trim():goal||title;
+      if(!text)return query.focus();
+      if(online&&!confirm('将以下关键词发送给 Wikipedia、Crossref 和 Europe PMC 并读取相关资料？\n'+text))return;
+      run.disabled=true;
+      try{
+        await send({op:'add',kind,role:agent,text,source:online?undefined:courses.value,online,extended:online,digest:online&&review.checked,confirmed:true,persist:keep.checked,reviewFirst:review.checked});
+        if(box.isConnected)await open();
+      }finally{run.disabled=false}
+    },'primary');
+    box.append(label,run,button('返回工作台',()=>open(),'secondary'));
+  }
   function chooseProject(name){
     if(name!==activeProject){activeProject=name;ui.reset()}
   }
@@ -59,23 +139,54 @@ export function makeWorkspace(ui){
       if(!jobs.length)section.append(node('p',agent==='jarvis'?'安排生活、日程和优先级':'分析技术问题、系统和项目'));
       for(const job of jobs){
         const item=node('div','','jobline');
-        item.append(node('small',states[job.status]+(job.kind==='team'?' · 联合复核':job.kind==='analysis'?(job.mode==='deep'?' · 4B':' · 2B'):' · 本机读取')+(job.persist?' · 本机保留':'')),node('div',job.text));
+        const tag={team:'联合复核',analysis:job.mode==='deep'?'深度':'2B',research:'公开检索',timetable:'离线生成',builder:'应用开发'}[job.kind]||'本机读取';
+        item.append(node('small',[states[job.status],tag,job.persist?'本机保留':'本次会话'].join(' · ')),node('div',job.text));
         if(job.phase&&job.status==='running')item.append(node('small',job.phase+'…'));
         if(job.log.length)item.append(node('p',job.log.join(' → ')));
-        if(job.status==='paused')item.append(button('恢复任务',()=>{
-          if(confirm('从头重新分析？'+(job.share?'将重新检索授权资料。':'')))return send({op:'resume',id:job.id,confirmed:true});
+        if(job.status==='paused'&&job.preview)item.append(node('div',job.preview,'log'));
+        if(['waiting','running'].includes(job.status)&&['team','workflow','research','timetable','builder'].includes(job.kind))
+          item.append(job.pause?node('small','本步结束后暂停'):button('暂停任务',()=>send({op:'pause',id:job.id}),'more'));
+        if(['paused','partial'].includes(job.status))item.append(button('恢复任务',()=>{
+          const online=job.kind==='research';
+          if(confirm('从有效检查点继续？过期信息将重新读取。'+(online?'\n允许再次向 Wikipedia、Crossref'+(job.extended?' 和 Europe PMC':'')+' 查询 '+job.text:'')+(job.share?'将检索授权资料。':'')))return send({op:'resume',id:job.id,confirmed:true,online});
         },'more'));
         if(['waiting','running','paused'].includes(job.status))item.append(button('取消任务',()=>send({op:'cancel',id:job.id}),'more'));
-        if(job.status==='done'){
+        if(job.lesson)item.append(button('审核经验草稿',()=>edit('memory',{title:job.lesson,owner:agent,
+          category:job.project?'project':'procedure',project:job.project}),'more'));
+        if(learning&&job.lesson){
+          const rating=node('select');rating.setAttribute('aria-label','本次反馈');
+          for(const [value,name] of Object.entries({'':'给本次反馈…',good:'有帮助',bad:'没解决',short:'同类回答更简短',steps:'同类回答分步骤',detail:'同类回答更详细'}))
+            rating.add(new Option(name,value));
+          rating.onchange=async()=>{
+            if(!rating.value)return;
+            try{await api('agents',{op:'feedback',id:job.id,rating:rating.value});toast('已更新本机学习偏好。')}catch(e){failure(e)}
+          };
+          item.append(rating);
+        }
+        if(['done','partial'].includes(job.status)){
           const result=node('details');result.append(node('summary','查看结果'),node('div',job.result,'log'));
-          item.append(result,button('核实有效并保存经验',()=>edit('memory',{title:('经验 · '+job.text.slice(0,60)+' — '+job.result).slice(0,240),owner:agent,
-            category:job.project?'project':'procedure',project:job.project}),'more'));
+          item.append(result);
+          for(const [i,url] of (job.links||[]).entries()){
+            if(!/^https:\/\/(?:(?:en|zh)\.wikipedia\.org|doi\.org|europepmc\.org)\//.test(url))continue;
+            const link=node('a','原文 ['+(i+1)+'] ');link.href=url;link.target='_blank';link.rel='noopener noreferrer';result.append(link);
+          }
+          if(job.kind==='research')item.append(button('下载研究报告',()=>download('Research.txt',job.result,'text/plain;charset=utf-8'),'secondary'));
+          if(job.kind==='builder')item.append(button('下载验收版应用',async()=>{
+            const file=await api('agents',{op:'download',id:job.id});
+            download('Jarvis-App.html',file.html,'text/html;charset=utf-8');
+          },'primary'));
+          if(job.kind==='timetable')item.append(button('下载课表应用',async()=>{
+            const file=await api('agents',{op:'download',id:job.id});
+            download('Timetable.html',file.html,'text/html;charset=utf-8');
+          },'primary'));
           item.append(button('未解决 · 制定改进方案',()=>{
             $('workerText').value=('上次目标 '+job.text.slice(0,340)+'\n以下是未解决的旧结果，仅作参考。分析可能失败原因，给出不同方案和验证步骤。\n'+job.result.slice(0,720));
             $('workerText').dispatchEvent(new Event('input'));$('workerText').focus();
           },'more'));
         }else if(job.status==='failed')item.append(node('p',job.result));
         if(['failed','cancelled'].includes(job.status))item.append(button('重新编辑',()=>{
+          if(job.kind==='builder')return build(job.text,job.fields,job.persist,job);
+          if(['research','timetable'].includes(job.kind))return special(job.kind,job.text,job.source,agent,job.persist);
           $('workerRole').value=agent;$('workerText').value=job.text;
           $('workerText').dispatchEvent(new Event('input'));$('workerText').focus();
         },'more'));
@@ -89,13 +200,14 @@ export function makeWorkspace(ui){
     if(data.op==='add')toast('已加入 '+owners[data.role]+' 的本机队列。');
   }
   async function open(goal='',autoPlan=true){
+    if(autoPlan&&/(?:课表|时间表系统|timetable)/i.test(goal))return special('timetable',goal);
     panel=dialog('双助理工作台');last='';
     const form=node('div','','agentForm'),header=node('div','','row');
     const who=node('select'),mode=node('select');
     who.id='workerRole';who.setAttribute('aria-label','负责助理');mode.setAttribute('aria-label','使用模型');
     for(const name of ['jarvis','friday'])who.add(new Option(owners[name],name));
     who.value=role();
-    mode.add(new Option('自动分层','auto'));mode.add(new Option('快速 2B','fast'));mode.add(new Option('深度 4B','deep'));
+    mode.add(new Option('自动分层','auto'));mode.add(new Option('快速 2B','fast'));mode.add(new Option('深度','deep'));
     header.append(who,mode);
     const text=node('textarea');text.rows=3;text.maxLength=1200;text.id='workerText';text.placeholder='给这位助理安排一项分析任务…';
     text.value=goal;
@@ -121,6 +233,7 @@ export function makeWorkspace(ui){
     const plan=button('生成多步计划',async()=>{
       const job={op:'add',kind:'workflow',...options(),share:share.checked,confirmed:true};
       const result=await api('agents',{...job,op:'plan'});
+      if(result.kind==='timetable')return special('timetable',job.text,'',job.role,job.persist);
       preview.replaceChildren(node('small',owners[job.role]+' · 只读执行'),node('div',job.text,'jobline'));
       result.steps.forEach((step,i)=>preview.append(node('div',(i+1)+'  '+step)));
       const run=button('确认并加入队列',async()=>{
@@ -135,7 +248,15 @@ export function makeWorkspace(ui){
     shortcuts.append(button('规划待办',()=>send({op:'add',role:'jarvis',kind:'schedule',text:'倒推任务与出发时间'}),'secondary'),
       button('检查资源',()=>send({op:'add',role:'friday',kind:'health',text:'分析进程与磁盘空间'}),'secondary'),
       button('检查网页项目',()=>audit('检查网页布局'),'secondary'));
+    const tools=node('div','','row');
+    tools.append(button('生成课表',()=>special('timetable','','',who.value,persist.checked),'secondary'),
+      button('公开研究',()=>special('research','','',who.value,persist.checked),'secondary'),
+      button('手机同步',mobile,'secondary'),button('智能家居',home,'secondary'));
     const actions=node('div','','row');actions.append(plan,team);
+    const extra=node('div','','row');
+    extra.append(button('开发应用',()=>build(text.value,[],persist.checked),'secondary'),
+      button('手机直连',live,'secondary'),button('学习偏好',()=>learn(),'secondary'));
+    form.append(tools,extra);
     form.append(header,text,label,keep,actions,preview,shortcuts,runtime,node('small','只读分析。勾选检索后参考已审核经验，多步计划也会查知识库。最近 4 轮工作记忆随服务退出清空。队列最多保留 36 项。'));
     const scope=node('select');scope.setAttribute('aria-label','当前项目');
     scope.add(new Option('不引用项目记忆',''));
@@ -144,7 +265,9 @@ export function makeWorkspace(ui){
     const wrap=node('label','本页项目范围');wrap.append(scope);
     const save=button('新增项目记忆',()=>edit('memory',{category:'project',owner:'shared',project:activeProject}),'secondary');
     listing=node('div','','agentLists');
-    panel.append(form,wrap,save,listing);await send({op:'list'});
+    panel.append(form,wrap,save,listing);
+    learning=(await api('learning')).enabled;
+    await send({op:'list'});
     if(goal&&autoPlan&&preview.isConnected)plan.click();
   }
   async function insights(){
@@ -158,6 +281,8 @@ export function makeWorkspace(ui){
       node('small','JARVIS · 日程建议'));
     if(!d.schedule.length)content.append(node('p','请为待办填写截止时间及预计工时或通勤时间。'));
     for(const s of d.schedule)content.append(node('div',s.text,'jobline'));
+    for(const r of d.predictions||[])content.append(node('small',r.reason),
+      button('核对建议 · '+r.title+' · '+new Date(r.due*1000).toLocaleString(),()=>edit('task',{title:r.title,due:r.due}),'secondary'));
     const trips=entries().filter(e=>e.kind==='task'&&!e.done&&e.due>Date.now()/1000);
     if(trips.length){
       const box=node('details','','agentForm');
@@ -245,5 +370,5 @@ export function makeWorkspace(ui){
   $('contextTile').onclick=()=>insights().catch(failure);
   poll();setInterval(poll,12000);
   setInterval(()=>{if(listing?.isConnected&&!document.hidden)send({op:'list'}).catch(()=>{})},2200);
-  return {open,insights,audit,project};
+  return {open,insights,audit,project,study,mobile,home,live,disconnect,learn,build};
 }

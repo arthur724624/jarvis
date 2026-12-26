@@ -1,0 +1,91 @@
+<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>JARVIS · 手机直连</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071723;color:#e5f8ff;font:16px/1.55 system-ui,sans-serif}
+main{width:min(92vw,580px);margin:5vh auto}small,summary{color:#77e0ff}h1{font-size:28px;margin:8px 0}p{overflow-wrap:anywhere}
+button,input,textarea{padding:12px 14px;max-width:100%;background:#102c3e;border:1px solid #25526c;border-radius:11px;color:inherit;font:inherit}
+input:not([type=checkbox]),textarea{width:100%;margin:8px 0}button{cursor:pointer}.primary{background:#75e3ff;color:#071723;font-weight:650}
+article,header{display:flex;align-items:center;gap:8px;justify-content:space-between}article{padding:12px 0;border-bottom:1px solid #234558}
+article span{flex:1;overflow-wrap:anywhere}#history{max-height:36vh;overflow:auto;white-space:pre-wrap}summary{padding:14px 0}
+#status{color:#ffd995}input[type=checkbox]{height:20px;width:20px}button:disabled{opacity:.6}
+</style></head><body><main><small>JARVIS　/　DIRECT</small>
+<header><h1>手机直连</h1><button id="end" hidden>断开</button></header>
+<p id="status" role="status">仅打开自己电脑生成的配对页。生成回执后传回电脑，核对两端编号。</p>
+<button id="pair" class="primary">生成回执</button><p id="code"></p>
+<section id="work" hidden>
+<small>本机问答 · 不执行电脑指令</small><div id="history"></div>
+<form id="chat"><textarea rows="2" id="question" placeholder="发送到电脑的本机模型" required maxlength="600"></textarea><button id="ask" class="primary">发送问题</button></form>
+<h2>共享待办</h2><div id="items"></div>
+<details id="editor"><summary>新增或修改待办</summary>
+<form id="edit"><label>标题<input id="title" maxlength="240" required></label><label>提醒时间<input id="due" type="datetime-local"></label>
+<p><label><input id="done" type="checkbox"> 已完成</label></p>
+<button class="primary">提交电脑审核</button> <button id="cancel" type="button">取消</button></form></details></section>
+<script>
+const $=id=>document.getElementById(id),say=t=>$('status').textContent=t;
+let peer,channel,current=null,packet;
+function reset(){current=null;$('edit').reset();$('editor').open=false}
+function end(){
+ if(!peer)return;
+ const p=peer;peer=null;p.close();reset();$('work').hidden=true;$('end').hidden=true;
+ $('history').replaceChildren();$('items').replaceChildren();$('question').value='';$('code').textContent='';
+ say('连接已结束。重新连接需在电脑生成新配对页。');
+}
+function tasks(items){
+ $('items').replaceChildren();
+ for(const r of items){
+  const row=document.createElement('article'),name=document.createElement('span'),b=document.createElement('button');
+  name.textContent=(r.done?'✓ ':'')+r.title+(r.due?' · '+new Date(r.due*1000).toLocaleString():'');
+  b.textContent='编辑';b.onclick=()=>{
+   current=r;$('editor').open=true;$('title').value=r.title;$('done').checked=r.done;
+   const date=new Date(r.due*1000);$('due').value=r.due?new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16):'';
+  };
+  row.append(name,b);$('items').append(row)
+ }
+ if(!items.length)$('items').textContent='没有共享待办。';
+}
+function add(text){
+ const line=document.createElement('p');line.textContent=text;$('history').append(line);
+ if($('history').children.length>24)$('history').firstChild.remove();
+ $('history').scrollTop=$('history').scrollHeight;
+}
+$('chat').onsubmit=e=>{
+ e.preventDefault();const text=$('question').value.trim();if(!text||$('ask').disabled)return;
+ channel.send(JSON.stringify({type:'question',text}));add('我 · '+text);$('question').value='';$('ask').disabled=true;say('正在本机思考…')
+};
+$('edit').onsubmit=e=>{
+ e.preventDefault();const title=$('title').value.trim();if(!title)return;
+ const base=current?[current.title,current.due,current.done]:null;
+ channel.send(JSON.stringify({type:'change',id:current?.id??null,base,title,done:$('done').checked,due:$('due').value?Date.parse($('due').value)/1000:null}));reset();
+};
+$('cancel').onclick=reset;$('end').onclick=end;window.onpagehide=end;
+$('pair').onclick=async()=>{
+ try{
+ if(!packet){
+ $('pair').disabled=true;peer=new RTCPeerConnection({iceServers:[]});
+ peer.onconnectionstatechange=()=>{if(peer&&['disconnected','failed','closed'].includes(peer.connectionState))end()};
+ peer.ondatachannel=e=>{
+  channel=e.channel;channel.onclose=end;
+  channel.onopen=()=>{say('等待电脑核对编号。');$('pair').hidden=true;$('end').hidden=false};
+  channel.onmessage=event=>{
+   const d=JSON.parse(event.data);
+   if(d.type==='tasks'){
+    if($('work').hidden){$('work').hidden=false;say('已连接电脑。');$('code').textContent=''}
+    tasks(d.items)
+   }else if(d.type==='reply'){add('JARVIS · '+d.text);$('ask').disabled=false;say('已收到回答。')}
+   else if(d.type==='notice')say(d.text);
+  }
+ };
+ await peer.setRemoteDescription(JSON.parse(atob('__OFFER__')));
+ await peer.setLocalDescription(await peer.createAnswer());
+ for(let i=0;i<80&&peer.iceGatheringState!=='complete';i++)await new Promise(r=>setTimeout(r,100));
+ if(!peer.localDescription.sdp.includes('a=candidate:'))throw Error();
+ packet=JSON.stringify(peer.localDescription.toJSON());
+ $('code').textContent='配对编号 '+peer.localDescription.sdp.match(/a=fingerprint:sha-256 ([0-9A-F:]{95})/i)[1].replaceAll(':','').slice(-10);
+ }
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([packet],{type:'application/octet-stream'}));
+ link.download='phone.jpair';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+ $('pair').disabled=false;$('pair').textContent='重新下载回执';say('将回执传回电脑，保持本页打开。');
+ }catch{end();say('配对失败，请检查网络和浏览器权限，重新生成配对页。')}
+};
+</script></main></body></html>

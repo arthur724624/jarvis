@@ -249,7 +249,7 @@ class Suite(unittest.TestCase):
             calls.append((body['model'],body['messages'][0]['content']))
             yield dict(text='first' if len(calls)==1 else 'OK')
             yield dict(done=True)
-        with patch.object(server, 'generate', model):
+        with patch.object(server, 'generate', model), patch.object(server.local_ai,'choose',return_value=server.local_ai.DEEP_MODEL):
             result=list(server.chat(dict(text='调试代码',assistant='friday')))[-1]
             self.assertEqual(result['text'],'first')
             self.assertIn('JARVIS',result['method'])

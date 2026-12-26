@@ -1,0 +1,117 @@
+import {chromium} from './project/node_modules/playwright-core/index.mjs';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {readFileSync, mkdirSync} from 'node:fs';
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const p=await browser.newPage({viewport:{width:1366,height:850}});
+p.setDefaultTimeout(9000);
+const errors=[];
+for(const page of [p])page.on('pageerror',e=>errors.push(e.message));
+p.on('dialog',d=>d.accept());
+await p.addInitScript(()=>{
+ localStorage.setItem('jarvis.preferences',JSON.stringify({sound:false}));
+ navigator.mediaDevices.getDisplayMedia=async()=>{
+   const c=document.createElement('canvas');c.width=640;c.height=360;
+   const g=c.getContext('2d');window.paint=()=>{g.fillStyle='white';g.fillRect(0,0,640,360);g.fillStyle='blue';g.font='45px sans-serif';g.fillText('TEST 123',150,140)};
+   const s=c.captureStream(4);setTimeout(window.paint,100);return s;
+ };
+});
+for(const endpoint of ['desktop','action','entries','encrypt'])await p.route('**/'+endpoint,route=>{errors.push(endpoint);return route.abort()});
+const btn=s=>p.locator('#body').getByRole('button',{name:s,exact:true}).first();
+const close=async()=>{await p.click('#close');await p.waitForTimeout(150)};
+const send=async t=>{await p.fill('#message',t);await p.press('#message','Enter')};
+const save=async(page,b,path)=>{const [file]=await Promise.all([page.waitForEvent('download'),b.click()]);await file.saveAs(path)};
+const url=process.argv[2];assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/$/);
+try{
+await p.goto(url);
+await p.waitForFunction(()=>/Local test task|Phone item/.test(document.body.textContent));
+const phone=await browser.newPage({viewport:{width:390,height:820},isMobile:true,hasTouch:true});
+phone.setDefaultTimeout(6000);phone.on('pageerror',e=>errors.push(e.message));
+{
+ await send('帮我开发一个 UTAR 学生时间表系统');
+ await p.locator('#body label').filter({hasText:'初排后暂停'}).locator('input').check();
+ await btn('确认并生成课表').click();
+ await p.getByText(/初排有冲突/).waitFor();await btn('恢复任务').click();
+ mkdirSync('Jarvis Drafts',{recursive:true});
+ const file='Jarvis Drafts/UTAR-Timetable-Demo.html';
+ await save(p,btn('下载课表应用'),file);
+ await phone.goto(pathToFileURL(file).href);
+ assert.equal(await phone.locator('article').count(),3);
+ await phone.fill('[name=title]','bad');await phone.fill('[name=start]','09:30');await phone.fill('[name=end]','10:15');
+ await phone.click('#add button');assert.match(await phone.innerText('#msg'),/冲突/);
+ await phone.selectOption('[name=day]','5');await phone.click('#add button');assert.equal(await phone.locator('article').count(),4);
+ assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await btn('审核经验草稿').click();assert.match(await p.inputValue('#title'),/回溯/);await close();
+ await send('依次车程40分钟、停车10分钟、步行5分钟，截止00:10，最晚几点出发');
+ await p.locator('#response').getByText(/23:15/).first().waitFor();
+ console.log('UTAR demo + overlap + add + lesson ok');
+}
+{
+ await p.click('#agentHub');await btn('手机同步').click();
+ await p.fill('#body input[type=password]','Only-Test-12345');
+ await p.click('#body summary');await p.locator('#body input[type=checkbox]').first().check();
+ await save(p,btn('下载加密手机页'),'mobile-test.html');
+ assert(!/Local test task|Never exported/.test(readFileSync('mobile-test.html','utf8')));
+ await phone.goto(pathToFileURL('mobile-test.html').href);
+ await phone.fill('#pass','incorrect-test');await phone.click('#unlock button');await phone.getByText(/口令不匹配/).waitFor();
+ await phone.fill('#pass','Only-Test-12345');await phone.click('#unlock button');
+ await phone.locator('article input').first().check();await phone.click('summary');
+ await phone.fill('#title','Phone item');await phone.click('#edit button:first-of-type');
+ assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await save(phone,phone.locator('#export'),'test.jvs');
+ await p.setInputFiles('#body input[type=file]','test.jvs');await btn('解密并预览').click();await btn('确认合并 2 项').click();
+ await p.getByText('Phone item',{exact:true}).first().waitFor();
+ console.log('offline mobile unlock, encrypted changes, new + update ok');
+}
+{
+ await send('智能家居');await btn('读取状态').click();await p.fill('#body input[type=number]','60');
+ await btn('开启').click();await p.getByText(/已读回确认.*60%/).waitFor();await btn('关闭').click();await p.getByText(/已读回确认.*off/).waitFor();await close();
+ console.log('mock light + readback ok');
+}
+{
+ let calls=0;
+ await p.route('**/scene',async r=>{calls++;assert(r.request().postDataJSON().image.startsWith('/9j/'));await r.fulfill({json:{text:'Synthetic screen '+calls}})});
+ await p.click('#vision');await p.getByText('持续理解屏幕',{exact:false}).first().click();
+ await p.getByText('Synthetic screen 1').waitFor();
+ await p.waitForTimeout(5300);assert.equal(calls,1);
+ await p.click('#pauseFrame');await p.click('#pauseFrame');await p.evaluate(()=>window.paint());await p.getByText('Synthetic screen 2').waitFor();
+ await p.click('#closeCam');assert.equal(await p.locator('#sceneCaption').count(),0);
+ console.log('screen synthetic changed/idle/pause/resume/close ok');
+}
+{
+ await send('学习偏好');await btn('开启学习').click();await btn('关闭学习').waitFor();await close();
+ await send('开发应用：计时记录');await btn('确认开发并测试').click();
+ await btn('下载验收版应用').waitFor({timeout:32000});
+ await p.locator('.jobline').filter({hasText:'计时记录'}).getByLabel('本次反馈').first().selectOption('steps');
+ await p.getByText('已更新本机学习偏好。').waitFor();await close();
+ await send('学习偏好');await p.getByText(/按步骤说明/).waitFor();await close();
+ console.log('builder + opt-in adaptation ok');
+ await send('开发应用：测试交互');await p.getByLabel('开发类型').selectOption('web');
+ await p.getByPlaceholder(/验收按钮/).fill('Add');await p.getByPlaceholder(/独立一行/).fill('1');
+ await btn('确认开发并测试').click();
+ const job=p.locator('.jobline').filter({hasText:'测试交互'}).first();
+ await job.getByText('下载验收版应用').waitFor({timeout:38000});
+ await job.getByText('查看结果').click();await job.getByText(/第 2 版/).last().waitFor();
+ await close();console.log('isolated web app failed click -> corrected code -> passed ok');
+}
+{
+ await send('手机直连');await btn('创建一次性配对页').click();
+ await save(p,btn('下载配对页'),'pair.html');
+ assert(!/Local test task|Never exported|Phone item/.test(readFileSync('pair.html','utf8')));
+ await phone.goto(pathToFileURL('pair.html').href);
+ await save(phone,phone.locator('#pair'),'reply.jpair');
+ await p.setInputFiles('#body input[type=file]','reply.jpair');await btn('读取配对回执').click();
+ await btn('编号一致，允许连接').waitFor({timeout:20000});
+ assert((await p.innerText('#body')).includes((await phone.innerText('#code')).split(' ').at(-1)));
+ assert(await phone.isHidden('#work'));
+ await btn('编号一致，允许连接').click();await phone.getByText('没有共享待办。').waitFor();
+ await phone.fill('#question','test');await phone.click('#ask');await phone.getByText(/local text reply/).waitFor();
+ await phone.click('summary');await phone.fill('#title','Live task');await phone.click('#edit button:first-of-type');
+ await btn('确认写入电脑').click();await phone.getByText('Live task',{exact:true}).waitFor();
+ await phone.locator('article button').click();await phone.fill('#title','Wrong title');await phone.click('#edit button:first-of-type');
+ await btn('拒绝变更').click();await phone.getByText('电脑已拒绝。').waitFor();
+ await btn('断开并撤销配对').click();await phone.getByText(/连接已结束/).waitFor();
+ console.log('WebRTC handshake + gated chat + scoped task sync + revocation ok');
+}
+assert.deepEqual(errors,[]);console.log('OK');
+}catch(e){console.log(errors,await p.locator('#body').innerText().catch(()=>''));throw e}finally{await browser.close()}

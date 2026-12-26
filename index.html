@@ -56,9 +56,9 @@
     <div id="response" aria-live="polite"><h1 id="hello">准备就绪</h1><p>输入指令，或开启麦克风后说「贾维斯」。</p></div>
     <div id="reasonBar">
       <div id="modes" role="group" aria-label="本地模型">
-        <button data-mode="auto" aria-pressed="true" title="按问题自动选用 2B 或 4B">自动</button>
+        <button data-mode="auto" aria-pressed="true" title="按问题与内存自动选用 2B、4B 或 9B">自动</button>
         <button data-mode="fast" aria-pressed="false" title="快速对话">快速 2B</button>
-        <button data-mode="deep" aria-pressed="false" title="分析并复核">深度 4B</button>
+        <button data-mode="deep" aria-pressed="false" title="分析并复核">深度</button>
       </div>
       <button id="team" aria-pressed="true" title="自动分配给 JARVIS 或 FRIDAY，深度模式可互相复核">自动协作</button>
       <button id="library" data-icon="memory" aria-pressed="false">知识库</button>
@@ -86,6 +86,7 @@
       <button id="eyeTile" class="liveRow"><span>本机视觉</span><span id="eyeState">选择画面</span></button>
       <button id="contextTile" class="liveRow"><span>工作状态</span><span id="contextState">查看建议</span></button>
       <button id="agentHub" class="secondary" data-icon="grid">双助理工作台 <span id="queueCount"></span></button>
+      <button id="phoneLink" class="liveRow" hidden>手机连接 · 管理</button>
     </section>
     <section><h2><i data-icon="calendar"></i>任务与提醒<button id="addTask" data-icon="plus" title="添加任务" aria-label="添加任务"></button></h2>
       <div id="tasks"></div><button id="completed" class="more" hidden></button>

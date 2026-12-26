@@ -234,6 +234,34 @@ def latest_start(text):
     return '截止时间复算',f'最迟 {clock(start)} {"出发" if "出发" in s else "开始"}。按连续 {duration} 分钟计算，{clock(start)} 加 {duration} 分钟正好是 {clock(end)}。'
 
 
+def sequence(text):
+    """Work backwards only for explicitly ordered, non-overlapping stages."""
+    import planner
+    query=re.sub(r'\s+','',text).replace('：',':').replace(',','，').rstrip('。？?')
+    m=re.fullmatch(r'(?:按顺序|依次)[：:]?(.+?)，(?:截止|到达|必须在)([01]\d|2[0-3]):([0-5]\d)(?:前)?(?:完成|到达)?，最(?:迟|晚)(?:几点|何时)(开始|出发)',query)
+    if not m:
+        return
+    steps=re.split('，|、|然后|再',m[1])
+    if not 2<=len(steps)<=12:
+        return
+    end=int(m[2])*60+int(m[3])
+    point=end
+    timeline=[]
+    def clock(t):
+        return ('前一天 ' if t<0 else '')+f'{t%1440//60:02d}:{t%60:02d}'
+    for item in reversed(steps):
+        part=re.fullmatch(r'([^0-9零〇一二两三四五六七八九十百半]{1,20})(.+)',item)
+        if not part or re.search('同时|并行|或者|至少|大约|左右|至多|超过|不含|每次|重复|约|可选|或',item):
+            return
+        seconds=planner._duration(part[2])
+        if not seconds or seconds%60 or point-seconds//60<end-1440:
+            return
+        start=point-int(seconds//60)
+        timeline.append(f'{clock(start)}–{clock(point)} {part[1]}')
+        point=start
+    return '分段倒推',f'最迟 {clock(point)} {m[4]}。共 {end-point} 分钟。\n'+'\n'.join(reversed(timeline))
+
+
 def solve(text):
-    return latest_start(text) or compare_numbers(text) or schedule(text) or arithmetic(text)
+    return sequence(text) or latest_start(text) or compare_numbers(text) or schedule(text) or arithmetic(text)
 

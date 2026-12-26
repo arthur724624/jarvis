@@ -1,0 +1,124 @@
+import {download} from './transfer.js';
+
+export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toast}){
+  const badge=$('phoneLink');
+  let current=null;
+  function disconnect(){
+    const s=current;if(!s)return;
+    current=null;clearTimeout(s.limit);clearInterval(s.timer);s.aborter.abort();s.peer.close();
+    badge.hidden=true;
+    if(s.box.isConnected)close();
+    toast('手机连接已结束。');
+  }
+  window.addEventListener('pagehide',disconnect);
+  badge.onclick=live;
+  function live(){
+    const body=dialog('手机直连 · 本次浏览器会话');
+    if(current){body.append(current.box);return}
+    const box=node('div','','agentForm'),list=node('details'),choices=[];
+    list.append(node('summary','选择共享待办（默认不共享，最多 40 项）'));
+    for(const r of entries().filter(r=>r.kind==='task')){
+      const c=node('input'),label=node('label','','inline');c.type='checkbox';label.append(c,r.title);
+      choices.push([r.id,c]);list.append(label);
+    }
+    box.append(node('small','手机和电脑需能在同一网络直接通信。将配对页传到自己的手机，再将回执传回电脑。仅发送所选待办和聊天回复。每次改动需在电脑确认，不允许远程操作软件。配对信息包含临时连接地址，请勿公开。'),list);
+    const start=button('创建一次性配对页',async()=>{
+      const ids=choices.filter(([,c])=>c.checked).map(([id])=>id);
+      if(ids.length>40)throw Error('每次最多 40 项。');
+      start.disabled=true;
+      try{await pair(box,ids)}catch(e){disconnect();throw e}finally{start.disabled=false}
+    },'primary');
+    box.append(start);body.append(box);
+  }
+  async function pair(box,ids){
+    if(!window.RTCPeerConnection)throw Error('当前浏览器不支持 WebRTC。');
+    const peer=new RTCPeerConnection({iceServers:[]}),channel=peer.createDataChannel('jarvis');
+    const s=current={peer,box,aborter:new AbortController()};
+    const valid=()=>current===s;
+    const setLimit=ms=>{clearTimeout(s.limit);s.limit=setTimeout(disconnect,ms)};
+    setLimit(300000);
+    const status=node('p','正在准备配对信息…'),panel=node('div','','agentForm'),pending=node('div','','agentForm');
+    const label=t=>{badge.textContent=t+' · 管理';badge.hidden=false};
+    label('手机配对中');
+    box.replaceChildren(status,panel,pending,button('断开并撤销配对',disconnect,'secondary'));
+    const send=data=>{if(valid()&&channel.readyState==='open')channel.send(JSON.stringify(data))};
+    let approved=false,loading=false,working=false,review=false,last='',rows=[],answerCode='';
+    const sync=async()=>{
+      if(!approved||loading||!valid())return;
+      loading=true;
+      try{
+        const {items}=await api('portable',{op:'snapshot',ids},s.aborter.signal);
+        rows=items;
+        const value=JSON.stringify(items);
+        if(last!==value){send({type:'tasks',items});last=value}
+      }catch{if(valid())disconnect()}finally{loading=false}
+    };
+    const describe=r=>[r.title,r.due?new Date(r.due*1000).toLocaleString():'无时间',r.done?'已完成':'待办'].join(' · ');
+    function request(d){
+      if(review||!(d.id===null||ids.includes(d.id))||typeof d.title!=='string'||!d.title.trim()||d.title.length>240||
+         typeof d.done!=='boolean'||!(d.due===null||Number.isSafeInteger(d.due)&&d.due>0&&d.due<4102444800))
+        return send({type:'notice',text:'变更无效或已有待审核事项。'});
+      const row=rows.find(r=>r.id===d.id);
+      const base=row?[row.title,row.due,row.done]:null;
+      if((d.id!==null&&!row)||JSON.stringify(d.base)!==JSON.stringify(base)||(!row&&ids.length>=40))
+        return send({type:'notice',text:'原记录已变化或已达上限，请刷新核对。'});
+      review=true;label('手机变更待审核');toast('手机有待办变更，请在手机连接中核对。');
+      const item={id:d.id,base,cid:crypto.randomUUID().replaceAll('-',''),title:d.title.trim(),due:d.due,done:d.done};
+      const finish=text=>{review=false;pending.replaceChildren();label('手机已连接');send({type:'notice',text})};
+      const accept=button('确认写入电脑',async()=>{
+        if(!valid())return;
+        pending.inert=true;
+        try{
+          const result=await api('portable',{op:'merge',confirmed:true,changes:[item]},s.aborter.signal);
+          if(!valid())return;
+          ids.push(...result.created);finish('电脑已确认。');await sync();await refresh();
+        }catch(e){if(valid())finish('请重新核对数据。');throw e}finally{pending.inert=false}
+      },'primary');
+      pending.replaceChildren(node('strong','核对手机变更'),node('p',(row?describe(row)+' → ':'新增 ')+describe(item),'jobline'),accept,
+        button('拒绝变更',()=>finish('电脑已拒绝。'),'secondary'));
+      send({type:'notice',text:'等候电脑确认。'});
+    }
+    channel.onmessage=async e=>{
+      if(!valid()||!approved||typeof e.data!=='string'||e.data.length>5000)return;
+      let d;try{d=JSON.parse(e.data)}catch{return}
+      if(d?.type==='change')return request(d);
+      if(d?.type!=='question'||working||typeof d.text!=='string'||d.text.length>600)return;
+      working=true;
+      try{const r=await api('portable',{op:'question',text:d.text},s.aborter.signal);send({type:'reply',text:r.text})}
+      catch{send({type:'reply',text:'本机模型暂不可用。'})}finally{working=false}
+    };
+    channel.onclose=()=>{if(valid())disconnect()};
+    peer.onconnectionstatechange=()=>{if(valid()&&['failed','disconnected','closed'].includes(peer.connectionState))disconnect()};
+    channel.onopen=()=>{
+      if(!valid())return;
+      status.textContent='请在手机核对编号 '+answerCode+'，一致后再允许连接。';
+      panel.replaceChildren(button('编号一致，允许连接',async()=>{
+        approved=true;setLimit(3600000);label('手机已连接');
+        status.textContent='连接有效期 1 小时。关闭面板仍保持连接，休眠或关闭控制台会断开。';
+        panel.replaceChildren(node('small','共享待办 '+ids.length+' 项 · 聊天仅使用本机 2B。'));
+        s.timer=setInterval(sync,2200);await sync();
+      },'primary'));
+    };
+    await peer.setLocalDescription(await peer.createOffer());
+    for(let i=0;i<80&&valid()&&peer.iceGatheringState!=='complete';i++)await new Promise(r=>setTimeout(r,100));
+    if(!valid())return;
+    if(!peer.localDescription.sdp.includes('a=candidate:'))throw Error('未获取直连地址，请检查浏览器网络权限。');
+    const template=await api('portable',{op:'live-template'},s.aborter.signal);
+    const offer=btoa(JSON.stringify(peer.localDescription.toJSON()));
+    const html=template.html.replace('__OFFER__',offer);
+    status.textContent='5 分钟内完成配对。请用手机浏览器打开下载的 HTML，点「生成回执」，将回执文件传回此处。';
+    const file=node('input');file.type='file';file.accept='.jpair';
+    panel.append(button('下载配对页',()=>download('Jarvis-Pair.html',html,'text/html;charset=utf-8'),'primary'),
+      node('small','仅选择你自己手机刚生成的回执'),file,
+      button('读取配对回执',async()=>{
+        const f=file.files[0];if(!f||f.size>32000)throw Error('请选择回执文件。');
+        const d=JSON.parse(await f.text());
+        const fp=typeof d.sdp==='string'&&d.sdp.match(/a=fingerprint:sha-256 ([0-9A-F:]{95})/i);
+        if(!fp||d.type!=='answer'||/^m=(audio|video)/m.test(d.sdp))throw Error('不是有效的数据通道回执。');
+        answerCode=fp[1].replaceAll(':','').slice(-10);
+        await peer.setRemoteDescription({type:'answer',sdp:d.sdp});
+        if(!approved&&channel.readyState!=='open')status.textContent='正在建立点对点连接…';
+      },'secondary'));
+  }
+  return {live,disconnect};
+}

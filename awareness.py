@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import agents
+import personal
 from companion import PS,FLAGS
 
 
@@ -87,6 +88,7 @@ class Advisor:
         advice=self.schedule(now)
         result=dict(context=state,schedule=advice,enabled=enabled)
         if details:
+            result['predictions']=personal.predict(self.entries(),now)
             result.update(top=top_memory(),storage=temp_hint(now),metrics=self.metrics())
         return result
 
@@ -110,6 +112,11 @@ class Advisor:
         if enabled and foreground().get('state') in ('会议','演示','空闲'):
             return out
         due=[a for a in self.schedule(now) if a['at']<=now+300]
+        if enabled:
+            for guess in personal.predict(self.entries(),now):
+                if now<guess['due']<=now+3600:
+                    due.append(dict(key='pattern:'+str(guess['due'])+':'+guess['title'],
+                                    text='根据过去三次待办，接下来可能要准备「'+guess['title']+'」。请在工作状态中核对。'))
         if due:
             with closing(self.connect()) as db,db:
                 db.execute('BEGIN IMMEDIATE')

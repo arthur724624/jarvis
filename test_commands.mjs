@@ -68,6 +68,9 @@ assert.equal(reminder('5分钟后提醒我休息',now).due,+now/1000+300);
 assert.equal(reminder('remind me in 2 hours to study',now).due,+now/1000+7200);
 assert.equal(calendar('BEGIN:VEVENT\r\nDTSTART:20990101T090000Z\r\nSUMMARY:Lecture\r\nEND:VEVENT').items.length,1);
 import {visionCommand,trackObjects} from './vision.js';
+assert.equal(visionCommand('持续理解屏幕'),'scene');
+assert.equal(visionCommand('停止持续理解屏幕'),'stop');
+assert.equal(visionCommand('不要持续理解屏幕'),'');
 import {improves,replaceExact} from './project.js';
 for(const text of ['先不打开记事本','打开记事本，算了','Jangan open Notepad','Open Word, actually forget it']){
   assert.equal(toolRoute(text),'blocked');

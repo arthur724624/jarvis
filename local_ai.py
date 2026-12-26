@@ -15,6 +15,7 @@ HOME = Path(__file__).resolve().parent / '.local-ai'
 EXE = HOME / 'ollama.exe'
 MODEL = 'qwen3.5:2b'
 DEEP_MODEL = 'qwen3.5:4b'
+EXPERT_MODEL = 'qwen3.5:9b'
 EMBED_MODEL = 'qwen3-embedding:0.6b'
 HOST = '127.0.0.1:11439'
 BASE = 'http://' + HOST
@@ -48,6 +49,53 @@ def resources():
 
 def runtime():
     return dict(policy=_policy,dual=_scheduled,second=bool(_accelerator and _accelerator.poll() is None))
+
+
+def capacity(names,ram,loaded,vram=0):
+    # Main service only loads one model. Reuse RAM from evictable CPU weights.
+    for m in loaded:
+        if m.get('name') in (EXPERT_MODEL,DEEP_MODEL,MODEL,EMBED_MODEL):
+            gpu=m.get('size_vram',0)//1048576
+            ram+=max(0,m.get('size',0)//1048576-gpu)
+            if vram:
+                vram+=gpu
+    if ram>=5000:
+        ram+=max(0,vram-768)
+    for name,need in ((EXPERT_MODEL,8900),(DEEP_MODEL,4500),(MODEL,0)):
+        if name in names and ram>=need:
+            return name
+    return DEEP_MODEL if DEEP_MODEL in names else MODEL
+
+
+def choose():
+    names=installed()
+    if not names:
+        return DEEP_MODEL
+    try:
+        ram,vram=resources()
+        with endpoint('/api/ps',timeout=1) as response:
+            loaded=json.load(response)['models']
+        return capacity(names,ram,loaded,vram if os.environ.get('JARVIS_GPU')=='1' else 0) if ram else DEEP_MODEL
+    except (OSError,ValueError,KeyError,TypeError):
+        return DEEP_MODEL if DEEP_MODEL in names else MODEL
+
+
+def structured(prompt,schema,limit=640):
+    """One local schema-bound response. No actions, documents or conversation history."""
+    start()
+    initial=choose()
+    choices=[EXPERT_MODEL,DEEP_MODEL,MODEL]
+    for model in choices[choices.index(initial):]:
+        body=dict(model=model,format=schema,stream=False,think=False,keep_alive='1m',
+                  options=dict(num_ctx=4096,num_predict=limit,temperature=.1),
+                  messages=[dict(role='user',content=prompt)])
+        try:
+            with infer(body,timeout=240) as response:
+                data=json.load(response)
+            return json.loads(data['message']['content']),model
+        except (OSError,ValueError,TypeError,KeyError):
+            if model==MODEL:
+                raise ValueError('本机模型未返回有效结构，请检查模型安装和可用内存。') from None
 
 
 def _gpu_service():
@@ -225,9 +273,10 @@ if __name__ == '__main__':
     p.add_argument('--pull', action='store_true')
     models = p.add_mutually_exclusive_group()
     models.add_argument('--deep', action='store_true')
+    models.add_argument('--expert', action='store_true')
     models.add_argument('--embed', action='store_true')
     args = p.parse_args()
-    model = EMBED_MODEL if args.embed else DEEP_MODEL if args.deep else MODEL
+    model = EMBED_MODEL if args.embed else EXPERT_MODEL if args.expert else DEEP_MODEL if args.deep else MODEL
     if args.pull:
         HOST = '127.0.0.1:11440'
         BASE = 'http://' + HOST

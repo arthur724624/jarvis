@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>JARVIS · 随行待办</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071723;color:#d9f5ff;font:16px/1.6 system-ui,sans-serif}
+main{margin:0 auto;width:min(93vw,540px);padding:6vh 6px}small{color:#65dbff;letter-spacing:.14em}h1{font-size:32px;margin:12px 0}
+button,input{padding:12px;border:1px solid #32627a;background:#102a3b;border-radius:12px;color:inherit;max-width:100%;font:inherit}
+button{cursor:pointer}input:not([type=checkbox]){width:100%;min-width:0;margin:6px 0 12px}input[type=checkbox]{width:22px;height:22px;flex-shrink:0}
+.primary{width:100%;background:#69def5;color:#081924;font-weight:650;margin-top:12px}
+label{display:block}article{display:flex;align-items:center;gap:12px;border-bottom:1px solid #284455;padding:14px 0}
+article div{flex:1;overflow-wrap:anywhere}article.done div{text-decoration:line-through;color:#91a9b6}
+time{display:block;color:#80c6de;font-size:14px}summary{cursor:pointer;color:#76dafa;padding:15px 0}
+p{font-size:14px;color:#a1c7d9}#status{color:#ffc177}header{display:flex;justify-content:space-between;align-items:center}
+</style></head><body><main><small>J.A.R.V.I.S.　/　OFFLINE</small><header><h1>随行待办</h1><button hidden id="lock">锁定</button></header>
+<form id="unlock"><label>同步口令<input id="pass" type="password" autocomplete="off" required></label><button class="primary">解锁</button></form>
+<section hidden id="work"><p id="summary"></p><input id="find" type="search" placeholder="搜索待办">
+<div id="items"></div><details id="editor"><summary>新增或编辑待办</summary>
+<form id="edit"><label>事项<input id="title" required maxlength="240"></label><label>本地时间<input type="datetime-local" id="due"></label><button>保存</button> <button type="button" id="cancel">取消</button></form></details>
+<button id="export" class="primary">导出加密变更</button><p>勾选表示已完成。请在关闭前导出并传回电脑，锁定或刷新会清除未导出的修改。时间按照本机时区显示。</p></section><p id="status" role="status"></p></main>
+<script type="module">
+/*CORE*/
+const packet='__SEALED__';
+const $=id=>document.getElementById(id);
+let pass='',items=[],current=null,dirty=false;
+const say=s=>$('status').textContent=s;
+function reset(){
+ $('edit').reset();$('editor').open=false;current=null;
+}
+function render(){
+ $('items').replaceChildren();
+ $('summary').textContent=items.filter(x=>!x.done).length+' 项未完成 · 共 '+items.length+' 项';
+ for(const item of items.sort((a,b)=>a.done-b.done||(a.due||Infinity)-(b.due||Infinity))){
+  if(!item.title.toLowerCase().includes($('find').value.toLowerCase()))continue;
+  const row=document.createElement('article'),title=document.createElement('div'),box=document.createElement('input'),time=document.createElement('time'),btn=document.createElement('button');
+  title.textContent=item.title;time.textContent=item.due?new Date(item.due*1000).toLocaleString():'未定时间';title.append(time);
+  box.type='checkbox';box.checked=item.done;box.setAttribute('aria-label',item.title);box.onchange=()=>{item.done=box.checked;dirty=true;render()};
+  if(item.done)row.className='done';
+  btn.textContent='编辑';btn.onclick=()=>{
+    current=item;$('editor').open=true;$('title').value=item.title;
+    const date=new Date(item.due*1000);$('due').value=item.due?new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16):'';$('title').focus();
+  };
+  row.append(box,title,btn);$('items').append(row);
+ }
+}
+$('unlock').onsubmit=async e=>{
+ e.preventDefault();
+ try{
+ const p=$('pass').value,data=await unpack(packet,p);
+ if(data.type!=='agenda')throw Error('无效待办包。');
+ pass=p;$('pass').value='';items=data.items.map(r=>({...r,base:[r.title,r.due,r.done]}));
+ $('unlock').hidden=true;$('work').hidden=false;$('lock').hidden=false;render();say('');
+ }catch(e){say(e.message)}
+};
+$('find').oninput=render;$('cancel').onclick=reset;
+$('edit').onsubmit=e=>{
+ e.preventDefault();const title=$('title').value.trim();if(!title)return;
+ if(!current&&items.length>=100)return say('每批最多 100 项。');
+ const target=current||{id:null,base:null,done:false};
+ target.title=title;target.due=$('due').value?Date.parse($('due').value)/1000:null;
+ if(!current)items.push(target);
+ dirty=true;reset();$('find').value='';render();say('已更新，请导出变更。');
+};
+$('lock').onclick=()=>{if(!dirty||confirm('放弃尚未导出的变更并锁定？'))location.reload()};
+$('export').onclick=async()=>{
+ const changes=items.filter(r=>!r.base||JSON.stringify([r.title,r.due,r.done])!==JSON.stringify(r.base));
+ if(!changes.length)return say('没有需要同步的变更。');
+ try{
+ for(const r of changes)r.cid??=crypto.randomUUID().replaceAll('-','');
+ download('jarvis-changes.jvs',await seal({type:'changes',changes},pass));
+ dirty=false;say('已导出 '+changes.length+' 项，电脑导入后请重新导出最新待办包。');
+ }catch(e){say(e.message)}
+};
+</script></body></html>

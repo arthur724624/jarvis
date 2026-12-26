@@ -270,7 +270,7 @@ for(const b of document.querySelectorAll('[data-mode]')){
     if(busy)return toast('请先停止当前回复。');
     setMode(b.dataset.mode);
     localStorage.setItem('jarvis.preferences',JSON.stringify(prefs));
-    toast({auto:'自动选择模型，算式和排程优先使用本机工具。',fast:'2B 快速回答。',deep:'4B 深度分析'+(prefs.review===false?'。':'并复核，等待时间会较长。')}[prefs.mode]);
+    toast({auto:'自动选择模型，算式和排程优先使用本机工具。',fast:'2B 快速回答。',deep:'按资源选择深度模型'+(prefs.review===false?'。':'并复核，等待时间会较长。')}[prefs.mode]);
   };
 }
 function setLibrary(scope,title){
@@ -472,10 +472,10 @@ $('settings').onclick=()=>{
   '<label>语音识别<select id="lang"><option value="zh-CN">普通话</option><option value="en-US">English</option><option value="ms-MY">Bahasa Melayu</option></select></label>'+
   '<label class="inline"><input type="checkbox" id="sound">朗读回复</label><p id="voices"></p>'+
   '<label>对话模式<select id="provider"><option value="local">本机 · Qwen 3.5 双模型</option><option value="claude">云端 · Claude（仅本页）</option></select></label>'+
-  '<div id="localInfo"><p>自动模式用 2B 处理日常对话，4B 分析复杂问题。浏览器语音、天气和手势下载可能需要联网。</p>'+
+  '<div id="localInfo"><p>日常对话优先用 2B。深度文本推理按可用内存从已安装的 9B、4B、2B 中选择。浏览器语音、天气和手势下载可能需要联网。</p>'+
   '<label class="inline"><input type="checkbox" id="toolsEnabled">本机 Qwen 工具调用和多步计划</label>'+
   '<p>检查性能可以直接读取。保存提醒、启动软件需确认。组合计划最多 5 步。</p>'+
-  '<label class="inline"><input type="checkbox" id="review">4B 回答后再复核一次（更慢）</label>'+
+  '<label class="inline"><input type="checkbox" id="review">深度回答后再复核一次（更慢）</label>'+
   '<p>自动协作时，同一个本地模型依次扮演两位助理。单人模式下由当前助理自检。快速 2B 只回答一次。</p></div>'+
   '<div id="cloud"><label>Claude 模型<select id="engine"><option value="claude-haiku-5-5">Haiku 5.5</option><option value="claude-sonnet-5-5">Sonnet 5.5</option></select></label>'+
   '<label>API Key（仅在本地服务内存中保存）<input type="password" id="key" autocomplete="off"></label>'+
@@ -559,7 +559,7 @@ function contribution(part){
 }
 function showContributions(parts){
   const box=dialog('协作记录');
-  box.append(node('p',parts[0].tool?'由本机工具读取和计算，建议按指标生成。':'两位助理依次使用同一个本机 4B 模型。请以复核后的答复为准。'));
+  box.append(node('p',parts[0].tool?'由本机工具读取和计算，建议按指标生成。':'两位助理依次使用本机模型。请核对复核后的答复。'));
   for(const part of parts)box.append(contribution(part));
 }
 const CONFIG={city:'Kuala Lumpur',lat:3.139,lon:101.687};
@@ -811,10 +811,17 @@ async function submit(raw,file=null,preserveInput=false){
       const visual=visionCommand(cmd);
       if(visual)return eyes.prompt(visual);
       if(/^(?:双助理工作台|任务队列|工作台|agent hub)$/i.test(cmd))return await work.open();
+      if(/^(?:手机同步|手机助手|随行待办)$/.test(cmd))return await work.mobile();
+      if(/^手机直连$/.test(cmd))return work.live();
+      if(/^学习偏好$/.test(cmd))return await work.learn();
+      if(/^开发应用(?:[:：].+)?$/.test(cmd))return await work.build(cmd.replace(/^开发应用[:：]?/,''));
+      if(/^(?:智能家居|设备状态|家居控制)$/.test(cmd))return await work.home();
+      if(/^(?:资料研究|自主研究|检索公开资料)(?:\s*[:：]\s*.+)?$/.test(cmd))return await work.study(cmd.replace(/^[^:：]+[:：]?\s*/,''));
       if(/^(?:工作状态|查看建议|分析内存占用|通勤建议|任务安排)$/.test(cmd))return await work.insights();
       if(/^(?:请|帮我)?(?:查看|检查|打开|运行)?(?:电脑安全|安全检查|安全状态|安全报告|安全哨兵|security check)$/i.test(cmd))return await securityDialog();
       const intent=await api('intent',{text:cmd},signal);
       signal.throwIfAborted();
+      if(intent.code==='N'&&!intent.reference&&/^(?:课表|生成课表|timetable)$|(?:开发|制作|做|生成|创建|设计|build|create|generate).*(?:课表|时间表系统|timetable)/i.test(cmd))return await work.open(cmd);
       if(intent.code!=='B'&&!intent.reference&&/(?:项目|网页).*(?:排版|布局|响应式)|(?:检查|优化|改善).*(?:网页排版|项目布局|项目$|项目有没有问题|项目有没问题)/.test(cmd))return work.audit(cmd);
       if(intent.code!=='B'&&!intent.reference&&/^(?:请|帮我|请帮我)?(?:准备.{0,12}(?:实验课|考试|课程|复习)|制定.{0,20}计划|综合诊断|多步规划)/.test(cmd))return await work.open(cmd);
       if(intent.code==='Q')return answer('请告诉我具体的软件名称，例如「打开记事本」。没有执行操作。',false);
@@ -973,16 +980,16 @@ async function screen(mode='screen'){
   if(token!==camVersion)return release(s);
   shareStream=s;
   try{
-    const v=mode==='watch'?video:node('video');v.srcObject=s;v.muted=true;await v.play();
+    const v=['watch','scene'].includes(mode)?video:node('video');v.srcObject=s;v.muted=true;await v.play();
     await new Promise(r=>setTimeout(r,300));
     if(token!==camVersion||s.getVideoTracks()[0].readyState==='ended')return;
-    if(mode==='watch'){
+    if(mode==='watch'||mode==='scene'){
       s.getVideoTracks()[0].onended=()=>{if(token===camVersion)cameraOff()};
-      $('camera').hidden=false;eyes.live('watch');return;
+      $('camera').hidden=false;eyes.live(mode);return;
     }
     eyes.snapshot('屏幕截图',v,mode);
   }finally{
-    if(mode!=='watch'||$('camera').hidden){release(s);if(shareStream===s)shareStream=null}
+    if(!['watch','scene'].includes(mode)||$('camera').hidden){release(s);if(shareStream===s)shareStream=null}
   }
 }
 async function camera(gestures,detect=false){
@@ -1093,7 +1100,7 @@ async function systemCheck(diagnostics,signal){
   if(!diagnostics)return showReport('性能分析',facts,advice,true);
   localStatus=data.local;deepStatus=data.deep;connected(true);
   const label=v=>({ready:'可用',missing:'模型缺失',offline:'服务未连接'}[v]||'未知');
-  const lines=['本机服务已响应 · 2B '+label(data.local)+' · 4B '+label(data.deep)];
+  const lines=['本机服务已响应 · 2B '+label(data.local)+' · 4B '+label(data.deep)+' · 9B '+label(data.expert)];
   const tips=[];
   if(data.local==='offline')tips.push('请用 Start-Jarvis.cmd 重启本机服务，等待模型加载。');
   if([data.local,data.deep].includes('missing'))tips.push('请检查 .local-ai 中的模型文件是否完整。');
@@ -1153,7 +1160,7 @@ for(const [title,symbol] of [['性能分析','pulse'],['编程与 Debug','code']
   },'',symbol));
 }
 function sleep(){
-  stop();micOff();cameraOff();detach();close();
+  stop();micOff();cameraOff();detach();work.disconnect();close();
   $('sleeping').hidden=false;document.body.classList.add('sleep');$('wake').focus();
   heartbeat();
   document.querySelector('main').inert=true;document.querySelector('header').inert=true;
@@ -1180,7 +1187,7 @@ async function heartbeat(){
     }
   }catch{/* Connection state is handled by poll(). */}
 }
-const work=makeWorkspace({$,api,node,button,dialog,close,toast,failure,edit,entries:()=>entries,
+const work=makeWorkspace({$,api,node,button,dialog,close,toast,failure,edit,refresh,entries:()=>entries,
   role:()=>prefs.assistant,reset:()=>{context={}},review:securityDialog,weather:()=>getWeather(prefs.city,AbortSignal.timeout(12000))});
 const hud=makeHud({$,api,toast,failure,securityDialog,getWeather,city:()=>prefs.city,
   phase:()=>desktop.active()?'执行中':talking?'回答中':busy?'分析中':rec?'聆听中':'待命'});
