@@ -55,8 +55,10 @@ function toast(msg){
   clearTimeout(timer);$('notice').textContent=msg;$('notice').hidden=false;
   timer=setTimeout(()=>$('notice').hidden=true,4200);
 }
+let errorUntil=0,activePhase='',speakingAs='';
 function failure(e){
   if(e.name==='AbortError')return;
+  errorUntil=performance.now()+4500;
   const msg=e.message==='Failed to fetch'?'连接失败，请检查本地服务与网络。':e.message;
   if($('modal').open){
     $('dialogError')?.remove();const p=node('p',msg,'danger');p.id='dialogError';$('body').prepend(p);$('modal').scrollTop=0;
@@ -75,7 +77,12 @@ const headers={'Content-Type':'application/json','X-Jarvis':'1'};
 async function api(path,data={},signal){
   if(path==='action'||(path==='desktop'&&data.op==='execute')||(path==='home'&&['turn_on','turn_off'].includes(data.op))){
     const snapshot=JSON.parse(JSON.stringify(data));
-    const {ticket}=await api('permit',{route:path,payload:snapshot},signal);
+    const {ticket,unresolved}=await api('permit',{route:path,payload:snapshot},signal);
+    if(unresolved){
+      if(confirm('上一次操作结果未知。请先检查设备或窗口。确认已人工核对并结束旧请求？本次不会执行。'))
+        await api('permit',{route:path,payload:snapshot,ack:unresolved},signal);
+      throw Error('已停止。需要执行时请重新发起并确认。');
+    }
     signal?.throwIfAborted();
     data={...snapshot,ticket};
   }
@@ -141,10 +148,21 @@ async function refresh(){
   const d=await api('state');ai=d.ai;devices=d.devices;entries=d.entries;localStatus=d.local;deepStatus=d.deep;
   embedding=d.embedding;readings(d.metrics);connected(true);render();
 }
+const memoryBus=typeof BroadcastChannel==='function'?new BroadcastChannel('jarvis-memory'):null;
+function forgetContext(){
+  context={};session=[];libraryScope=null;
+  busy?.abort();
+  cancelVoice();$('response').textContent='记忆已更新，旧对话上下文已清空。';
+}
+if(memoryBus)memoryBus.onmessage=()=>{
+  forgetContext();
+  if($('modal').open&&!$('editor'))close();
+  refresh().catch(failure);
+};
 async function update(data){
   const memory=entries.some(e=>e.id===data.id&&e.kind==='memory');
   entries=await api('entries',data);render();
-  if(memory){context={};session=[]}
+  if(memory){forgetContext();memoryBus?.postMessage('invalidate')}
 }
 function render(){
   const open=entries.filter(e=>e.kind==='task'&&!e.done);
@@ -179,6 +197,7 @@ function edit(kind,e={},proposal=false){
   dialog((e.id?'编辑':'添加')+(task?'任务':'记忆'),'<form id="editor"><label>内容<textarea id="title" rows="3" required maxlength="240"></textarea></label>'+
     (task?'<label>提醒时间（本地时间，可留空）<input type="datetime-local" id="due" min="2000-01-01T00:00" max="2099-12-31T23:59"></label>':'')+
     '<div class="row" id="edits"><button class="primary">保存</button></div></form>');
+  if(!task&&e.id)$('editor').prepend(node('small','第 '+(e.revision||1)+' 版 · '+({local:'本机录入',correction:'手动修订'}[e.revision_source]||'旧记录')+'。编辑或删除会清空当前对话。已保存的历史任务及导出副本可能仍含旧内容。'));
   $('title').value=e.title||'';$('title').focus();
   const details=addDetails({$,node},kind,e);
   if(proposal){
@@ -199,7 +218,7 @@ function edit(kind,e={},proposal=false){
     const d=new Date(e.due*1000);$('due').value=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,proposal?19:16);
   }
   if(e.id)$('edits').append(button('删除',async()=>{
-    if(!confirm('确定删除这条记录？'))return;await update({op:'delete',id:e.id});close();
+    if(!confirm('确定删除这条记录？'))return;await update({op:'delete',id:e.id,revision:e.revision});close();
   },'danger'));
   $('editor').onsubmit=async ev=>{
     ev.preventDefault();
@@ -207,13 +226,13 @@ function edit(kind,e={},proposal=false){
     if(proposal&&(!item.title.trim()||!Number.isFinite(item.due)||item.due<=Date.now()/1000))
       return failure(Error('请填写提醒内容并选择未来的日期和时间。'));
     if(item.due&&item.due<Date.now()/1000&&!confirm('此时间已过，保存后会立即提醒。继续吗？'))return;
-    try{await update(e.id?{op:'edit',id:e.id,...item}:{op:'add',items:[item]});close();if(proposal)answer('已设置提醒 · '+stamp(item.due)+' '+item.title,false)}
+    try{await update(e.id?{op:'edit',id:e.id,revision:e.revision,...item}:{op:'add',items:[item]});close();if(proposal)answer('已设置提醒 · '+stamp(item.due)+' '+item.title,false)}
     catch(err){failure(err)}
   };
 }
 $('addTask').onclick=()=>edit('task');$('addMemory').onclick=()=>edit('memory');
 $('completed').onclick=()=>{doneVisible=!doneVisible;render()};
-async function runTool(step,signal){
+async function runTool(step,signal,meta={}){
   if(step.tool==='performance'){
     const data=await api('metrics',{},signal);
     signal.throwIfAborted();readings(data);
@@ -222,7 +241,8 @@ async function runTool(step,signal){
   }
   if(step.tool==='reminder'){
     if(step.due<=Date.now()/1000)throw Error('指定的提醒时间已过。');
-    entries=await api('entries',{op:'add',items:[{kind:'task',title:step.title,due:step.due}]},signal);
+    step.operation??=crypto.randomUUID().replaceAll('-','');
+    entries=await api('entries',{op:'reminder',operation:step.operation,confirmed:true,...meta,item:{title:step.title,due:step.due}},signal);
     if(!entries.some(e=>e.kind==='task'&&!e.done&&e.title===step.title&&e.due===step.due))throw Error('未能核对新提醒，请查看待办，避免重复添加。');
     render();
     return {message:'已保存 · '+stamp(step.due),verified:true};
@@ -392,6 +412,13 @@ async function backgroundDialog(){
     return field;
   }
   const alerts=toggle('alerts','主动提醒','内存连续 1 分钟达到 90%，或磁盘达到 95% 时提醒。待办会提前最多 10 分钟提示。关闭后仍保留到期提醒。');
+  const quiet=node('div','','row');
+  const quietFields=['quietStart','quietEnd'].map((key,i)=>{
+    const label=node('label',i?'静默结束':'静默开始'),input=node('input');
+    input.type='time';input.valueAsNumber=(config[key]||0)*60000;
+    label.append(input);quiet.append(label);return input;
+  });
+  box.append(quiet,node('small','按电脑本地时间，仅暂停主动建议和提前预警。起止相同即关闭。到期和安全提醒照常。'));
   const startup=toggle('startup','登录 Windows 后启动服务','仅为当前用户添加启动快捷方式。登录后在后台运行，不自动打开网页。');
   const wake=toggle('wake','后台语音唤醒','网页关闭约 12 秒后，服务在本机监听。普通模式只唤醒控制台。休眠会暂停监听。');
   const dialogue=toggle('dialogue','独立离线对话',config.voiceAvailable?'说 Hey Jarvis 后等语音回应。可以连续问答、查看性能、查任务。设提醒和启动许可软件需要复述确认。再次说 Hey Jarvis 可打断回答。':'未安装语音组件，请查看使用说明。');
@@ -411,7 +438,8 @@ async function backgroundDialog(){
     if(startup.checked&&!config.startup&&!confirm('允许在当前用户的 Windows 启动文件夹创建 JARVIS 快捷方式吗？'))return;
     save.disabled=true;
     try{
-      await api('companion',{op:'configure',confirmed:true,alerts:alerts.checked,startup:startup.checked,wake:wake.checked,dialogue:dialogue.checked,awareness:awareness.checked,dualWake:dualWake.checked&&!dualWake.disabled,readOnlyVoice:readOnlyVoice.checked});
+      const [quietStart,quietEnd]=quietFields.map(x=>x.valueAsNumber/60000);
+      await api('companion',{op:'configure',confirmed:true,quietStart,quietEnd,alerts:alerts.checked,startup:startup.checked,wake:wake.checked,dialogue:dialogue.checked,awareness:awareness.checked,dualWake:dualWake.checked&&!dualWake.disabled,readOnlyVoice:readOnlyVoice.checked});
       close();toast('后台设置已保存。');
     }finally{save.disabled=false}
   },'primary');
@@ -690,7 +718,7 @@ function speak(text,role=prefs.assistant,local=localMode(),next=null){
   measure.voice=local&&!v?'没有匹配的本机声音，已保留文字':v?.name||'系统默认';
   if(local&&!v){next?.();return}
   u.lang=v?.lang||(zh?'zh-CN':'en-GB');if(v)u.voice=v;
-  const token=voiceId;talking=true;lastSpeech=line;stopState();
+  const token=voiceId;talking=true;speakingAs=role;lastSpeech=line;stopState();
   const finish=()=>{
     if(token!==voiceId||!talking)return;
     talking=false;acknowledging=false;speechEnd=Date.now();allowFollow();stopState();next?.();
@@ -721,11 +749,19 @@ function stop(){
 $('stop').onclick=()=>{stop();answer('已停止。',false)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').open)stop()});
 let releaseMic;
+function inputLost(){
+  if(!rec)return;
+  stop();micOff();
+  toast('音频设备或服务连接变化，已停止监听。请检查设备后重新开启。');
+}
+navigator.mediaDevices?.addEventListener?.('devicechange',inputLost);
 function micOff(){
-  releaseMic?.();releaseMic=null;
+  delete measure.trial;
+  dropApproval();
   clearTimeout(wakeReply);if(acknowledging)cancelVoice();
   follow=0;$('listenInfo').hidden=true;$('listenState').textContent='';$('micLevel').value=0;
-  const r=rec;rec=null;if(r)r.abort();
+  const r=rec;rec=null;
+  try{r?.abort()}finally{releaseMic?.();releaseMic=null}
   $('mic').classList.remove('active');$('mic').title='开启语音识别';updatePlaceholder();
 }
 $('mic').onclick=()=>{
@@ -742,7 +778,7 @@ $('mic').onclick=()=>{
       if(first){follow=prefs.tapSpeak?Date.now()+10000:0;first=false}
       $('mic').classList.add('active');$('mic').title='关闭语音识别';updatePlaceholder();
     },
-    fail:msg=>{micOff();toast(msg)},
+    fail:msg=>{if(rec===current){micOff();toast(msg)}},
     result:(t,{q,woke})=>{
       if(rec!==current)return;
       measure.total=(measure.total||0)+1;
@@ -751,7 +787,7 @@ $('mic').onclick=()=>{
       if(switchRole){woke=true;q=alt.q}
       if(woke)measure.hits=(measure.hits||0)+1;
       if(woke)measure.wake=new Date().toLocaleTimeString();
-      if(measure.trial&&$('modal').open){measure.trial(woke);return}
+      if(measure.trial&&$('modal').open){measure.trial(woke,switchRole?other:prefs.assistant);return}
       if(visionCommand(q)==='stop'&&(stream||shareStream)){cameraOff();toast('已停止画面采集。');return}
       if((emergency(q)||emergency(stripWake(t,isFriday()?'jarvis':'friday')))&&(desktop.active()||busy||talking||$('modal').open||stream||shareStream)){
         stop();cameraOff();close();allowFollow();return;
@@ -856,7 +892,7 @@ async function ask(text,file,signal,voice=false){
       if(chunk.lead)lead=chunk.lead;
       if(chunk.spoken&&payload.voice)streaming=true;
       if(chunk.collaboration)collab=chunk.collaboration;
-      if(chunk.phase)view.textContent=chunk.phase+'…';
+      if(chunk.phase){activePhase=chunk.phase;view.textContent=chunk.phase+'…'}
       if(chunk.method)method=chunk.method;
       if(chunk.references)refs=chunk.references;
       if(chunk.text){
@@ -936,6 +972,7 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
   cancelVoice();if(!file?.isolated&&!preserveInput)$('message').value='';
   log('user',text+(file?' ['+file.name+']':''));
   const controller=busy=new AbortController(),signal=controller.signal;
+  activePhase='';errorUntil=0;
   document.body.classList.add('busy');$('send').disabled=true;stopState();
   try{
     const cmd=text.replace(/[。，！!?？.]+$/,'').trim();
@@ -950,7 +987,7 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
       }
       if(voice&&/(今天|明天|后天|周[一二三四五六日])(?:1[012]|[1-9]|[一二两三四五六七八九十]{1,2})点.*(?:提醒我|叫我|通知我)/.test(query))
         return answer('请说明上午或下午，再说一次时间和提醒内容。');
-      if(query.endsWith('安排并提醒')){
+      if(query.includes('安排并提醒')){
         const draft=await api('deadline',{op:'preview',text:cmd},signal);
         if(signal.aborted)return;
         if(!draft.id)return answer(draft.text);
@@ -1138,18 +1175,30 @@ function cameraOff(){
   camVersion++;release(stream);release(shareStream);shareStream=stream=null;video.srcObject=null;
   $('camera').hidden=true;frame?.remove();frame=null;clearInterval(frameTimer);
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&shareStream)cameraOff()});
 async function screen(mode='screen'){
   close();cameraOff();const token=camVersion;
   if(!navigator.mediaDevices?.getDisplayMedia)throw Error('浏览器不支持屏幕分享。');
   const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false,surfaceSwitching:'exclude'});
   if(token!==camVersion)return release(s);
   shareStream=s;
+  const track=s.getVideoTracks()[0];
+  const source=()=>JSON.stringify([track.id,track.label,track.getSettings().displaySurface]);
+  const initial=source();
+  const guard=()=>{
+    if(token!==camVersion)return;
+    if(document.hidden||track.muted||track.readyState!=='live'||s.getVideoTracks()[0]!==track||source()!==initial){
+      cameraOff();toast('共享状态变化，已停止采集。');
+    }
+  };
   try{
     const v=['watch','scene'].includes(mode)?video:node('video');v.srcObject=s;v.muted=true;await v.play();
     await new Promise(r=>setTimeout(r,300));
-    if(token!==camVersion||s.getVideoTracks()[0].readyState==='ended')return;
+    guard();
+    if(token!==camVersion)return;
     if(mode==='watch'||mode==='scene'){
-      s.getVideoTracks()[0].onended=()=>{if(token===camVersion)cameraOff()};
+      frameTimer=setInterval(guard,250);
+      track.onended=guard;
       s.getVideoTracks()[0].onmute=()=>{if(token===camVersion)cameraOff()};
       $('camera').hidden=false;eyes.live(mode);return;
     }
@@ -1346,8 +1395,9 @@ window.addEventListener('pagehide',()=>{stop();micOff();cameraOff()});
 let online=false,checking=false;
 let lastWarning='',pendingNotice='';
 async function heartbeat(){
+  const current=rec;
   try{
-    const {message,error}=await api('companion',{op:'heartbeat',paused:!$('sleeping').hidden});
+    const {message,error}=await api('companion',{op:'heartbeat',paused:!$('sleeping').hidden},AbortSignal.timeout(4500));
     if(error&&error!==lastWarning)toast(error);
     lastWarning=error;
     if(message)pendingNotice=[pendingNotice,message].filter(Boolean).join('\n');
@@ -1356,7 +1406,7 @@ async function heartbeat(){
       toast(text);log('assistant',text,'JARVIS · 主动提醒');
       if(document.visibilityState==='visible'&&!rec)speak(text,'jarvis',true);
     }
-  }catch{/* Connection state is handled by poll(). */}
+  }catch{if(current&&current===rec)inputLost()}
 }
 const work=makeWorkspace({$,api,node,button,dialog,close,toast,failure,edit,refresh,entries:()=>entries,
   role:()=>prefs.assistant,reset:()=>{context={}},review:securityDialog,weather:()=>getWeather(prefs.city,AbortSignal.timeout(12000))});
@@ -1365,7 +1415,7 @@ const launchFlight=()=>{if(!busy&&!desktop.active()&&!$('modal').open&&$('sleepi
 $('flight').onclick=launchFlight;
 document.addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.code==='KeyJ'){e.preventDefault();launchFlight()}});
 const hud=makeHud({$,api,toast,failure,securityDialog,getWeather,city:()=>prefs.city,
-  phase:()=>approval?'等待确认提醒':desktop.active()?'执行中':talking?'回答中':busy?'分析中':rec?'聆听中':'待命'});
+  phase:()=>approval?'等待确认提醒':desktop.active()?'执行中':talking?speakingAs.toUpperCase()+' · 回答中':busy?activePhase||'分析中':performance.now()<errorUntil?'操作未完成':rec?'聆听中':'待命'});
 heartbeat();setInterval(heartbeat,4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)heartbeat()});
 async function poll(){

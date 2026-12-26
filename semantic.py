@@ -113,6 +113,9 @@ def _search(connect,scope,question='',limit=3,role=None,project=None):
                 lexical=knowledge.retrieve(connect,question,None if scope=='all' else scope)
             else:
                 words=set(knowledge.tokens(question))
+                for terms in ('tuition 学费 教育费','deadline 截止 到期','commute 通勤 路程'):
+                    if any(t in question.lower() for t in terms.split()):
+                        words.update(knowledge.tokens(terms))
                 scored=[(len(words.intersection(knowledge.tokens(r['body']))),r) for r in rows]
                 lexical=[dict(r) for n,r in sorted(scored,key=lambda x:-x[0]) if n][:limit]
         key=lambda r:(r['title'],r['location'],r['body'])

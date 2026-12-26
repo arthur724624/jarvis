@@ -23,13 +23,15 @@ class Invalid(ValueError): pass
 
 
 def steps(keys,goal,deps=None):
+    if not isinstance(keys,(list,tuple)) or any(not isinstance(k,str) for k in keys) or (deps is not None and not isinstance(deps,dict)):
+        raise Invalid('计划或依赖格式错误。')
     if not isinstance(goal,str) or not goal.strip() or not 1<=len(keys)<=12 or len(set(keys))!=len(keys):
         raise Invalid('计划为空、重复或超过 12 步。')
     ordered={}
     for key in keys:
         parents=(deps or {}).get(key,[])
         if key not in ('calendar','schedule','health','security','memory','knowledge','summary','recheck') or \
-                not isinstance(parents,list) or any(p not in ordered for p in parents):
+                not isinstance(parents,list) or any(not isinstance(p,str) or p not in ordered for p in parents) or len(set(parents))!=len(parents):
             raise Invalid('未知工具或循环、缺失的依赖。')
         ordered[key]=dict(tool=key,depends=parents,risk='read',goal=goal[:120],input=digest(goal),
                           expected='本机证据' if key!='summary' else '建议',timeout=600,
@@ -49,9 +51,17 @@ def checkpoint(job,key,label,fn,save,ttl=None):
     if compatible and (ttl is None or 0<=time.time()-cached['at']<ttl):
         return cached['value']
     job['phase']=label
+    started=time.monotonic()
     result=fn()
+    if time.monotonic()-started>=job.get('graph',{}).get(key,{}).get('timeout',600):
+        raise Invalid('本步骤超时，已丢弃迟到结果。')
     if job['status']=='cancelled':
         raise Paused()
+    invalid={key}
+    for child,spec in job.get('graph',{}).items():
+        if invalid.intersection(spec['depends']):
+            invalid.add(child)
+            data.pop(child,None)
     data[key]=dict(value=result,at=int(time.time()),scope=scope)
     job['log']=[*job['log'],label+' ✓'][-32:]
     save(job)

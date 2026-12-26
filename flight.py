@@ -1,6 +1,7 @@
 """Local mission planner. No model output can trigger a tool or database write."""
 from contextlib import closing
 import json
+import availability
 import math
 import re
 import time
@@ -49,7 +50,28 @@ def steps(raw):
     return out
 
 
-def design(goal,review=None):
+def route(mode):
+    choices=['fast','deep','expert']
+    models=[local_ai.MODEL,local_ai.DEEP_MODEL,local_ai.EXPERT_MODEL]
+    if mode not in ['auto',*choices]:
+        raise ValueError('未知规划模式。')
+    names=local_ai.installed() or set()
+    ceiling=local_ai.MODEL if mode=='fast' or names.intersection(models)=={local_ai.MODEL} else local_ai.choose()
+    constrained=mode=='auto' and ceiling==models[2] and pulse.constrained(ceiling)
+    if constrained:
+        ceiling=models[1]
+    limit=models.index(ceiling)
+    wanted=2 if mode=='auto' else choices.index(mode)
+    for i in range(min(limit,wanted),-1,-1):
+        if models[i] in names:
+            reason='自动选型' if mode=='auto' else '手动选型'
+            if i<wanted:
+                reason+=' · 排队或首段延迟过高，已降级' if constrained else ' · 受可用内存或安装限制降级'
+            return models[i],reason
+    raise ValueError('无满足当前资源和选型的本地模型。')
+
+
+def design(goal,review=None,mode='auto'):
     """Strictly bounded structured generation. Review is a separate, non-executing pass."""
     goal=clean(goal,160)
     if review is None:
@@ -70,19 +92,35 @@ def design(goal,review=None):
                 json.dumps(plan,ensure_ascii=False)+'\n唯一目标 '+goal+
                 '\n对照目标的主题、时长、数量、交付物找遗漏或擅自添加的要求。只用中文给出最关键的一项缺口 risk 和一条具体验收办法 test，各不超过 70 字。')
     local_ai.start()
-    model=local_ai.MODEL if local_ai.MODEL in (local_ai.installed() or set()) else local_ai.choose()
-    body=dict(model=model,stream=False,think=False,format=schema,keep_alive='2m',
+    model,reason=route(mode)
+    body=dict(model=model,stream=True,think=False,format=schema,keep_alive='2m',
               options=dict(num_ctx=4096,num_predict=700 if review is None else 280,temperature=.1),
               messages=[dict(role='user',content=prompt)])
     try:
+        start=time.monotonic()
+        first=None
+        chunks=[]
+        done=False
         with pulse.slot(model),local_ai.infer(body,timeout=110) as res:
-            data=json.loads(json.load(res)['message']['content'])
+            for raw in res:
+                packet=json.loads(raw)
+                if packet['model']!=model or time.monotonic()-start>110:
+                    raise ValueError
+                piece=packet['message']['content']
+                if piece and first is None:
+                    first=round((time.monotonic()-start)*1000)
+                chunks.append(piece)
+                done=packet.get('done') is True
+        if not done:
+            raise ValueError
+        data=json.loads(''.join(chunks))
+        meta=dict(model=model,reason=reason,firstMs=first,elapsedMs=round((time.monotonic()-start)*1000))
         if review is None:
             result=steps(data['steps'])
             if len(result)<2:
                 raise ValueError
-            return dict(steps=result,model=model)
-        return dict(risk=clean(data['risk'],160),test=clean(data['test'],160),model=model)
+            return dict(steps=result,**meta)
+        return dict(risk=clean(data['risk'],160),test=clean(data['test'],160),**meta)
     except (KeyError,ValueError,OSError,TypeError) as exc:
         raise ValueError('本机模型未返回合格方案。原草稿已保留，可手动编辑或重试。') from exc
 
@@ -102,25 +140,8 @@ def schedule(plan,rows):
     """Exact earliest finish for one person, indivisible tasks, fixed busy windows."""
     start=plan['start']
     horizon=start+86400*4
-    blocks=[]
-    no_time=0
-    for r in rows:
-        if r['kind']!='task' or r['done'] or not r['due'] or r['due']<=start:
-            continue
-        duration=math.ceil(r['effort']*(100-r['progress'])/100)+r['travel']+r['buffer']
-        if not duration:
-            no_time+=int(r['due']<=plan['deadline'])
-            continue
-        a=max(start,r['due']//60*60-duration*60)
-        b=(r['due']+59)//60*60
-        if a<horizon:
-            blocks.append((a,b))
-    merged=[]
-    for a,b in sorted(blocks):
-        if merged and merged[-1][1]>=a:
-            merged[-1][1]=max(merged[-1][1],b)
-        else:
-            merged.append([a,b])
+    merged,points=availability.windows(rows,start,horizon)
+    no_time=sum(t<plan['deadline'] for t in points)
     # An earlier finish for the same subset can always wait for a later slot.
     items=plan['steps']
     deps=[sum(1<<j for j in item['after']) for item in items]
@@ -222,7 +243,7 @@ def handle(connect,d):
     if op in ('design','review'):
         if d.get('confirmed') is not True:
             raise ValueError('请确认使用本机模型。')
-        return design(d.get('goal'),steps(d.get('steps')) if op=='review' else None)
+        return design(d.get('goal'),steps(d.get('steps')) if op=='review' else None,d.get('mode','auto'))
     with closing(connect()) as db, db:
         db.execute('BEGIN IMMEDIATE' if op not in ('preview','list') else 'BEGIN')
         now=int(time.time())

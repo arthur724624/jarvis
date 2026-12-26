@@ -280,6 +280,8 @@ class LocalFeatures(unittest.TestCase):
              patch.object(builder,'check',side_effect=[missions.Invalid('output'),missions.digest(webapp.render(good))]):
             self.assertIn('第 2 版',builder.run(job,lambda j:None))
             self.assertIn('output',llm.call_args.args[0])
+            self.assertEqual(job['revisions']['1']['reason'],'output')
+            self.assertTrue(job['revisions']['2']['passed'])
         job['status']='done'
         self.assertEqual(builder.artifact(job),webapp.render(good))
 

@@ -54,6 +54,38 @@ def recall():
         print('Exact lexical recall@3',hits,'/',cases,'out of scope',leaks)
         assert hits==cases and not leaks
 
+def deadlines():
+    """Independent minute-grid oracle. Parameter variation, not user scenarios."""
+    import availability, math
+    rng=random.Random(2017184683)
+    impossible=0
+    for _ in range(1000):
+        rows=[]
+        busy=set()
+        finish=rng.randrange(30,240)
+        length=rng.randrange(1,100)
+        for i in range(rng.randrange(9)):
+            due=rng.randrange(1,300)
+            effort=rng.choice([0,0,17,34,61])
+            progress=rng.randrange(101)
+            travel=rng.choice([0,8])
+            buffer=rng.choice([0,5])
+            done=rng.randrange(5)==0
+            rows.append(dict(kind='task',done=done,due=60*due,effort=effort,progress=progress,travel=travel,buffer=buffer))
+            used=math.ceil(effort*(100-progress)/100)+travel+buffer
+            if not done:
+                busy.update(range(due-used,due) if used else [due])
+        expected=next((x for x in range(finish-length,0,-1) if busy.isdisjoint(range(x,x+length))),None)
+        try:
+            actual=availability.latest(rows,0,finish*60,length)
+        except ValueError:
+            assert expected is None
+            impossible+=1
+        else:
+            assert expected is not None and actual==(expected*60,(expected+length)*60)
+    print('Deadline grid variants 1000, infeasible',impossible)
+
 if __name__=='__main__':
+    deadlines()
     schedules()
     recall()

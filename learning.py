@@ -7,6 +7,8 @@ STYLES={'short':'先给结论，精简为三句话以内。','steps':'按步骤�
 
 
 def setup(db):
+    db.execute('''CREATE TABLE IF NOT EXISTS feedback_v1(
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,job TEXT,previous TEXT,chosen TEXT,stamp INTEGER)''')
     db.execute('CREATE TABLE IF NOT EXISTS adaptation(enabled INTEGER PRIMARY KEY CHECK(enabled=1))')
     db.execute('''CREATE TABLE IF NOT EXISTS outcomes(
         job TEXT PRIMARY KEY,role TEXT,topic TEXT,mode TEXT,verified INTEGER,rating TEXT,stamp INTEGER)''')
@@ -41,9 +43,16 @@ def save(connect,job,rating=None):
         if rating is None and db.execute('SELECT 1 FROM outcomes WHERE job=? AND rating IS NOT NULL',(job['id'],)).fetchone():
             db.execute('UPDATE outcomes SET verified=? WHERE job=?',(result,job['id']))
             return
+        if rating is not None:
+            old=db.execute('SELECT rating FROM outcomes WHERE job=?',(job['id'],)).fetchone()
+            if not old or old[0]!=rating:
+                db.execute('INSERT INTO feedback_v1(job,previous,chosen,stamp) VALUES(?,?,?,?)',
+                           (job['id'],old[0] if old else None,rating,int(time.time())))
         db.execute('INSERT OR REPLACE INTO outcomes VALUES(?,?,?,?,?,?,?)',
                    (job['id'],job['role'],topic(job['text']),job['mode'],result,rating,int(time.time())))
         db.execute('DELETE FROM outcomes WHERE rowid NOT IN (SELECT rowid FROM outcomes ORDER BY rowid DESC LIMIT 200)')
+        db.execute('DELETE FROM feedback_v1 WHERE job NOT IN (SELECT job FROM outcomes) OR seq NOT IN '
+                   '(SELECT seq FROM feedback_v1 ORDER BY seq DESC LIMIT 200)')
 
 
 def read(db,role,category):
@@ -70,7 +79,8 @@ def advice(connect,role,text):
 def handle(connect,d):
     op=d.get('op','status')
     with closing(connect()) as db,db:
-        if op in ('on','off','clear'):
+        db.execute('BEGIN IMMEDIATE' if op!='status' else 'BEGIN')
+        if op in ('on','off','clear','undo'):
             if d.get('confirmed') is not True:
                 raise ValueError('请确认学习设置。')
             if op=='on':
@@ -79,7 +89,16 @@ def handle(connect,d):
                 db.execute('DELETE FROM adaptation')
             if op=='clear':
                 db.execute('DELETE FROM outcomes')
+                db.execute('DELETE FROM feedback_v1')
+            if op=='undo':
+                row=db.execute('SELECT seq,job,previous,chosen FROM feedback_v1 ORDER BY seq DESC LIMIT 1').fetchone()
+                if not row or type(d.get('version')) is not int or row[0]!=d['version']:
+                    raise ValueError('反馈版本已改变，请重新查看。')
+                if not db.execute('UPDATE outcomes SET rating=? WHERE job=? AND rating=?',(row[2],row[1],row[3])).rowcount:
+                    raise ValueError('反馈已改变，未回退。')
+                db.execute('DELETE FROM feedback_v1 WHERE seq=?',(row[0],))
         elif op!='status':
             raise ValueError('无此设置。')
         pairs=db.execute('SELECT DISTINCT role,topic FROM outcomes').fetchall()
-        return dict(enabled=enabled(db),groups=[read(db,*pair) for pair in pairs])
+        last=db.execute('SELECT seq,role,topic,previous,chosen FROM feedback_v1 JOIN outcomes USING(job) ORDER BY seq DESC LIMIT 1').fetchone()
+        return dict(enabled=enabled(db),groups=[read(db,*pair) for pair in pairs],undo=dict(last) if last else None)

@@ -5,3 +5,11 @@
 3. PASS project_bundle.py 补接口及数据模型说明。Chrome 导出后在临时目录解包执行 check.py 1/1，含新增修改冲突非法输入和删除，浏览器记录操作也通过。research.py 补出版日期与未知标记，test_genesis.Sources 及 test_next 两条来源测试 3/3，未请求实际外网。
 
 继承 STATUS.md 的基线与撤销流程。除上列数字外性能未测。
+
+## 第二轮 Phase 07 · PARTIAL → PARTIAL
+
+本地 npm 缓存隔离安装 Vite 7.3.8，node tools/project/test.mjs 与 vite_test.mjs 通过。两次构建，Chrome 访问 / 和 /reports，每轮 390/768/1366 三宽度，以 Tab、Enter、点击检查计数器；子路由溢出 454/76/0 → 0/0/0，首页 0。验证失败回滚，验证中被外改停止写入。builder 和 webapp 三版流程保存逐版原因、通过版摘要，research 标注未核实详情。两项修复 + Sources 3/3，check_ui 有实际 HTML 及 SQLite 临时导出运行。React/Next/Vue 未跑完整构建，JSX/TSX/Vue 解析测试不代表应用验收；未联网回查，任意 Vite 工程不自动试写三版。
+
+### 第二轮补验
+
+浏览器集成在临时目录验证导出的 app.py 和 check.py 与仓库模板一致，随后直接运行导出包的服务与浏览器读写检查。

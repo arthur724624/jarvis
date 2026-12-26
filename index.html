@@ -43,7 +43,11 @@
   <article>
     <div class="stage">
       <canvas id="core" tabindex="0" aria-label="三维模型，拖动旋转，滚轮缩放，方向键旋转"></canvas>
-      <div id="activity"><canvas id="scope" width="172" height="46" hidden></canvas><span id="phase">待命</span></div>
+      <div id="activity">
+        <canvas id="scope" width="172" height="46" hidden></canvas>
+        <span id="phase" role="status">待命</span>
+        <div id="lanes" aria-label="双助理队列"><span id="jarvisLane">J · —</span><span id="fridayLane">F · —</span></div>
+      </div>
       <button id="floatCore" title="悬浮核心" aria-label="悬浮核心" hidden>悬浮</button>
       <div class="modelTools">
         <button id="previous" data-icon="left" title="上一个模型" aria-label="上一个模型"></button>

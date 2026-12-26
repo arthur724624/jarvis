@@ -66,6 +66,10 @@ def merge(connect,data):
                 cur=db.execute("INSERT INTO entries(kind,title,due,done) VALUES('task',?,?,?)",(title.strip(),due,done))
                 created.append(cur.lastrowid)
             elif type(item['id']) is int:
+                base=item['base']
+                if not (isinstance(base,list) and len(base)==3 and type(base[2]) is bool
+                        and (base[1] is None or type(base[1]) is int)):
+                    raise ValueError('手机记录版本格式无效。')
                 row=db.execute("SELECT title,due,done FROM entries WHERE kind='task' AND id=?",(item['id'],)).fetchone()
                 if not row or item['base']!=[row[0],row[1],bool(row[2])]:
                     raise ValueError('电脑端待办已经变化，本批未写入。请重新导出核对。')

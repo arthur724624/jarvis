@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {readFileSync, mkdirSync} from 'node:fs';
 const browser=await chromium.launch({channel:'chrome',headless:true});
-const p=await browser.newPage({viewport:{width:1366,height:850}});
+const context=await browser.newContext({viewport:{width:1366,height:850}});
+const p=await context.newPage();
 p.setDefaultTimeout(9000);
 const errors=[];
 for(const page of [p])page.on('pageerror',e=>errors.push(e.message));
@@ -13,7 +14,7 @@ await p.addInitScript(()=>{
  navigator.mediaDevices.getDisplayMedia=async()=>{
    const c=document.createElement('canvas');c.width=640;c.height=360;
    const g=c.getContext('2d');window.paint=()=>{g.fillStyle='white';g.fillRect(0,0,640,360);g.fillStyle='blue';g.font='45px sans-serif';g.fillText('TEST 123',150,140)};
-   const s=c.captureStream(4);setTimeout(window.paint,100);return s;
+   const s=window.screenFixture=c.captureStream(4);setTimeout(window.paint,100);return s;
  };
 });
 for(const endpoint of ['desktop','action','entries','encrypt'])await p.route('**/'+endpoint,route=>{errors.push(endpoint);return route.abort()});
@@ -31,6 +32,9 @@ await send('明天下午三点前要交报告，还要做 45 分钟，帮我安�
 await p.locator('#body').getByText(/14:15.*Asia\/Kuala_Lumpur/).waitFor();
 await btn('取消').click();
 await p.waitForTimeout(180);
+await send('明天上午十一点前交CS 102 报告，需要四十五分钟，帮我安排并提醒。');
+await p.locator('#body').getByText(/CS 102 报告.*10:15.*11:00.*Asia\/Kuala_Lumpur/).waitFor();
+await btn('取消').click();await p.waitForTimeout(160);
 if(process.argv.includes('--vision')){
  let count=0;
  await p.route('**/vision',async route=>{
@@ -41,11 +45,44 @@ if(process.argv.includes('--vision')){
  await p.locator('#eyeState').getByText('发现疑似报错').waitFor();
  await p.waitForTimeout(5400);assert.equal(count,1);
  await p.click('#pauseFrame');assert.equal(await p.locator('#overlay').evaluate(e=>e.width),0);
- await p.click('#closeCam');assert.deepEqual(errors,[]);
+ await p.evaluate(()=>screenFixture.getVideoTracks()[0].stop());
+ await p.locator('#camera').waitFor({state:'hidden'});assert.deepEqual(errors,[]);
  await browser.close();console.log('OCR single call on unchanged frame PASS');process.exit(0);
 }
 if(process.argv.includes('--smoke')){
  assert.deepEqual(errors,[]);await browser.close();console.log('Deadline preview and cancellation PASS');process.exit(0);
+}
+if(process.argv.includes('--round2')){
+ const tab=await p.context().newPage();
+ tab.setDefaultTimeout(9000);
+ tab.on('pageerror',e=>errors.push(e.message));
+ await tab.goto(url);
+ await tab.locator('#memories').getByText(/Never exported/).waitFor();
+ await p.bringToFront();
+ await p.unroute('**/entries');
+ await p.locator('#memories button').first().click();
+ await p.fill('#title','Tuition per year');
+ await p.click('#editor .primary');
+ await tab.locator('#memories').getByText(/Tuition per year/).waitFor();
+ await p.locator('#memories button').first().click();
+ await btn('删除').click();
+ await tab.locator('#memories').getByText(/Tuition per year/).waitFor({state:'detached'});
+ assert.equal(await tab.locator('#memories .entry').count(),0);
+ await tab.close();
+ const cmd='明天上午十一点前交CS 102 报告，需要四十五分钟，帮我安排并提醒。';
+ await send(cmd);
+ const confirmation=p.waitForRequest(r=>r.url()===url+'deadline'&&r.postDataJSON().op==='approve');
+ await btn('确认添加提醒').click();
+ const approved=await confirmation;
+ await p.locator('#response').getByText(/已添加并读回核对开始提醒/).waitFor();
+ const replay=await p.request.post(url+'deadline',{headers:{Origin:url.slice(0,-1),'X-Jarvis':'1'},data:approved.postDataJSON()});
+ assert.equal(replay.status(),400);
+ assert.match((await replay.json()).error,/确认无效/);
+ await send(cmd);
+ await p.locator('#response').getByText(/已有相同提醒/).waitFor();
+ assert.equal(await p.locator('#tasks .entry').filter({hasText:/CS 102/}).count(),1);
+ assert.deepEqual(errors,[]);
+ await browser.close();console.log('Round2 memory cross-tab + HTTP replay PASS');process.exit(0);
 }
 const phone=await browser.newPage({viewport:{width:390,height:820},isMobile:true,hasTouch:true});
 phone.setDefaultTimeout(6000);phone.on('pageerror',e=>errors.push(e.message));
@@ -154,6 +191,14 @@ phone.setDefaultTimeout(6000);phone.on('pageerror',e=>errors.push(e.message));
  }
  await phone.locator('article').filter({hasText:/10:10/}).waitFor();
  assert.equal(await phone.locator('article').count(),1);
+ await phone.locator('article button').first().click();
+ await phone.fill('#title','Do not merge');
+ await phone.fill('#due','2030-02-01T10:20');
+ await phone.click('#edit button:first-of-type');
+ await p.getByLabel('标题',{exact:true}).selectOption('pc');
+ await btn('确认写入电脑').click();
+ await phone.locator('article').filter({hasText:/Live task.*10:20/}).waitFor();
+ assert.equal(await phone.locator('article').count(),1);
  await btn('断开并撤销配对').click();await phone.getByText(/连接已结束/).waitFor();
  console.log('WebRTC handshake + gated chat + scoped task sync + revocation ok');
 }
@@ -185,8 +230,9 @@ phone.setDefaultTimeout(6000);phone.on('pageerror',e=>errors.push(e.message));
  await btn('预览脱敏诊断包').click();
  await save(p,btn('下载本机诊断'),'report.json');
  assert.deepEqual(Object.keys(JSON.parse(readFileSync('report.json','utf8'))).sort(),['active','failures','latency','queued']);
+ await p.getByLabel('真人测量场景').selectOption('Hey Friday');
  await btn('测试一次唤醒').click();
- await voice('Hey Friday');await p.getByText(/本轮 1 \/ 1/).waitFor();
+ await voice('Hey Friday');await p.getByText(/Hey Friday · 命中 1 \/ 1/).waitFor();
  assert.equal(await p.getAttribute('html','data-assistant'),'jarvis');await close();
  await p.evaluate(()=>{sayTest('贾维斯，打开计算器',false);voiceTest.gain.gain.value=0});
  await p.waitForFunction(()=>voiceTest.starts>1);assert.equal(await p.isVisible('#modal'),false);
@@ -218,7 +264,9 @@ phone.setDefaultTimeout(6000);phone.on('pageerror',e=>errors.push(e.message));
  const requested=p.waitForRequest('**/chat');
  await voice('弗莱迪，给我讲一个小故事');await requested;
  await voice('Friday，系统状态');await p.locator('#response').getByText(/处理器/).first().waitFor();
- assert(quick);await p.click('#mic');
+ assert(quick);
+ await p.evaluate(()=>navigator.mediaDevices.dispatchEvent(new Event('devicechange')));
+ assert(!await p.locator('#mic.active').count());
  assert(await p.evaluate(()=>voiceTest.track.readyState==='ended'&&voiceTest.source.readyState==='ended'));
  await p.evaluate(()=>voiceTest.ctx.close());
  console.log('synthetic mic track, silence, final-only, wake, follow-up, confirmation, interruption and shutdown ok');

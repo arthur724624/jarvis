@@ -20,7 +20,11 @@ def run(self,**kwargs):
             threading.Event().wait(.01)
         self.shutdown()
     threading.Thread(target=monitor,daemon=True).start()
+    from soak import process_stats
+    import json
+    before=process_stats()
     serve(self,**kwargs)
+    pathlib.Path('stats').write_text(json.dumps([before,process_stats()]))
 http.server.ThreadingHTTPServer.serve_forever=run
 runpy.run_module('server',run_name='__main__')
 """
@@ -52,12 +56,12 @@ def launch(port):
     return subprocess.Popen([sys.executable,'-B','-c',bootstrap,'--no-browser','--port',str(port)],
                             cwd=folder,stdout=subprocess.DEVNULL)
 
-timings={k:[] for k in ('cold_http','warm_intent','shutdown')}
+timings={k:[] for k in ('cold_http','warm_intent','shutdown','preview')}
 def mark(k,t):
     timings[k].append(round((clock()-t)*1000,2))
 
 with tempfile.TemporaryDirectory() as folder:
-    for src in [*root.glob('*.py'),root/'index.html']:
+    for src in [*root.glob('*.py'),root/'index.html',root/'tools'/'soak.py']:
         shutil.copy(src,folder)
     stop=Path(folder)/'stop'
     for _ in range(3):
@@ -80,6 +84,13 @@ with tempfile.TemporaryDirectory() as folder:
                     t=clock()
                     json.loads(call(port,'/intent',{'text':'查看电脑性能'}))
                     mark('warm_intent',t)
+                for i in range(10):
+                    t=clock()
+                    p=json.loads(call(port,'/deadline',{'op':'preview','text':'明天下午三点前要交报告，还要做45分钟，帮我安排并提醒'}))
+                    assert p['id']
+                    mark('preview',t)
+                    call(port,'/deadline',{'op':'cancel','id':p['id']})
+                assert json.loads(call(port,'/agents',{'op':'count'}))['active']==0
                 assert call(port)
                 t=clock()
                 stop.touch()
@@ -87,6 +98,7 @@ with tempfile.TemporaryDirectory() as folder:
                 mark('shutdown',t)
             finally:
                 if child.poll() is None: child.kill()
+        print('idle/after requests [MiB,handles], queue=0', (Path(folder)/'stats').read_text())
         stop.unlink()
     with HTTPServer(('127.0.0.1',0),Other) as other:
         threading.Thread(target=other.serve_forever,daemon=True).start()

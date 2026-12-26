@@ -89,6 +89,7 @@ def setup():
             id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL,
             title TEXT NOT NULL, due INTEGER, done INTEGER DEFAULT 0,
             alerted INTEGER DEFAULT 0)''')
+        dispatch.setup(db)
         agents.setup(db)
         flight.setup(db)
         personal.setup(db)
@@ -112,6 +113,11 @@ def label(value, maximum=240):
 def modify(data):
     op = data['op']
     with closing(connect()) as db, db:
+        if op in ('edit','delete'):
+            db.execute('BEGIN IMMEDIATE')
+            row=db.execute("SELECT revision FROM entries WHERE kind='memory' AND id=?",(int(data['id']),)).fetchone()
+            if row and data.get('revision',row[0])!=row[0]:
+                raise ValueError('该记忆已被修订，请重新打开最新版本。')
         if op == 'add':
             rows = data['items']
             if not 1 <= len(rows) <= 200:
@@ -125,6 +131,8 @@ def modify(data):
                     raise ValueError('请检查时间')
                 cur=db.execute('INSERT INTO entries(kind,title,due) VALUES (?,?,?)', (kind, title, due))
                 agents.attributes(db,cur.lastrowid,item)
+                if kind=='memory':
+                    db.execute("UPDATE entries SET revision_source='local' WHERE id=?",(cur.lastrowid,))
         elif op == 'delete':
             db.execute('DELETE FROM entries WHERE id=?', (int(data['id']),))
         elif op == 'toggle':
@@ -137,6 +145,7 @@ def modify(data):
                        alerted=CASE WHEN due IS ? THEN alerted ELSE 0 END WHERE id=?""",
                        (label(data['title']), due, due, int(data['id'])))
             agents.attributes(db,int(data['id']),data)
+            db.execute("UPDATE entries SET revision=revision+1,revision_source='correction' WHERE id=? AND kind='memory'",(int(data['id']),))
         else:
             raise ValueError('未知操作')
     return entries()
@@ -266,10 +275,15 @@ def health():
     def model():
         names=local_ai.installed()
         return 'MODEL_OFFLINE' if names is None else 'OK' if local_ai.MODEL in names else 'MODEL_MISSING'
+    def pending():
+        with closing(connect()) as db:
+            return 'UNKNOWN_EFFECT' if db.execute("SELECT 1 FROM operations_v1 WHERE state='unknown'").fetchone() else 'OK'
     probe('服务',lambda:'OK','检查本机端口')
     probe('快速模型',model,'检查 Ollama 服务和快速模型安装')
     probe('后台语音文件',lambda:'OK' if companion.voice_available() else 'VOICE_MISSING','检查 Install-Voice.ps1 安装结果')
     probe('数据库文件头',database,'保留原文件并检查权限及同账户备份')
+    if rows[-1]['code']=='OK':
+        probe('未核实操作',pending,'请人工检查目标设备和窗口，勿重复执行。')
     probe('队列',lambda:'BUSY' if workers.handle(dict(op='count'))['active']>=12 else 'OK','检查任务面板并暂停不急的任务')
     return rows
 
@@ -606,6 +620,21 @@ def generate(body):
     yield from pulse.track(body,_generate)
 
 
+def scene_text(body,client):
+    import select
+    def checked(request):
+        # A closed HTTP connection must not start a queued inference.
+        def check():
+            if select.select([client],[],[],0)[0]:
+                raise ConnectionAbortedError()
+        check()
+        with closing(_generate(request)) as parts:
+            for part in parts:
+                check()
+                yield part
+    return ''.join(part.get('text','') for part in pulse.track(body,checked))
+
+
 def _generate(body):
     try:
         local_ai.start()
@@ -806,10 +835,15 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(d,dict):
                 raise ValueError('请求格式无效。')
             if self.path=='/permit':
+                pending=dispatch.unresolved(connect,d.get('route'),d.get('payload'),d.get('ack'))
+                if pending:
+                    return self.send(dict(unresolved=pending))
                 return self.send(dict(ticket=permits.issue(d.get('route'),d.get('payload'))))
             if self.path=='/action' or (self.path=='/desktop' and d.get('op')=='execute') or (
                     self.path=='/home' and d.get('op') in ('turn_on','turn_off')):
-                permits.consume(self.path[1:],d)
+                handlers={'home':home.handle,'desktop':desktop.handle,'action':lambda x:dict(message=action(x['name']))}
+                route=self.path[1:]
+                return self.send(dispatch.execute(connect,permits,route,d,handlers[route]))
             if self.path=='/speech':
                 return self.send(speech_bridge.request(d))
             if self.path=='/flight':
@@ -873,7 +907,7 @@ class Handler(BaseHTTPRequestHandler):
                 body=dict(model=local_ai.DEEP_MODEL,stream=True,think=False,keep_alive='1m',
                           options=dict(num_ctx=4096,num_predict=110,temperature=.1),
                           messages=[dict(role='user',content=prompt,images=[image['source']['data']])])
-                result=''.join(part.get('text','') for part in generate(body))
+                result=scene_text(body,self.connection)
                 return self.send(dict(text=result.strip()[:280] or '暂时无法判断画面。'))
             if self.path=='/traffic':
                 return self.send(trips.handle(d))
@@ -922,6 +956,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('无效的搜索范围。')
                 return self.send(semantic.search(connect,scope,query,limit=6,role=role,project=project))
             if self.path == '/desktop':
+                if d.get('op')=='stop' and d.get('task'):
+                    desktop.stop_event.set()
+                    dispatch.stop_task(connect,d['task'])
                 return self.send(desktop.handle(d))
             if self.path == '/metrics':
                 return self.send(metrics())
@@ -930,6 +967,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/table':
                 return self.send(table_summary(d.get('text')))
             if self.path == '/entries':
+                if d.get('op')=='reminder' and d.get('confirmed') is True and isinstance(d.get('item'),dict):
+                    deadlines.reminder(d['item'],d.get('operation'),task=d.get('task'),position=d.get('position'))
+                    return self.send(entries())
                 return self.send(modify(d))
             if self.path == '/key':
                 key = d['key'].strip()
@@ -937,10 +977,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('请检查 API Key 格式')
                 KEY = key
                 return self.send(dict(ai=bool(KEY)))
-            if self.path == '/action':
-                if d.get('confirmed') is not True:
-                    raise ValueError('请先确认电脑操作。')
-                return self.send(dict(message=action(d['name'])))
+
             if self.path == '/chat':
                 streaming = True
                 self.send(None, mime='application/x-ndjson')
@@ -998,9 +1035,11 @@ if __name__ == '__main__':
     background=companion.Companion(connect,url,lambda:dialogue.Session(chat,entries,modify,action,metrics,
                                   lambda:flight.brief(connect),deadlines),advisor.advise)
     watch=sentinel.Watch(connect,security_notice)
-    threading.Thread(target=trips.loop,args=(watch.stop,notify),daemon=True).start()
+    services=[threading.Thread(target=trips.loop,args=(watch.stop,notify),daemon=True)]
     if sentinel.AVAILABLE:
-        threading.Thread(target=watch.run,daemon=True).start()
+        services.append(threading.Thread(target=watch.run,daemon=True))
+    for worker in services:
+        worker.start()
     timer=threading.Thread(target=reminders,args=(watch.stop,),daemon=True)
     timer.start()
     print('JARVIS   ' + url + '   |   Ctrl+C to stop', flush=True)
@@ -1016,4 +1055,6 @@ if __name__ == '__main__':
         timer.join(timeout=3)
         background.stop_listener()
         server.server_close()
+        for worker in services:
+            worker.join(timeout=1)
 

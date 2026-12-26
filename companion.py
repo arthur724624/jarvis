@@ -34,10 +34,23 @@ def setup(db):
                   BEGIN DELETE FROM notices WHERE name='task:'||old.id; END''')
 
 
+QUIET={'quietStart':0,'quietEnd':0}
+
+
+def quiet(settings,now):
+    start,end=(settings.get(k,0) for k in QUIET)
+    if start==end:
+        return False
+    clock=time.localtime(now)
+    minute=clock.tm_hour*60+clock.tm_min
+    return start<=minute<end if start<end else minute>=start or minute<end
+
+
 def preferences(connect):
     with closing(connect()) as db:
-        return {**DEFAULTS,**{key:bool(value) for key,value in db.execute(
-            'SELECT name,value FROM preferences') if key in DEFAULTS}}
+        data=dict(db.execute('SELECT name,value FROM preferences'))
+        return {**{key:bool(data.get(key,value)) for key,value in DEFAULTS.items()},
+                **{key:data.get(key,0) for key in QUIET}}
 
 
 class Monitor:
@@ -128,6 +141,7 @@ class Companion:
                     self.listener.wait(timeout=2)
                 except subprocess.TimeoutExpired:
                     self.listener.kill()
+                    self.listener.wait(timeout=2)
             self.listener=None
 
     def heartbeat(self,paused=None):
@@ -149,7 +163,9 @@ class Companion:
 
     def configure(self,data):
         with self.lock:
-            data={**self.settings,**data}
+            data={**QUIET,**self.settings,**data}
+            if any(type(data[k]) is not int or not 0<=data[k]<1440 for k in QUIET):
+                raise ValueError('请检查静默时段。')
             if any(type(data.get(k)) is not bool for k in ('startup',*DEFAULTS)):
                 raise ValueError('设置无效。')
             if data['dialogue'] and (not data['wake'] or not voice_available() or not self.dialogue_factory):
@@ -170,8 +186,8 @@ class Companion:
                     raise ValueError('无法更新当前用户的启动快捷方式。') from exc
             with closing(self.connect()) as db, db:
                 db.executemany('INSERT OR REPLACE INTO preferences VALUES(?,?)',
-                               [(key,int(data[key])) for key in DEFAULTS])
-            self.settings={key:data[key] for key in DEFAULTS}
+                               [(key,int(data[key])) for key in (*DEFAULTS,*QUIET)])
+            self.settings={key:data[key] for key in (*DEFAULTS,*QUIET)}
             self.failures=self.retry_at=0
             self.failure=''
             self.heartbeat(False)
@@ -181,6 +197,8 @@ class Companion:
 
     def check(self,stats,now):
         with self.lock:
+            if quiet(self.settings,now):
+                return []
             messages=self.monitor.check(self.connect,stats,now) if self.settings['alerts'] else []
             if self.insight and self.settings['alerts'] and not self.paused:
                 if messages or now>=self.next_advice:
@@ -214,6 +232,7 @@ class Companion:
             except Exception:
                 reply=dict(text='这次处理没有完成，请再试一次。')
             send(reply,serial)
+        latest=0
         try:
             for line in child.stdout:
                 event=json.loads(line)
@@ -221,8 +240,12 @@ class Companion:
                     if child is not self.listener:
                         break
                     if event.get('cancel'):
+                        serial=event['serial']
+                        if type(serial)!=int or (serial!=-1 and serial<=latest):
+                            continue
+                        latest=max(latest,serial)
                         session.cancel(event['serial'],event.get('interrupt',False),event.get('role'))
-                    elif event.get('text') and session.current(event['serial']):
+                    elif not event.get('partial') and event.get('text') and event['serial']==latest and session.current(latest):
                         threading.Thread(target=respond,args=(event['text'],event['serial']),daemon=True).start()
         except (OSError,ValueError,KeyError):
             pass

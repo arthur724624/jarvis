@@ -152,7 +152,9 @@ class TestFlight(unittest.TestCase):
             self.assertNotIn('tools',body)
             self.assertNotIn('API_KEY',str(body))
             self.assertEqual(len(body['messages']),1)
-            return BytesIO(json.dumps(dict(message=dict(content=json.dumps(dict(steps=self.plan['steps']))))).encode())
+            self.assertTrue(body['stream'])
+            self.assertEqual(body['model'],'qwen3.5:2b')
+            return BytesIO(json.dumps(dict(model=body['model'],done=True,message=dict(content=json.dumps(dict(steps=self.plan['steps']))))).encode())
         with patch('local_ai.start'),patch('local_ai.installed',return_value={'qwen3.5:2b'}),patch('local_ai.infer',fake):
             res=self.get('design',goal='让助理写入日程',confirmed=True)
             self.assertEqual(res['steps'],self.plan['steps'])

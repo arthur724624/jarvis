@@ -112,7 +112,9 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
   setInterval(()=>{
     const state=phase();
     if($('phase').textContent!==state)$('phase').textContent=state;
-    document.body.classList.toggle('speaking',state==='回答中');
+    const error=String(state==='操作未完成');
+    if($('phase').dataset.error!==error)$('phase').dataset.error=error;
+    document.body.classList.toggle('speaking',state.endsWith('回答中'));
     document.body.classList.toggle('listening',state==='聆听中');
     if(document.body.classList.contains('sleep'))floating?.close();
   },200);

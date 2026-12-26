@@ -45,9 +45,9 @@ export function makeWorkspace(ui){
   const {home,mobile}=extras(ui);
   const {live,disconnect}=connectPhone(ui);
   let learning=false;
-  async function learn(op='status'){
+  async function learn(op='status',version){
     const box=dialog('本机学习偏好'),form=node('div','','agentForm');box.append(form);
-    const data=await api('learning',{op,confirmed:op!=='status'});
+    const data=await api('learning',{op,version,confirmed:op!=='status'});
     learning=data.enabled;
     form.append(node('strong',learning?'已启用 · 本机统计':'未启用'),
       node('p','开启后按助理和任务类别记住最近的成败、反馈及回答偏好。最多 200 项，不保存问题或答案。连续不满意时自动模式会优先深度分析。关闭后停止记录和使用，可另行清空。'),
@@ -55,6 +55,13 @@ export function makeWorkspace(ui){
     for(const g of data.groups)form.append(node('div',[
       owners[g.role]+' · '+g.topic+' · '+g.count+' 次',g.verified+' 次应用验证成功，'+g.failures+' 次未完成',
       g.style,g.hint,g.deepen?'自动偏好深度推理':''].filter(Boolean).join(' / '),'jobline'));
+    if(data.undo){
+      const u=data.undo,names={good:'满意',bad:'不满意',short:'简短',steps:'分步骤',detail:'详细'};
+      const label=u.role.toUpperCase()+' · '+u.topic+' · '+names[u.chosen]+' → '+(names[u.previous]||'无评分');
+      form.append(node('small',label),button('撤销最近反馈',()=>{
+        if(confirm('确认回退这次反馈？'+label))return learn('undo',u.seq);
+      },'secondary'));
+    }
     form.append(button('清空学习统计',()=>{if(confirm('删除学习统计和回答偏好？保留任务和记忆。'))return learn('clear')},'secondary'),
       button('返回工作台',()=>open(),'secondary'));
   }
@@ -122,7 +129,16 @@ export function makeWorkspace(ui){
   function chooseProject(name){
     if(name!==activeProject){activeProject=name;ui.reset()}
   }
+  function lanes(roles={}){
+    for(const role of ['jarvis','friday']){
+      const lane=$(role+'Lane'),state=roles[role];
+      lane.dataset.working=String(state==='running'||state==='waiting');
+      lane.textContent=role[0].toUpperCase()+' · '+(state==='idle'?'空闲':states[state]||'—');
+      lane.title=role.toUpperCase()+' 工作队列';
+    }
+  }
   function draw(data){
+    lanes(Object.fromEntries(['jarvis','friday'].map(role=>[role,data.jobs.find(j=>j.role===role&&['running','waiting'].includes(j.status))?.status||'idle'])));
     const count=data.jobs.filter(j=>['waiting','running'].includes(j.status)).length;
     $('queueCount').textContent=count?' · '+count:'';
     if(!listing?.isConnected||last===JSON.stringify(data))return;
@@ -383,10 +399,11 @@ export function makeWorkspace(ui){
     if(polling||document.hidden||!$('sleeping').hidden)return;
     polling=true;
     try{
-      const [d,jobs]=await Promise.all([api('insight'),api('agents',{op:'count'})]);
+      const [d,jobs]=await Promise.all([api('insight'),api('agents',{op:'count',roles:true})]);
       $('queueCount').textContent=jobs.active?' · '+jobs.active:'';
+      lanes(jobs.roles);
       $('contextState').textContent=d.context.state|| (d.schedule.length?d.schedule.length+' 条日程建议':'查看建议');
-    }catch{}finally{polling=false}
+    }catch{lanes();$('queueCount').textContent=' · —'}finally{polling=false}
   }
   $('agentHub').onclick=()=>open().catch(failure);
   $('contextTile').onclick=()=>insights().catch(failure);

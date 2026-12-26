@@ -5,3 +5,11 @@
 3. BLOCKED 未开真实麦克风，未测每小时误唤醒、实际停播和首段 p95。300ms 和 1.5 秒是目标。
 
 继承 STATUS.md 的基线与撤销流程。除上列数字外性能未测。
+
+## 第二轮 Phase 04 · PARTIAL → PARTIAL
+
+app.js 设备切换、心跳超时停收，释放前中止旧输入；offline.js 拒迟到识别；companion 拒乱序取消和 partial。monitor 增加 Hey Jarvis/Friday、混说、轻声、回声、双人、播放中改口 8 秒分组人工向导，负例整窗计数，不保留音频。Voice + Lifecycle 3/3。首次 check_ui 仍按旧文案定位且未选择 Friday，已调整为明确选中并核对角色，重跑见后文。未接真实麦克风、蓝牙或扬声器，误唤醒/24h、有效唤醒率及停播 p95 空缺。
+
+### 第二轮补验
+
+check_ui 选择 Hey Friday 后合成测试通过。语音解释器 3.12.16 下运行 test_voice.py 的两项合成测试通过，真实唤醒、误唤醒和停播时延未测。

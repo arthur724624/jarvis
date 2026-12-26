@@ -21,3 +21,9 @@ jobs:
         run: python -m pip install --disable-pip-version-check -r requirements.txt
       - name: Offline tests
         run: python -B tools/regress.py
+      - name: Isolated service lifecycle
+        run: python -B tools/lifecycle.py
+      - name: Short database and HTTP smoke test
+        run: python -B tools/soak.py
+      - name: Measure core coverage
+        run: python -B tools/line_coverage.py

@@ -117,7 +117,7 @@ def compare(query,items):
         best=max((i for i,r in enumerate(kept) if r['provider']==provider),
                  key=lambda i:len(words&kept[i]['terms']))
         note+=f"\n{provider} [{best+1}] · "+kept[best]['title'][:85]
-    lines=[f"[{i}] {r['provider']} · {r['title']} · {r.get('published') or '日期未知'}\n{r['body'][:170]}{r.get('check','')}\n{r['url']}" for i,r in enumerate(kept,1)]
+    lines=[f"[{i}] {r['provider']} · {r['title']} · {r.get('published') or '日期未知'}\n{r['body'][:170]}{r.get('check',' · 详情待核实')}\n{r['url']}" for i,r in enumerate(kept,1)]
     return dict(text=note+'\n\n'+'\n\n'.join(lines),links=[r['url'] for r in kept],
                 evidence=[r['body'][:170] for r in kept],matched=bool(shared))
 

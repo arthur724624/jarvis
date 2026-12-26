@@ -16,6 +16,11 @@ commands=[py+['-m','unittest','discover','-p','test_*.py'],['node','test_command
 if args.integration:
     commands.extend([py+['tools/'+name+'.py'] for name in ('lifecycle','check_ui','check_flight')])
     commands.append(['node','tools/project/test.mjs'])
+    commands.append(py+['tools/check_ui.py','--round2'])
+    if (root/'.local-ai/round2-vite/node_modules/vite/bin/vite.js').is_file():
+        commands.append(['node','tools/project/vite_test.mjs'])
+    else:
+        print('Vite fixture not provisioned',flush=True)
     commands.extend([py+['tools/check_flight.py','--hud'],py+['tools/check_ui.py','--vision']])
 if args.voice:
     voice=str(root/'.local-ai/voice/Scripts/python.exe')

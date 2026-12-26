@@ -6,3 +6,11 @@
 3. PARTIAL test_upgrade.test_trips 模拟交通，完整改期、静默与跨重启去重未验收。python -B -m unittest test_genesis.Recall test_jarvis.Suite.test_memory_scope_and_schedule test_jarvis.Suite.test_semantic_cache test_upgrade 首次 1 失败。修正 Phase 03 agents.py 角色准备串行导致的同步等待，保留 pulse 单通道推理后 14/14。tools/check_ui.py --smoke 通过。
 
 继承 STATUS.md 的基线与撤销流程。除上列数字外性能未测。
+
+## 第二轮 Phase 05 · PARTIAL → PARTIAL
+
+Phase 04 check_ui 重跑通过，含合成设备变化、唤醒、打断、关闭。Phase 05 agents 增量增加 revision/revision_source，server 在事务中检查旧版本，app 广播不含原文的失效通知并提示历史任务副本，semantic 离线增加学费、截止、通勤同义检索，保留向量失效触发器和检索后权限复验。Memory + Recall 4/4，JM HomeVerse 同名分角色，每月改每年 RM10,000，离线 tuition 仅返新版，旧版本删除被拒，改期跨 setup 只提醒一次。不同所有者可区分；同名同所有者仍需独立项目 ID，实际多标签页并发、天气失效与静默跨日待验。
+
+### 第二轮补验
+
+后续已补跨午夜静默，Memory 3/3。check_ui.py --round2 验证两标签页编辑和删除同步。保留到期与安全提醒，天气服务实测待授权。

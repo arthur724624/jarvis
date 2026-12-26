@@ -4,6 +4,7 @@ import re
 import time
 import threading
 import planner
+import secrets
 import pulse
 
 
@@ -42,10 +43,18 @@ class Session:
             pending,self.pending=self.pending,None
             if pending and pending[1]=='deadline':
                 if q=='确认设置' and not self.read_only:
-                    return self.deadlines.approve(pending[2])
+                    try:
+                        return self.deadlines.approve(pending[2])
+                    except ValueError as exc:
+                        return dict(text=str(exc))
                 self.deadlines.cancel(pending[2])
-            if self.deadlines and q.endswith('安排并提醒') and not self.read_only:
-                proposal=self.deadlines.preview(q)
+            if self.deadlines and '安排并提醒' in re.sub(r'\s+','',q):
+                if self.read_only:
+                    return dict(text='当前为只读模式，请在控制台安排。')
+                try:
+                    proposal=self.deadlines.preview(text)
+                except ValueError as exc:
+                    return dict(text=str(exc))
                 if proposal.get('id'):
                     self.pending=(time.monotonic()+60,'deadline',proposal['id'])
                     return dict(text=proposal['text']+' 请说确认设置。')
@@ -64,8 +73,18 @@ class Session:
                 if kind=='task':
                     if value['due']<=time.time():
                         return dict(text='时间已过，请重新设置。')
+                    if self.deadlines:
+                        try:
+                            return self.deadlines.reminder(value,secrets.token_hex(16),pending[0])
+                        except (ValueError,OSError):
+                            return dict(text='未能核实，请检查待办，不要重复设置。')
                     self.modify(dict(op='add',items=[value]))
                     return dict(text='已设置提醒。')
+                if self.deadlines:
+                    try:
+                        return self.deadlines.voice_action(value,self.action,pending[0])
+                    except (ValueError,OSError):
+                        return dict(text='结果未核实，请在电脑上检查，不要重复执行。')
                 return dict(text=self.action(value))
             if q in ('几点了','现在几点','现在几点钟','what time is it'):
                 return dict(text=datetime.now().strftime('现在是 %H 点 %M 分。'))

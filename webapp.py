@@ -91,11 +91,14 @@ def run(job,save,check):
             m.checkpoint(job,key,'检查脚本、布局与指定交互',lambda:check(html,target),save)
         except m.Invalid as exc:
             error=str(exc)
+            job.setdefault('revisions',{})[n]=dict(passed=False,reason=error[:160])
+            save(job)
             if attempt==3 or error.startswith(('需要 Node','无法运行','浏览器测试超时')):
                 raise
             previous=json.dumps(draft['code'],ensure_ascii=False)
             job['log']=[*job['log'],error+' · 返回编码步骤']
             continue
+        job.setdefault('revisions',{})[n]=dict(passed=True,digest=m.digest(html))
         job.update(version=attempt)
         return (draft['model']+' · 第 '+n+' 版 · 已验证页面非空、无脚本报错、390 和 1366 像素宽度无横向溢出。'+
                 ('\n已验证点击「'+target[0]+'」显示「'+target[1]+'」。' if target else '\n未指定点击验收，其他交互需自行核对。'))

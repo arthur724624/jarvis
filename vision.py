@@ -99,6 +99,22 @@ def detect(image,cv,np):
     return results
 
 
+def visible(lines,width,height):
+    seen=set()
+    for row in lines:
+        box=row.get('box',[])
+        if len(box)!=4 or not all(type(v) in (int,float) for v in box):
+            continue
+        x,y,r,b=box
+        text=row['text'].strip()
+        if not text or not (0<=x<r<=width and 0<=y<b<=height):
+            continue
+        key=(text,*map(round,box))
+        if key not in seen:
+            seen.add(key)
+            yield row
+
+
 def handle(data):
     op=data.get('op')
     lang=data.get('language','en')
@@ -134,7 +150,9 @@ def handle(data):
             if gray.mean()<112:
                 gray=cv.bitwise_not(gray)
             encoded=cv.imencode('.png',gray)[1].tobytes()
-            return dict(width=width,height=height,**ocr(encoded,lang))
+            result=ocr(encoded,lang)
+            result['lines']=list(visible(result['lines'],width,height))
+            return dict(width=width,height=height,**result)
         except (cv.error,OSError,Image.DecompressionBombError) as exc:
             raise ValueError('图像处理失败，请检查图片或模型。') from exc
     finally:

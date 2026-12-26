@@ -228,6 +228,9 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
         const result=await inspect(watch?'ocr':'detect',capture(video,watch?1920:640),'en',request.signal);
         if(job!==controller||paused||current!==round)return;
         if(watch){
+          if(!result.lines.length){
+            canvas.width=0;label.textContent=$('eyeState').textContent='看不清文字，请检查缩放或遮挡。';return;
+          }
           const errors=result.lines.filter(l=>l.error);
           const signature=errors.map(l=>l.text).join('\n');
           draw(canvas,result,errors);

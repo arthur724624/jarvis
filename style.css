@@ -130,6 +130,13 @@ video{display:block;width:100%;max-height:70dvh;transform:scaleX(-1)}
 #statusPanel h2{margin-bottom:7px}
 #agentHub{width:100%;margin-top:10px;color:var(--ice)}
 #queueCount{font-size:12px}
+#lanes{display:flex;gap:12px;font-size:11px;font-weight:600;letter-spacing:.03em}
+#jarvisLane{color:#92ebff}
+#fridayLane{color:#ffbb78}
+#lanes span[data-working="true"]{text-shadow:0 0 9px currentColor}
+#phase{max-width:min(40vw,220px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#phase[data-error="true"]{color:#ffb097}
+html[data-display="daily"] #lanes:not(:has([data-working="true"])){display:none}
 .entryFields,.agentForm,.agentLists,.agentColumn{display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .entryFields summary,.agentColumn summary{color:var(--ice);cursor:pointer;font-size:14px;padding:4px 0}
 .entryFields[open]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}

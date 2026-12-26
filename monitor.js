@@ -61,23 +61,31 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
     panel.append(node('p',advice),node('small','分别显示各阶段最近一次样本。未采样显示 —。定稿包含追问，无法统计没收到的语音。只在内存保存计时。'));
     if(isListening()){
       const progress=node('p','每轮按一次测试，然后说 Hey Jarvis 或 Hey Friday。测试时不会执行指令。');
-      let hits=0,trials=0;
+      const stats=new Map(),scenario=document.createElement('select');
+      scenario.setAttribute('aria-label','真人测量场景');
+      for(const label of ['Hey Jarvis','Hey Friday','中英马混说','轻声','播放中改口','回声 · 不应唤醒','双人交谈 · 不应唤醒'])scenario.add(new Option(label,label));
       const trial=button('测试一次唤醒',()=>{
         if(!isListening())return toast('请先开启麦克风。');
-        trial.disabled=true;progress.textContent='现在请说一次唤醒词，等待最多 8 秒。';
-        const finish=hit=>{
+        const name=scenario.value,negative=name.includes('不应');
+        const sample=stats.get(name)||{hits:0,total:0};
+        trial.disabled=scenario.disabled=true;
+        progress.textContent=negative?'8 秒内保持背景声，不说唤醒词。':'请说 '+name+'，等待最多 8 秒。';
+        const finish=(hit,role,expired=false)=>{
+          if(negative&&!hit&&!expired)return;
+          if(name.startsWith('Hey '))hit=hit&&name.toLowerCase().endsWith(role);
           clearTimeout(timeout);
           if(measure.trial!==finish)return;
           delete measure.trial;
           if(!trial.isConnected)return;
-          hits+=Number(hit);trials++;
-          trial.disabled=false;
-          progress.textContent=(hit?'已识别':'未命中')+' · 本轮 '+hits+' / '+trials+' · '+Math.round(100*hits/trials)+'%';
+          sample.hits+=Number(hit);sample.total++;
+          stats.set(name,sample);
+          trial.disabled=scenario.disabled=false;
+          progress.textContent=name+' · '+(negative?'误唤醒 ':'命中 ')+sample.hits+' / '+sample.total+' 轮 · 仅统计识别';
         };
-        const timeout=setTimeout(()=>finish(false),8000);
+        const timeout=setTimeout(()=>finish(false,null,true),8000);
         measure.trial=finish;
       },'secondary');
-      panel.append(trial,progress);
+      panel.append(scenario,trial,progress);
     }else panel.append(node('small','先点麦克风，再打开本页，可逐次测量唤醒命中率。'));
     if(recent.length){
       const history=node('details');history.append(node('summary','最近 '+recent.length+' 次本机生成'));

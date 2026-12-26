@@ -31,8 +31,18 @@ try{
    }
  }
  if(!before){
+   await page.emulateMedia({reducedMotion:'reduce'});
+   await page.locator('#agentHub').focus();
+   await page.keyboard.press('Enter');
+   await page.locator('#modal[open]').waitFor();
+   await page.keyboard.press('Escape');
+   await page.waitForFunction(()=>document.activeElement.id==='agentHub');
+   await page.waitForFunction(()=>document.getElementById('jarvisLane').textContent.includes('空闲'));
+   await page.emulateMedia({reducedMotion:'no-preference'});
+   const canvases=await page.locator('canvas').count();
    await page.selectOption('#displayMode','daily');
    for(let i=0;i<20;i++)await page.locator('#showPanels').click();
+   assert.equal(await page.locator('canvas').count(),canvases);
    assert(!await page.locator('aside.left').isVisible());
  }
  for(const [width,height,zoom=1] of [[360,800],[390,844],[768,1024],[1366,768],[1920,1080],[1366,768,1.25],[1366,768,1.5]]){

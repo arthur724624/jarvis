@@ -186,16 +186,11 @@ def endpoint(path, payload=None, timeout=2):
 
 
 def installed():
-    for delay in (0, .25, .75):
-        time.sleep(delay)
-        try:
-            with endpoint('/api/tags', timeout=1.5) as res:
-                names = {m['name'] for m in json.load(res)['models']}
-            if names:
-                return names
-        except (OSError, ValueError, KeyError):
-            return None
-    return set()
+    try:
+        with endpoint('/api/tags', timeout=1.5) as res:
+            return {m['name'] for m in json.load(res)['models']}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def status(model=MODEL):

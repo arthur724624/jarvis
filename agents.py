@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROLES=('jarvis','friday')
 TYPES=('preference','episode','procedure','project')
-COLUMNS={'reviewed':'INTEGER DEFAULT 0','category':"TEXT DEFAULT 'preference'",'owner':"TEXT DEFAULT 'shared'",
+COLUMNS={'revision':'INTEGER DEFAULT 1','revision_source':"TEXT DEFAULT 'legacy'",'reviewed':'INTEGER DEFAULT 0','category':"TEXT DEFAULT 'preference'",'owner':"TEXT DEFAULT 'shared'",
          'project':"TEXT DEFAULT ''",'progress':'INTEGER DEFAULT 0','effort':'INTEGER DEFAULT 0',
          'travel':'INTEGER DEFAULT 0','buffer':'INTEGER DEFAULT 0'}
 
@@ -205,7 +205,7 @@ def collaborate(job,chat,save=lambda j:None,report=None):
     # Both roles can prepare requests. pulse.slot serializes actual single-lane inference.
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs={r:pool.submit(initial,r) for r in ROLES if r not in job.get('checks',{})}
-        results={r:missions.checkpoint(job,r,r.upper()+' 独立意见',lambda:jobs[r].result(),save) for r in ROLES}
+        results={r:missions.checkpoint(job,r,r.upper()+' 独立意见',lambda:jobs[r].result() if r in jobs else initial(r),save) for r in ROLES}
     if job['status']=='cancelled':
         return ''
     job['log']=[*job['log'],peer.upper()+' → '+lead.upper()+' · 已交回独立分析']
@@ -301,7 +301,10 @@ class Queues:
         with self.lock:
             active=sum(j['status'] in ('waiting','running') for j in self.jobs)
             if op=='count':
-                return dict(active=active)
+                if data.get('roles') is not True:
+                    return dict(active=active)
+                return dict(active=active,roles={role:next((j['status'] for j in self.jobs
+                    if j['role']==role and j['status'] in ('waiting','running')),'idle') for role in ROLES})
             if op=='feedback':
                 job=next((j for j in self.jobs if j['id']==data.get('id')),None)
                 if not job or not self.connect or not data.get('rating'):

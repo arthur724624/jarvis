@@ -5,6 +5,28 @@ import importlib.util
 
 @unittest.skipUnless(importlib.util.find_spec('livekit') and importlib.util.find_spec('sherpa_onnx'),'voice environment required')
 class VoiceTest(unittest.TestCase):
+    def test_clear_and_language(self):
+        from unittest.mock import Mock,patch
+        import duplex,local_speech,voice_worker
+        with patch.object(duplex.threading,'Thread'):
+            player=duplex.Player()
+            player.speak('Stop now.')
+            player.samples.append([10])
+            generation=player.generation
+            player.clear()
+            self.assertFalse(player.busy())
+            self.assertGreater(player.generation,generation)
+        self.assertTrue(duplex.friday_call('Hey, Friday!'))
+        self.assertFalse(duplex.friday_call('Friday next week'))
+        model=Mock()
+        model.transcribe.return_value=([Mock(text='omit',no_speech_prob=.8),Mock(text='hello',no_speech_prob=.1)],None)
+        self.assertEqual(local_speech.transcribe(model,[],True,'en'),'hello')
+        self.assertFalse(model.transcribe.call_args.kwargs['multilingual'])
+        self.assertFalse(model.transcribe.call_args.kwargs['vad_filter'])
+        with patch('builtins.print') as out:
+            voice_worker.emit(cancel=True,serial=8)
+            self.assertIn('"serial": 8',out.call_args.args[0])
+
     def test_audio(self):
         import voice_worker
         import duplex

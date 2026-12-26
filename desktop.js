@@ -65,8 +65,9 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
     request++;
     if(waiting){waiting=false;if($('modal').open)close()}
     if(!job)return;
+    const task=job.task;
     job.abort();job=null;
-    call('stop').catch(()=>{});
+    call('stop',{task}).catch(()=>{});
     if($('modal').open)close();
     answer('已停止后续步骤。已发出的操作不会撤回。',false);
   }
@@ -78,6 +79,7 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
     waiting=false;
     stopAudio();
     const controller=job=new AbortController();
+    controller.task=crypto.randomUUID().replaceAll('-','');
     const box=dialog('正在操作电脑');
     box.append(node('p','按住 F8 或点击停止，可取消后续步骤。已完成的操作不会撤回。'),
       button('停止全部操作',cancel,'danger secondary','stop'));
@@ -85,13 +87,14 @@ export function setupDesktop({$,node,button,dialog,close,api,toast,failure,answe
     const outcomes=[];
     let target;
     try{
-      for(const step of steps){
+      for(const [position,step] of steps.entries()){
+        const meta={task:controller.task,position};
         controller.signal.throwIfAborted();
         const line=node('div',step.label+'…','jobline');
         box.append(line);
-        const data=step.local?await runTool(step.local,controller.signal):
-          step.legacy?await api('action',{name:step.legacy,confirmed:true},controller.signal):
-          await api('desktop',{op:'execute',confirmed:true,step:step.action},controller.signal);
+        const data=step.local?await runTool(step.local,controller.signal,meta):
+          step.legacy?await api('action',{name:step.legacy,confirmed:true,...meta},controller.signal):
+          await api('desktop',{op:'execute',confirmed:true,step:step.action,...meta},controller.signal);
         controller.signal.throwIfAborted();
         line.textContent=step.label+' · '+data.message;
         messages.push(line.textContent);

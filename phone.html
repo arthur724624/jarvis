@@ -24,10 +24,11 @@ article span{flex:1;overflow-wrap:anywhere}#history{max-height:36vh;overflow:aut
 <button class="primary">提交电脑审核</button> <button id="cancel" type="button">取消</button></form></details></section>
 <script>
 const $=id=>document.getElementById(id),say=t=>$('status').textContent=t;
-let peer,channel,current=null,packet;
+let peer,channel,current=null,packet,lastPing=0,watch;
 function reset(){current=null;$('edit').reset();$('editor').open=false}
 function end(){
  if(!peer)return;
+ clearInterval(watch);lastPing=0;
  const p=peer;peer=null;p.close();reset();$('work').hidden=true;$('end').hidden=true;
  $('history').replaceChildren();$('items').replaceChildren();$('question').value='';$('code').textContent='';
  say('连接已结束。重新连接需在电脑生成新配对页。');
@@ -71,6 +72,7 @@ $('edit').onsubmit=e=>{
 };
 $('cancel').onclick=reset;$('end').onclick=end;window.onpagehide=end;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('work').hidden)end()});
+window.addEventListener('offline',end);
 $('pair').onclick=async()=>{
  try{
  if(!packet){
@@ -82,8 +84,16 @@ $('pair').onclick=async()=>{
   channel.onmessage=event=>{
    if(!peer||channel.readyState!=='open')return;
    const d=JSON.parse(event.data);
+   if(d.type==='ping'){
+    if(document.hidden||lastPing&&Date.now()-lastPing>18000){end();return}
+    lastPing=Date.now();channel.send(JSON.stringify({type:'pong'}));return
+   }
    if(d.type==='tasks'){
     if(document.hidden){end();return}
+    if($('work').hidden){
+      lastPing=Date.now();
+      watch=setInterval(()=>{if(Date.now()-lastPing>18000)end()},2500);
+    }
     if($('work').hidden){$('work').hidden=false;say('已连接电脑。');$('code').textContent=''}
     tasks(d.items)
    }else if(d.type==='reply'){add((d.role==='friday'?'FRIDAY':'JARVIS')+' · '+d.text);$('ask').disabled=false;say('已收到回答。')}

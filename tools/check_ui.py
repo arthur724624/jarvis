@@ -40,15 +40,20 @@ with tempfile.TemporaryDirectory() as tmp:
     worker.start()
     try:
         subprocess.run(['node',str(Path(__file__).with_suffix('.mjs')),url,*sys.argv[1:]],cwd=tmp,check=True,timeout=120)
-        if '--smoke' in sys.argv or '--vision' in sys.argv:
+        if any(arg in sys.argv for arg in ('--smoke','--vision','--round2')):
             sys.exit(0)
         assert len(versions)==2 and 'output' in versions[-1]
         import zipfile
-        from templates import records_backend as project
+        import importlib.util
         with zipfile.ZipFile(Path(tmp)/'bundle.zip') as archive:
             for name in ('schema.json','index.html','app.py','check.py'):
                 (Path(tmp)/name).write_bytes(archive.read(name))
+        for name,template in [('app.py','records_backend.py'),('check.py','records_check.py')]:
+            assert (Path(tmp)/name).read_text(encoding='utf8')==(s.ROOT/'templates'/template).read_text(encoding='utf8')
         subprocess.run([sys.executable,'-B','-E','-s','check.py'],cwd=tmp,check=True,timeout=15)
+        spec=importlib.util.spec_from_file_location('isolated_export',Path(tmp)/'app.py')
+        project=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(project)
         project.ROOT=Path(tmp)
         project.DB=project.ROOT/'test-records.db'
         with project.serve(0) as app:

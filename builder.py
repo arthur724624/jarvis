@@ -104,10 +104,13 @@ def run(job,save):
             m.checkpoint(job,key,'运行浏览器验收',lambda:check(html),save)
         except m.Invalid as exc:
             error=str(exc)
+            job.setdefault('revisions',{})[str(n)]=dict(passed=False,reason=error[:160])
+            save(job)
             if n==3 or error.startswith(('需要 Node','无法运行','浏览器测试超时')):
                 raise
             job['log']=[*job['log'],error+' · 返回设计步骤']
             continue
+        job.setdefault('revisions',{})[str(n)]=dict(passed=True,digest=m.digest(html))
         job.update(version=n)
         return (plan['title']+' · '+draft['model']+' · 第 '+str(n)+' 版\n字段：'+
                 '、'.join(f['label'] for f in plan['fields'])+

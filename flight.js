@@ -228,7 +228,11 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
       const [wrap,goal]=field('目标','text',p.goal,{maxLength:160,placeholder:'例如，周五演示我的课表系统',id:'missionGoal'});
       goal.oninput=()=>{p.goal=goal.value;touch()};
       headline.append(wrap);
-      tools.append(btn('JARVIS 拆解',()=>generate(false)),btn('FRIDAY 复核',()=>generate(true)));
+      const mode=document.createElement('select');
+      mode.setAttribute('aria-label','规划及复核模型');
+      for(const [id,label] of Object.entries({auto:'按资源选择',fast:'快速 2B',deep:'深入 4B',expert:'专家 9B'}))mode.add(new Option(label,id));
+      mode.value=d.mode||'auto';mode.onchange=()=>{d.mode=mode.value};
+      tools.append(mode,btn('JARVIS 拆解',()=>generate(false)),btn('FRIDAY 复核',()=>generate(true)));
     }
     headline.append(tools);pane.append(headline);
     const box=node('div','','flightSchedule');
@@ -291,8 +295,9 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     $('flightNote').append(stop);
     const timeout=setTimeout(()=>controller.abort(),120000);
     try{
-      const r=await get(review?'review':'design',{goal:draft.plan.goal,steps:review?draft.plan.steps:undefined,confirmed:true},controller.signal);
+      const r=await get(review?'review':'design',{mode:draft.mode||'auto',goal:draft.plan.goal,steps:review?draft.plan.steps:undefined,confirmed:true},controller.signal);
       if(!alive()||v!==version)return;
+      if(r.reason)r.model+=' · '+r.reason+' · 首段 '+r.firstMs+' ms';
       if(review)draft.review=r;
       else{
         draft.plan.steps=r.steps;draft.source='JARVIS · '+r.model;draft.dirty=true;
@@ -316,7 +321,7 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     const count=f?.records.filter(r=>r?.done).length;
     const moved=f?.records.some((r,i)=>!r||r.title!==f.original[i].title||r.due!==f.original[i].due||r.effort!==f.original[i].effort);
     setStatus(f?'已发布 · '+date(f.created)+'　'+(moved?'待办有变动，图中保留原排程。请核对当前待办。':'完成状态与待办同步。'):
-      d.source+'　仅试排，尚未写入待办'+(l.unestimated?' · '+l.unestimated+' 项待办未填工时，未预留时间':''),!!moved);
+      d.source+'　仅试排，尚未写入待办'+(l.unestimated?' · '+l.unestimated+' 个到期点，各预留所在分钟':''),!!moved);
     const header=node('div','','flightSummary');
     const title=node('div','','flightNumbers');
     title.append(small(f?'完成步骤':'预计完成'),node('strong',f?count+' / '+p.steps.length:stamp(l.finish)));

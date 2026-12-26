@@ -108,7 +108,7 @@ async function port(){
 }
 const env={...process.env,NEXT_TELEMETRY_DISABLED:'1',BROWSER:'none',CI:'1'};
 for(const key of Object.keys(env))if(/TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY|JARVIS_/i.test(key))delete env[key];
-async function browserCheck(root,tool,report,label,routes){
+export async function browserCheck(root,tool,report,label,routes,probe=null){
   const p=String(await port()),url='http://127.0.0.1:'+p;
   const target=join(root,'node_modules',tool==='next'?'next/dist/bin/next':tool==='vite'?'vite/bin/vite.js':
     tool==='vue'?'@vue/cli-service/bin/vue-cli-service.js':'react-scripts/bin/react-scripts.js');
@@ -150,6 +150,7 @@ async function browserCheck(root,tool,report,label,routes){
       await page.waitForTimeout(900);
       if(new URL(page.url()).pathname.replace(/\/$/,'')!==path.replace(/\/$/,''))throw Error('路由被重定向，无法验证。');
       await page.keyboard.press('Tab');
+      if(probe)await probe(page,path,width);
       if(!response?.ok()||errors.length||await page.locator('vite-error-overlay').count())throw Error('页面运行异常 '+errors.join(' ').slice(0,280));
       const row=await page.evaluate(()=>{
         const doc=document.documentElement;
@@ -164,7 +165,11 @@ async function browserCheck(root,tool,report,label,routes){
     }
     return rows;
   }finally{
-    child.kill();
+    if(child.exitCode===null){
+      const ended=new Promise(resolve=>child.once('close',resolve));
+      child.kill();
+      await Promise.race([ended,wait(3000,null,{ref:false})]);
+    }
     await browser?.close();
   }
 }
@@ -191,6 +196,10 @@ export async function apply(root,changes,verify){
       written.push(c);
     }
     await verify();
+    for(const c of written){
+      if(decoder.decode(await fs.readFile(resolve(root,c.name)))!==c.next)
+        throw Error('验证期间项目被编辑，停止写入。');
+    }
   }catch(error){
     const issues=[];
     for(const c of written.reverse()){

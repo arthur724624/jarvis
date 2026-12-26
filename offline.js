@@ -57,7 +57,7 @@ export function offline({$,api,hud,prefs,ready,result,fail,status,idle,heard,mea
       const started=performance.now();
       const {text}=await api('speech',{op:'decode',pcm:btoa(raw),lang:prefs.offlineLang||'auto'},signal);
       if(signal.aborted)return;
-      if(serial<=delivered)return;
+      if(serial!==sequence||serial<=delivered)return;
       delivered=serial;
       measure.stt=Math.round(performance.now()-started);measure.pause=pause;
       if(!text)return status('没有听清，请再说一次。');
@@ -79,7 +79,7 @@ export function offline({$,api,hud,prefs,ready,result,fail,status,idle,heard,mea
       await audio.context.audioWorklet.addModule('/capture.js');
       if(signal.aborted)return;
       tap=new AudioWorkletNode(audio.context,'mono-speech');
-      const feed=segmenter(prefs.sensitivity||'sensitive',decode,()=>{heard();status('正在听 · 本机')},
+      const feed=segmenter(prefs.sensitivity||'sensitive',decode,()=>{sequence++;heard();status('正在听 · 本机')},
         ()=>status('单句超过 19 秒，已丢弃，请分段说。'));
       tap.port.onmessage=e=>{if(!signal.aborted)feed(e.data)};
       loading=api('speech',{op:'warm'},signal);

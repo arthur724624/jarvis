@@ -6,11 +6,13 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
   function disconnect(){
     const s=current;if(!s)return;
     current=null;clearTimeout(s.limit);clearInterval(s.timer);s.aborter.abort();s.peer.close();
+    s.box.replaceChildren();
     badge.hidden=true;
     if(s.box.isConnected)close();
     toast('手机连接已结束。');
   }
   window.addEventListener('pagehide',disconnect);
+  window.addEventListener('offline',disconnect);
   badge.onclick=live;
   function live(){
     const body=dialog('手机直连 · 本次浏览器会话');
@@ -33,7 +35,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
   async function pair(box,ids){
     if(!window.RTCPeerConnection)throw Error('当前浏览器不支持 WebRTC。');
     const peer=new RTCPeerConnection({iceServers:[]}),channel=peer.createDataChannel('jarvis');
-    const s=current={peer,box,aborter:new AbortController()};
+    const s=current={peer,box,aborter:new AbortController(),lastSeen:0};
     const valid=()=>current===s&&Date.now()<s.expires;
     const setLimit=ms=>{s.expires=Date.now()+ms;clearTimeout(s.limit);s.limit=setTimeout(disconnect,ms)};
     setLimit(300000);
@@ -64,18 +66,36 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
         return send({type:'notice',text:'变更无效或已有待审核事项。'});
       const row=rows.find(r=>r.id===d.id);
       const base=row?[row.title,row.due,row.done]:null;
-      if((d.id!==null&&!row)||JSON.stringify(d.base)!==JSON.stringify(base)||(!row&&ids.length>=40))
+      if((d.id!==null&&!row)||(!row&&(ids.length>=40||d.base!==null))||
+         (row&&(!Array.isArray(d.base)||d.base.length!==3)))
         return send({type:'notice',text:'原记录已变化或已达上限，请刷新核对。'});
       review=true;label('手机变更待审核');toast('手机有待办变更，请在手机连接中核对。');
-      const cid=d.cid??crypto.randomUUID().replaceAll('-','');
+      const cid=d.cid;
       if(typeof cid!=='string'||!/^[0-9a-f]{32}$/.test(cid)||receipts.has(cid)||receipts.size>=200){
         review=false;label('手机已连接');return send({type:'notice',text:'请求重复或无效，请核对同步状态。'});
       }
       receipts.add(cid);
       const item={id:d.id,base,cid,title:d.title.trim(),due:d.due,done:d.done};
+      const fields=node('div','','agentForm');
+      if(row){
+        const format=(key,v)=>key==='done'?(v?'已完成':'待办'):key==='due'?(v?new Date(v*1000).toLocaleString():'无提醒'):v;
+        for(const [i,key] of ['title','due','done'].entries()){
+          if(item[key]===row[key])continue;
+          const proposed=item[key],label=node('label',['标题','提醒','完成状态'][i]),select=node('select');
+          select.setAttribute('aria-label',label.textContent);
+          select.add(new Option('电脑 · '+format(key,row[key]),'pc'));
+          select.add(new Option('手机 · '+format(key,proposed),'phone'));
+          const stale=d.base[i]!==row[key];
+          if(stale)label.append(node('small','版本冲突，默认保留电脑值。'));
+          select.value=stale?'pc':'phone';
+          select.onchange=()=>{item[key]=select.value==='pc'?row[key]:proposed};
+          select.onchange();label.append(select);fields.append(label);
+        }
+      }
       const finish=text=>{review=false;pending.replaceChildren();label('手机已连接');send({type:'notice',text,cid})};
       const accept=button('确认写入电脑',async()=>{
-        if(!valid())return;
+        if(!valid()||pending.inert||!review||channel.readyState!=='open')return;
+        if(row&&['title','due','done'].every(k=>item[k]===row[k]))return finish('保留电脑版本，未写入。');
         pending.inert=true;
         try{
           const result=await api('portable',{op:'merge',confirmed:true,changes:[item]},s.aborter.signal);
@@ -83,13 +103,14 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
           ids.push(...result.created);finish('电脑已确认。');await sync();await refresh();
         }catch(e){if(valid())finish('请重新核对数据。');throw e}finally{pending.inert=false}
       },'primary');
-      pending.replaceChildren(node('strong','核对手机变更'),node('p',(row?describe(row)+' → ':'新增 ')+describe(item),'jobline'),accept,
+      pending.replaceChildren(node('strong','核对手机变更'),node('p',row?describe(row):'新增 '+describe(item),'jobline'),fields,accept,
         button('拒绝变更',()=>finish('电脑已拒绝。'),'secondary'));
       send({type:'notice',text:'等候电脑确认。'});
     }
     channel.onmessage=async e=>{
       if(!valid()||!approved||typeof e.data!=='string'||e.data.length>5000)return;
       let d;try{d=JSON.parse(e.data)}catch{return}
+      if(d?.type==='pong'){s.lastSeen=Date.now();return}
       if(d?.type==='change')return request(d);
       if(d?.type!=='question'||working||typeof d.text!=='string'||d.text.length>600)return;
       working=true;
@@ -106,8 +127,12 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
         if(!valid()||approved)return;
         approved=true;setLimit(3600000);label('手机已连接');
         status.textContent='连接有效期 1 小时。关闭面板仍保持连接，休眠或关闭控制台会断开。';
-        panel.replaceChildren(node('small','共享待办 '+ids.length+' 项 · 聊天仅使用本机 2B。'));
-        s.timer=setInterval(sync,2200);await sync();
+        panel.replaceChildren(node('small','已配对设备 1 · 手机 '+answerCode+' · 聊天仅使用本机 2B。失联后须重新配对。'));
+        s.lastSeen=Date.now();
+        s.timer=setInterval(()=>{
+          if(!valid()||Date.now()-s.lastSeen>18000){if(current===s)disconnect();return}
+          send({type:'ping'});sync();
+        },2200);await sync();
       },'primary'));
     };
     await peer.setLocalDescription(await peer.createOffer());

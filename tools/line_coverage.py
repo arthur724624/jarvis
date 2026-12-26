@@ -13,6 +13,11 @@ modules=['server','agents','missions','planner','reasoning','local_ai','dispatch
          'companion','vault','pulse','personal','semantic','learning','knowledge','flight','research',
          'sentinel','traffic','awareness','builder','webapp','project_bundle','vision','duplex',
          'local_speech','speech_bridge','voice_worker']
+voice='--voice' in sys.argv
+if voice:
+    modules=['voice_worker','local_speech','duplex']
+else:
+    modules.append('availability')
 paths={str(ROOT/(m+'.py')):m for m in modules}
 
 def lines(code):
@@ -37,7 +42,7 @@ def measure():
     try:
         m.register_callback(slot,m.events.LINE,record)
         m.set_events(slot,m.events.LINE)
-        suite=unittest.defaultTestLoader.discover(str(ROOT),pattern='test_*.py')
+        suite=unittest.defaultTestLoader.discover(str(ROOT),pattern='test_voice.py' if voice else 'test_*.py')
         result=unittest.TextTestRunner().run(suite)
     finally:
         m.set_events(slot,0)
@@ -52,7 +57,11 @@ def measure():
         total+=len(source)
         print(name,n,len(source))
     print('Approx. monitored lines:',count,'/',total,round(count*100/total,2),'%')
-    if not covered['server']:
+    if not voice:
+        old=count-len(covered['availability']&totals['availability'])
+        base=total-len(totals['availability'])
+        print('Comparable 29 modules:',old,'/',base,round(old*100/base,2),'%')
+    if not covered['voice_worker' if voice else 'server']:
         raise SystemExit('No line data for server.py')
 
 if __name__=='__main__':
