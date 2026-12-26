@@ -325,7 +325,7 @@ class Suite(unittest.TestCase):
             calls.append(body['model'])
             yield dict(text='first' if len(calls)==1 else 'corrected')
             yield dict(done=True)
-        with patch.object(server, 'generate', model):
+        with patch.object(server, 'generate', model), patch.object(server.local_ai,'choose',return_value=server.local_ai.DEEP_MODEL):
             result=list(server.chat(dict(text='请分析这个例子')))
             self.assertEqual(result[-1]['text'],'corrected')
             self.assertEqual(calls,['qwen3.5:4b']*2)

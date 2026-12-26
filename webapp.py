@@ -8,13 +8,13 @@ import missions as m
 
 SCHEMA=dict(type='object',properties={k:dict(type='string') for k in ('html','css','js')},required=['html','css','js'])
 TAGS=set('main section article aside header footer div h1 h2 h3 h4 p strong em span b i br label input button textarea ul li ol select option output small table thead tbody tr td th progress hr details summary'.split())
-ATTRS=set('id class min max value placeholder step for type checked disabled selected rows title aria-label maxlength'.split())
+ATTRS=set('id class min max value placeholder step for type checked disabled selected rows title aria-label aria-live maxlength readonly role name lang'.split())
 
 
 class Fragment(HTMLParser):
     def handle_starttag(self,tag,attrs):
         if tag not in TAGS or any(k not in ATTRS for k,v in attrs):
-            raise m.Invalid('HTML 使用了不允许的标签或属性，请只使用基础控件和 class 或 id。')
+            raise m.Invalid('HTML 只允许基础控件与常用属性。请移除 style 和 onclick 属性，改用 CSS 与事件监听。')
         if tag=='input' and dict(attrs).get('type','text') not in ('text','number','range','checkbox','date','time','radio','button'):
             raise m.Invalid('请使用基本输入类型。')
 
@@ -40,8 +40,8 @@ def render(raw):
               "document.addEventListener('DOMContentLoaded',",js)
     js=re.sub(r'^\s*window\.onload\s*=', 'document.body.onload=',js)
     js=re.sub(r'\.innerHTML\s*=(?!=)', '.textContent=',js)
-    if not html or len(html+css+js)>20000 or re.search(r'@|url\s*\(|[<>\\]',css,re.I):
-        raise m.Invalid('请使用独立的本地样式，不要外部资源或样式标签。')
+    if not html or len(html+css+js)>20000 or re.search(r'@(?!media\b|keyframes\b)|url\s*\(|[<\\]',css,re.I):
+        raise m.Invalid('请只写本地 CSS 规则，不要导入、网址或样式标签。')
     parser=Fragment()
     parser.feed(html)
     parser.close()
@@ -52,7 +52,10 @@ def render(raw):
     doc=('<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="'+policy+'">'
          '<style>*{box-sizing:border-box}body{font:16px/1.5 system-ui;margin:0;padding:20px;background:#f4f7fa;color:#152f42;overflow-wrap:anywhere}'
          'main{max-width:720px;margin:0 auto}button,input,select,textarea{font:inherit;max-width:100%;padding:10px;border-radius:8px}'
-         'button{cursor:pointer;background:#084a64;color:white;border:0}'+css+'</style>'+html+
+         'button{cursor:pointer;background:#084a64;color:white;border:0}'+css+
+         '\nbody{margin:0!important;max-width:100%!important}body *{box-sizing:border-box;min-width:0;max-width:100%}'
+         '@media(max-width:600px){body{padding:14px!important}body :is(div,section,main){flex-wrap:wrap}}'
+         '</style>'+html+
          '<script>"use strict";\n'+js+'\n</script>')
     return ('<!doctype html><html lang="zh"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; frame-src \'self\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
@@ -66,14 +69,13 @@ def run(job,save,check):
     previous=''
     for attempt in range(1,4):
         n=str(attempt)
-        prompt=('Create a polished responsive single-screen browser app for this requirement: '+job['text']+
-                '\nReturn JSON with html (body contents only), css (rules only) and js (vanilla JS only). '
-                'Use the language of the user. Under 900 tokens total. No libraries, URLs, forms, links, inline event attributes, '
-                'network, navigation, storage, window, innerHTML, or script/style tags. Only basic controls, div, main, headings, '
-                'label, input, button, p, section, span, select. Use document.getElementById, textContent and addEventListener. '
-                'Script runs after the HTML. No load handler. Use arrow functions. Define variables explicitly. No external dependencies. Fit width 390px. '
-                +('Acceptance: a button with exact text '+target[0]+' when clicked once must newly display '+target[1] if target else '')+
-                '\nPrevious test failure: '+error+'\nPrevious source: '+previous[:2200])
+        prompt=('编写单页小程序。使用用户的语言，三个 JSON 字段合计不超过 400 个 token。'
+                'html 只放 main 内的片段，使用 h1、p、div、button、label、input 和 id 属性，不写 onclick、style 或 script 标签。'
+                'css 最多三条规则，基础排版和按钮样式已提供。js 是页面末尾执行的原生 JS，显式定义变量，'
+                '用 document.getElementById 和 addEventListener 绑定，更新 textContent。不用 window、存储、链接、网络或第三方库。'
+                '\n需求：'+job['text']+
+                ('\n按钮文字必须完全等于「'+target[0]+'」，点击一次后，在单独的 p 元素只显示「'+target[1]+'」，不要其他前后缀。' if target else '')+
+                '\n上一版错误：'+error+'\n上版代码：'+previous[:2200])
         def design():
             try:
                 code,model=local_ai.structured(prompt,SCHEMA,1450)

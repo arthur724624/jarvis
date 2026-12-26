@@ -21,6 +21,7 @@ try{
   stage='layout';
   for(const width of [390,1366]){
     await p.setViewportSize({width,height:850});
+    await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     assert(await frame.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }
   if(target.length){
