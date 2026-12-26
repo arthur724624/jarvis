@@ -10,7 +10,17 @@ export function stripWake(text,assistant){
 // Only consume a name at the beginning. Never remove an initial negation.
 export function speechInput(text,assistant){
   const raw=text.trim(),prefix=/^(?:hey|hi|hello|嘿|嗨|你好|哈喽)[，,。.!！、\s]*/i;
-  const candidate=raw.replace(prefix,'');
+  const candidate=raw.replace(prefix,'').replace(/^賈\s*維\s*斯/,'贾维斯').replace(/^弗\s*萊\s*迪/,'弗莱迪');
+  // Approximate sounds can resolve only a closed list of read-only questions.
+  // Never pass an unmatched suffix into the command parser.
+  const simple=candidate.replace(/[\s，,。.?？！!、：:]/g,'');
+  const near=simple.match(assistant==='friday'?/^[弗芙福佛符伏夫付傅富][来來莱萊][迪蒂笛第弟]/:/^[贾賈佳加嘉家假甲脚腳架][维維威唯圍围韦韋偉伟][斯丝絲思史司]/);
+  if(near){
+    const what=simple.slice(near[0].length);
+    if(/^(?:现在|現在)?(?:几点|幾點)(?:钟|鐘)?$/.test(what))return {woke:true,q:'现在几点'};
+    if(/^(?:电脑|電腦|系统|系統)(?:状态|狀態)$/.test(what))return {woke:true,q:'电脑状态'};
+    if(/^(?:响应诊断|響應診斷)$/.test(what))return {woke:true,q:'响应诊断'};
+  }
   const jarvis=/^(?:jar[\s-]*vis\b|贾\s*维\s*[斯丝思]|贾\s*威\s*斯|[加嘉佳家假]\s*维\s*斯|贾\s*维\s*史|贾\s*韦\s*斯)[，,。.!！?？、：:\s]*/i;
   const friday=/^(?:friday\b(?=$|[\s，,。.!！?？、：:\u3400-\u9fff])|弗\s*莱\s*[迪蒂]|芙\s*莱\s*[迪蒂]|佛莱迪|星期五(?=[，,。.!！?？、：:]))[，,。.!！?？、：:\s]*/i;
   const match=candidate.match(assistant==='friday'?friday:jarvis);

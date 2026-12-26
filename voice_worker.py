@@ -14,25 +14,17 @@ os.environ['HF_HUB_DISABLE_TELEMETRY']='1'
 import numpy as np
 import sounddevice as sd
 import win32com.client
-from faster_whisper import WhisperModel
+from local_speech import load,lift
 from faster_whisper.vad import get_vad_model
 from openwakeword.model import Model
 
 WAKE_SCORE=.50
 
 
-def lift(block):
-    """Boost quiet 16-bit speech without amplifying digital silence or clipping."""
-    peak=int(np.max(np.abs(block.astype(np.int32))))
-    if peak<40 or peak>=9000:
-        return block
-    return (block.astype(np.float32)*min(2.2,9000/peak)).astype(np.int16)
-
-
 def models():
     wake=Model(wakeword_models=[str(ROOT/'hey_jarvis_v0.1.onnx')],inference_framework='onnx',
                embedding_model_path=str(ROOT/'embedding_model.onnx'),melspec_model_path=str(ROOT/'melspectrogram.onnx'))
-    stt=WhisperModel(str(ROOT/'whisper'),device='cpu',cpu_threads=3,compute_type='int8',local_files_only=True)
+    stt=load()
     return wake,stt,get_vad_model(),win32com.client.Dispatch('SAPI.SpVoice')
 
 
@@ -55,7 +47,7 @@ def run(check):
     if advanced:
         import duplex
         if not check:
-            return duplex.run(wake,stt,vad,emit,lift,WAKE_SCORE)
+            return duplex.run(wake,stt,vad,emit,lift,WAKE_SCORE,'--dual-wake' in sys.argv)
         ref=duplex.synth(speaker,'This is a local voice and audio check.')
         vector=duplex.Identity(False).vector(ref.astype(np.float32)/32768)
         assert len(vector)>0 and np.isfinite(vector).all()

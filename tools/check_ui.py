@@ -41,6 +41,22 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         subprocess.run(['node',str(Path(__file__).with_suffix('.mjs')),url],cwd=tmp,check=True,timeout=120)
         assert len(versions)==2 and 'output' in versions[-1]
+        import zipfile
+        from templates import records_backend as project
+        with zipfile.ZipFile(Path(tmp)/'bundle.zip') as archive:
+            for name in ('schema.json','index.html'):
+                (Path(tmp)/name).write_bytes(archive.read(name))
+        project.ROOT=Path(tmp)
+        project.DB=project.ROOT/'test-records.db'
+        with project.serve(0) as app:
+            thread=threading.Thread(target=app.serve_forever,daemon=True)
+            thread.start()
+            try:
+                subprocess.run(['node',str(Path(__file__).with_name('check_app.mjs')),'http://'+app.host+'/'],
+                    input=b'',cwd=tmp,check=True,timeout=40)
+            finally:
+                app.shutdown()
+                thread.join()
     finally:
         srv.shutdown()
         srv.server_close()

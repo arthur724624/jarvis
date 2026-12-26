@@ -84,7 +84,8 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
       if(d?.type==='change')return request(d);
       if(d?.type!=='question'||working||typeof d.text!=='string'||d.text.length>600)return;
       working=true;
-      try{const r=await api('portable',{op:'question',text:d.text},s.aborter.signal);send({type:'reply',text:r.text})}
+      const role=d.role==='friday'?'friday':'jarvis';
+      try{const r=await api('portable',{op:'question',text:d.text,role},s.aborter.signal);send({type:'reply',text:r.text,role})}
       catch{send({type:'reply',text:'本机模型暂不可用。'})}finally{working=false}
     };
     channel.onclose=()=>{if(valid())disconnect()};
@@ -109,6 +110,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
     status.textContent='5 分钟内完成配对。请用手机浏览器打开下载的 HTML，点「生成回执」，将回执文件传回此处。';
     const file=node('input');file.type='file';file.accept='.jpair';
     panel.append(button('下载配对页',()=>download('Jarvis-Pair.html',html,'text/html;charset=utf-8'),'primary'),
+      button('Android 应用配对文件',()=>download('Jarvis.joffer',offer,'application/octet-stream'),'secondary'),
       node('small','仅选择你自己手机刚生成的回执'),file,
       button('读取配对回执',async()=>{
         const f=file.files[0];if(!f||f.size>32000)throw Error('请选择回执文件。');

@@ -1,0 +1,26 @@
+"""Shared decoder for web PCM and the native duplex worker."""
+import os
+from pathlib import Path
+
+os.environ['HF_HUB_OFFLINE']='1'
+os.environ['HF_HUB_DISABLE_TELEMETRY']='1'
+import numpy as np
+
+
+def load():
+    from faster_whisper import WhisperModel
+    folder=Path(__file__).resolve().parent/'.local-ai/voice-models/whisper'
+    return WhisperModel(str(folder),device='cpu',cpu_threads=3,compute_type='int8',local_files_only=True)
+
+
+def lift(block):
+    peak=int(np.max(np.abs(block.astype(np.int32))))
+    if peak<40 or peak>=9000:
+        return block
+    return (block.astype(np.float32)*min(2.2,9000/peak)).astype(np.int16)
+
+
+def transcribe(model,audio,partial=False,language=None):
+    segments,_=model.transcribe(audio,beam_size=1 if partial else 2,multilingual=not language,language=language,
+        condition_on_previous_text=False,vad_filter=not partial,vad_parameters={'min_silence_duration_ms':550})
+    return ''.join(s.text for s in segments if s.no_speech_prob<.65).strip()

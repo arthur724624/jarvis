@@ -105,6 +105,8 @@ a{color:var(--ice);text-decoration:underline}
 #camera{position:fixed;right:16px;bottom:15px;background:#0b2133;border:1px solid var(--line);border-radius:12px;overflow:hidden;width:min(390px,94vw);min-width:min(260px,94vw);max-width:94vw;z-index:2;resize:horizontal;box-shadow:0 12px 50px #0006}
 #camera div{padding:0 8px;font-size:13px}
 #sceneCaption{font-size:14px;line-height:1.6;margin:0 12px 12px;max-height:20vh;overflow:auto;overflow-wrap:anywhere}
+#sceneCaption span{display:block;padding:5px 0}
+#sceneCaption span+span{opacity:.72;font-size:13px;border-top:1px solid var(--line)}
 .jobline a,.agentForm summary{color:var(--ice);cursor:pointer}
 .agentForm .inline,.agentForm .jobline{overflow-wrap:anywhere}
 #gesture{margin-right:auto;cursor:move;touch-action:none;user-select:none;padding:10px 0;flex:1}

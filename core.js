@@ -4,6 +4,8 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const names=['SYNAPSE','TORUS KNOT','ICOSPHERE','CRYSTAL','ARC RING'];
 let index=0, imported=[], points=[], angle=0, pitch=.32, zoom=1, auto=!reduced, drag, phase=0, last=0;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+let level=0,quietSince=0;
+const meter=document.getElementById('micLevel');
 function build(){
   points=[];
   if(index===5) points=imported;
@@ -44,7 +46,10 @@ function frame(now){
   if(!document.hidden)renderCore(now);
 }
 export function renderCore(now){
-  if(document.body.classList.contains('sleep')||now-last<32)return;
+  const active=document.body.matches('.busy,.listening,.speaking')||drag;
+  if(active)quietSince=now;
+  const idle=now-quietSince>12000;
+  if(document.body.classList.contains('sleep')||now-last<(idle?80:32))return;
   const d=Math.min(65,now-last); last=now;
   if(auto&&!drag){angle+=d*.00028;phase+=d*.00032}
   const w=c.clientWidth,h=c.clientHeight,p=Math.min(2,devicePixelRatio);
@@ -75,6 +80,15 @@ export function renderCore(now){
   }
   const ca=Math.cos(angle),sa=Math.sin(angle),cp=Math.cos(pitch),sp=Math.sin(pitch);
   const speaking=document.body.classList.contains('speaking'),listening=document.body.classList.contains('listening');
+  level=level*.67+(meter?.value||0)*.33;
+  if(!reduced&&level>.012){
+    for(let i=0;i<54;i++){
+      const a=i*tau/54+phase*.3;
+      const v=.5+.5*Math.sin(i*.81+phase*13);
+      const r=R*(.719+.072*v*level);
+      arc(r,a,a+.052,friday?'#ffa864':'#a5f6ff',1+level*2);
+    }
+  }
   if(!reduced&&(speaking||listening)){
     const a=now*.002;
     for(let i=0;i<3;i++)arc(R*(.82+.018*i),a+i*tau/3,a+i*tau/3+(speaking?1.55:.75),friday?'#ff925f':'#7ee3ff',2);
@@ -84,10 +98,12 @@ export function renderCore(now){
   g.globalCompositeOperation='lighter';
   const scale=Math.max(.72,R/194);
   g.fillStyle=busy?'#ffcd82':friday?'#ff642d':'#51d3ff';
-  for(const point of points){
-    const [x,y,z,lit]=point;
+  const stride=idle&&points.length>4000?2:1;
+  for(let k=0;k<points.length;k+=stride){
+    const [x,y,z,lit]=points[k];
     const x1=x*ca-z*sa,z1=x*sa+z*ca,y1=y*cp-z1*sp,z2=y*sp+z1*cp;
-    const perspective=size/(1.06-.2*z2),s=scale*(lit?2.15:1.34)*(.94+z2*.35);
+    const response=reduced?1:1+level*.095*(1+Math.cos(y*8+phase*19));
+    const perspective=response*size/(1.06-.2*z2),s=scale*(lit?2.15:1.34)*(.94+z2*.35);
     g.globalAlpha=clamp(.49+.45*z2+(lit?.25:0),.1,1);
     g.fillRect(x1*perspective,y1*perspective,s,s);
   }

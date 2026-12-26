@@ -39,11 +39,14 @@ import semantic
 import companion
 import reasoning
 import desktop
+import pulse
+import speech_bridge
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / '.local-ai' / 'libs'))
 DB = ROOT / 'jarvis.db'
 STATIC = {'index.html', 'style.css', 'font.css', 'OFL.txt', 'app.js', 'core.js',
+          'offline.js','capture.js','monitor.js',
           'gestures.html', 'gestures.js', 'commands.js', 'desktop.js', 'assistants.js','vision.js','hud.js',
           'workspace.js','project.js','companion_ui.js','transfer.js','live.js','listening.js'}
 KEY = os.environ.pop('ANTHROPIC_API_KEY', '').strip()
@@ -463,7 +466,13 @@ def local_chat(data):
     if deep or specialty:
         yield dict(lead=lead, phase=phase, method=size+(' 深度' if deep else ' 快速'))
     if not deep:
-        yield from generate(body)
+        if data.get('voice') is True:
+            body['options']['num_predict']=260
+            body['messages'][0]['content']+='\nFor voice, lead with a short spoken answer. Avoid markdown.'
+            yield dict(spoken=True,lead=lead)
+            yield from pulse.track(body,_generate,True)
+        else:
+            yield from generate(body)
         return
     draft = ''
     last = time.monotonic()
@@ -542,6 +551,10 @@ def open_model(body):
 
 
 def generate(body):
+    yield from pulse.track(body,_generate)
+
+
+def _generate(body):
     try:
         local_ai.start()
         with open_model(body) as res:
@@ -557,7 +570,10 @@ def generate(body):
                 if item.get('done'):
                     if item.get('done_reason') == 'length':
                         yield dict(text='\n（达到本轮长度限制，可说「请继续」。）')
-                    yield dict(done=True)
+                    duration=item.get('eval_duration') or 0
+                    timing=dict(load=round((item.get('load_duration') or 0)/1e6),
+                                rate=round((item.get('eval_count') or 0)*1e9/duration,1) if duration else 0)
+                    yield dict(done=True,_timing=timing)
                     return
     except HTTPError as e:
         e.close()
@@ -716,6 +732,15 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get('Origin') != 'http://' + self.headers['Host']
                 or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin'
                 or self.headers.get('X-Jarvis') != '1' or self.headers.get_content_type() != 'application/json'):
+            # On Windows, closing with unread input may reset the connection
+            # before the client receives its 403. Drain small bodies without parsing.
+            raw=self.headers.get('Content-Length','')
+            if re.fullmatch('[0-9]{1,4}',raw):
+                try:
+                    self.connection.settimeout(.4)
+                    self.rfile.read(int(raw))
+                except OSError:
+                    pass
             self.send({}, 403)
             return
         streaming = False
@@ -724,6 +749,17 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 8000000:
                 raise ValueError('请求过大')
             d = json.loads(self.rfile.read(length))
+            if not isinstance(d,dict):
+                raise ValueError('请求格式无效。')
+            if self.path=='/speech':
+                return self.send(speech_bridge.request(d))
+            if self.path=='/pulse':
+                if d.get('op')=='warm':
+                    return self.send(pulse.warm())
+                report=pulse.report(metrics(),workers.handle(dict(op='count'))['active'])
+                if d.get('op')=='computer':
+                    report['top']=awareness.top_memory()
+                return self.send(report)
             if self.path=='/intent':
                 return self.send(planner.screen(label(d.get('text'),4000)))
             if self.path=='/agents':
@@ -739,9 +775,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(dict(items=personal.snapshot(connect,d.get('ids'))))
                 if d.get('op')=='question':
                     question=label(d.get('text'),600)
+                    role='FRIDAY, a technical assistant' if d.get('role')=='friday' else 'JARVIS, a personal assistant'
                     body=dict(model=local_ai.MODEL,stream=True,think=False,keep_alive='1m',
                               options=dict(num_ctx=3072,num_predict=380,temperature=.3),
-                              messages=[dict(role='system',content='You are JARVIS. Answer in the user language. '
+                              messages=[dict(role='system',content=f'You are {role}. Answer in the user language. '
                                   'Text only. You have no access to devices, files, actions, memory or network.'),
                                   dict(role='user',content=question)])
                     reply=''.join(chunk.get('text','') for chunk in generate(body))

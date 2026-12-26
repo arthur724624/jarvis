@@ -71,7 +71,7 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
       ['ocr','提取屏幕文字','选择窗口，使用 Windows OCR 识别文字，可切换中英文。',()=>screen('ocr')],
       ['screen','选择屏幕或窗口截图','只取一帧，预览后再发送。',()=>screen()],
       ['watch','持续监测报错','每轮间隔 5 秒，在本机读取所选窗口的文字。只提示，不执行指令。请避开私人窗口。',()=>screen('watch')],
-      ['scene','持续理解屏幕','共享后，画面明显变化时由本机视觉模型生成摘要。每次完成后等 5 秒再看，不执行画面指令。请避开敏感窗口。',()=>screen('scene')],
+      ['scene','持续理解屏幕','只在所选画面明显变化时由本机模型生成摘要。保留最近三次变化，暂停或关闭清空。不执行画面指令，请避开敏感窗口。',()=>screen('scene')],
       ['detect','实时物体识别','开启摄像头，连续送往本机 YOLOX 画框，不保存视频。',()=>camera(false,true)],
       ['photo','打开摄像头预览','拍照后可以提取文字、识别物品或询问本机模型。',()=>camera(false)],
       ['gesture','开启摄像头与手势','联网加载 MediaPipe。捏合旋转、双手缩放、握拳切换模型。',()=>camera(true)]
@@ -139,7 +139,8 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
     const state=scene?'理解共享画面中':watch?'监测报错中':'识别物体中';
     const caption=node('p','正在分析所选画面…');caption.id='sceneCaption';
     const thumb=node('canvas');thumb.width=40;thumb.height=24;
-    let previous=null,prior='',round=0;
+    let previous=null,prior='',round=0,delay=2000;
+    const timeline=[];
     if(scene)$('camera').append(caption);
     const canvas=$('overlay'),label=$('gesture');
     canvas.width=video.videoWidth;canvas.height=video.videoHeight;
@@ -156,7 +157,8 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
       pause.textContent=paused?'继续':'暂停';
       canvas.hidden=paused;
       if(paused){
-        round++;previous=null;prior='';caption.textContent='已暂停，不再采集新画面。';
+        round++;previous=null;prior='';timeline.length=0;lastError='';delay=2000;
+        caption.textContent='已暂停，不再采集新画面。';
         clearTimeout(timer);label.textContent='采集已暂停';$('eyeState').textContent='已暂停';
       }else{
         label.textContent='恢复识别中…';$('eyeState').textContent=state;
@@ -177,11 +179,17 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
             if(Math.abs(pixels[i]-previous[i])+Math.abs(pixels[i+1]-previous[i+1])+Math.abs(pixels[i+2]-previous[i+2])>40)changed++;
           }
           if(!previous||changed>=8){
+            delay=2000;
             label.textContent='本机分析中…';
             const r=await api('scene',{image:capture(video,1280),prior,confirmed:true},controller.signal);
             if(job!==controller||paused||current!==round)return;
-            previous=pixels;caption.textContent=prior=r.text;
-          }
+            previous=pixels;prior=r.text;
+            timeline.unshift(node('span',new Date().toLocaleTimeString()+' · '+prior));
+            timeline.splice(3);caption.replaceChildren(...timeline);caption.scrollTop=0;
+            if(/exception|failed|error|编译失败|报错|异常/i.test(prior))
+              $('eyeState').textContent='疑似异常 · 可手动截屏排错';
+            else $('eyeState').textContent=state;
+          }else delay=Math.min(8000,delay+1500);
           label.textContent='共享中 · '+new Date().toLocaleTimeString();
           return;
         }
@@ -206,7 +214,7 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
         }
       }catch(e){if(job===controller&&!paused&&current===round){cameraOff();failure(e)}}finally{
         pending=false;
-        if(job===controller&&!paused)timer=setTimeout(sample,current!==round?300:(watch||scene)?5000:150);
+        if(job===controller&&!paused)timer=setTimeout(sample,current!==round?300:scene?delay:watch?5000:150);
       }
     }
     sample();

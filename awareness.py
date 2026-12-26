@@ -41,6 +41,9 @@ def foreground():
             kernel.CloseHandle(wt.HANDLE(handle))
     states={'code':'编程','devenv':'编程','pycharm64':'编程','excel':'表格','winword':'写作',
             'powerpnt':'演示','zoom':'会议','teams':'会议','ms-teams':'会议','chrome':'浏览网页','msedge':'浏览网页'}
+    states.update({'acrord32':'阅读 PDF','acrobat':'阅读 PDF','sumatrapdf':'阅读 PDF','idea64':'编程',
+                   'androidstudio':'编程','studio64':'编程','discord':'通话或聊天','obs64':'录制或直播',
+                   'valorant-win64-shipping':'游戏','cs2':'游戏','dota2':'游戏','league of legends':'游戏'})
     return dict(app=name,idle=idle,state='空闲' if idle>=300 else states.get(name.lower(),'使用电脑' if name else '未知'))
 
 
@@ -75,6 +78,54 @@ def temp_hint(now):
     return f'用户临时目录顶层抽查到 {count} 个超过 7 天的文件，共约 {size/1048576:.1f} MB。请在 Windows 存储设置中核对，未删除文件。'
 
 
+def day_plan(rows,now):
+    """Fit divisible work before its deadline, reserving fixed travel windows."""
+    import math
+    tasks=[r for r in rows if r['kind']=='task' and not r['done'] and now<(r['due'] or 0)<=now+86400]
+    blocks=[]
+    warnings=[]
+    missing=0
+    work=[]
+    for r in tasks:
+        stop=r['due']
+        start=stop-60*(r.get('travel',0)+r.get('buffer',0))
+        if start<stop:
+            blocks.append((start,stop,r['title']))
+        minutes=math.ceil(r.get('effort',0)*(100-r.get('progress',0))/100)
+        if minutes:
+            work.append((start,r['id'],r['title'],minutes*60))
+        elif not r.get('effort') and not r.get('travel'):
+            missing+=1
+    free=[]
+    cursor=now
+    owner=''
+    for start,stop,title in sorted(blocks):
+        if start<now:
+            warnings.append('「'+title+'」已进入通勤或预留时段，请核对是否已出发。')
+        if owner and start<cursor:
+            warnings.append('「'+owner+'」与「'+title+'」的通勤或预留时间重叠。')
+        if start>cursor:
+            free.append([cursor,start])
+        if stop>cursor:
+            cursor,owner=stop,title
+    free.append([cursor,now+86400])
+    slots=[]
+    i=0
+    for due,ident,title,remaining in sorted(work):
+        while remaining and i<len(free) and free[i][0]<due:
+            start,end=free[i]
+            finish=min(end,start+remaining,due)
+            if finish>start:
+                slots.append(dict(id=ident,title=title,start=start,end=finish))
+                remaining-=finish-start
+            free[i][0]=finish
+            if finish==end:
+                i+=1
+        if remaining:
+            warnings.append(f'按当前顺序，「{title}」还缺 {math.ceil(remaining/60)} 分钟。')
+    return dict(slots=slots,warnings=warnings,missing=missing)
+
+
 class Advisor:
     def __init__(self,connect,entries,metrics):
         self.connect,self.entries,self.metrics=connect,entries,metrics
@@ -88,6 +139,7 @@ class Advisor:
         advice=self.schedule(now)
         result=dict(context=state,schedule=advice,enabled=enabled)
         if details:
+            result['plan']=day_plan(self.entries(),now)
             result['predictions']=personal.predict(self.entries(),now)
             result.update(top=top_memory(),storage=temp_hint(now),metrics=self.metrics())
         return result
@@ -109,10 +161,20 @@ class Advisor:
                 out.append('工作集靠前的程序有 '+'、'.join(f"{r['app']} {r['mb']} MB" for r in top[:3])+'，请保存工作后核对。')
         if any('磁盘已连续' in m for m in messages):
             out.append(temp_hint(now))
-        if enabled and foreground().get('state') in ('会议','演示','空闲'):
+        activity=foreground().get('state') if enabled else None
+        if activity!=getattr(self,'activity',None):
+            self.activity=activity
+            self.since=now
+        if activity in ('会议','演示','空闲','游戏','录制或直播'):
             return out
         due=[a for a in self.schedule(now) if a['at']<=now+300]
         if enabled:
+            if activity in ('编程','阅读 PDF','表格'):
+                action={'编程':'需要检查报错时，可打开视觉输入并选择监测报错窗口。',
+                        '阅读 PDF':'可在视觉输入中选择 PDF 窗口提取文字，核对后再分析。',
+                        '表格':'可在专业工具中导入表格，检查缺失值和汇总。'}[activity]
+                if now-self.since>=600:
+                    due.append(dict(key='focus:'+activity+':'+time.strftime('%Y%m%d',time.localtime(now)),text=action))
             for guess in personal.predict(self.entries(),now):
                 if now<guess['due']<=now+3600:
                     due.append(dict(key='pattern:'+str(guess['due'])+':'+guess['title'],

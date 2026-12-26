@@ -1,5 +1,7 @@
 # JARVIS × FRIDAY
 
+首次试用新版，打开 **设置 → 响应诊断**。如果已经装好离线语音，在语音引擎中选 **本机 Whisper**，保存后点麦克风。可用「Hey Jarvis，为什么你今天反应这么慢」检查延迟，再用「Hey Friday，电脑状态」直接切换。详见[升级后的操作和限制](使用说明.md#新版快速检查)。
+
 一个在 Windows 上运行的双助理控制台。用 JARVIS 安排任务，让 FRIDAY 分析电脑性能，或让两位助理一起检查方案。两种模式共用工具、提醒和本地知识库。
 
 **[下载 ZIP](https://github.com/arthur724624/jarvis/archive/refs/heads/main.zip) · [完整使用说明](使用说明.md) · [查看 FRIDAY 界面](docs/friday.png)**

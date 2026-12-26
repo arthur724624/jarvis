@@ -14,6 +14,7 @@ import sounddevice as sd
 import win32com.client
 import pythoncom
 from livekit import rtc
+from local_speech import transcribe
 
 ROOT=Path(__file__).resolve().parent/'.local-ai'
 PROFILE=ROOT/'voiceprint.dpapi'
@@ -33,14 +34,16 @@ class Echo:
         return np.frombuffer(frame.data,dtype=np.int16).copy()
 
 
-def synth(speaker,text):
+def synth(speaker,text,role='jarvis'):
     stream=win32com.client.Dispatch('SAPI.SpMemoryStream')
     fmt=win32com.client.Dispatch('SAPI.SpAudioFormat')
     fmt.Type=18
     stream.Format=fmt
     voices=speaker.GetVoices('Language='+('804' if re.search('[\u3400-\u9fff]',text) else '409'))
     if voices.Count:
-        speaker.Voice=voices.Item(0)
+        gender='female' if role=='friday' else 'male'
+        speaker.Voice=next((voices.Item(i) for i in range(voices.Count)
+                           if voices.Item(i).GetAttribute('Gender').lower()==gender),voices.Item(0))
     speaker.AllowAudioOutputFormatChangesOnNextSet=False
     speaker.AudioOutputStream=stream
     speaker.Speak(text,16)
@@ -103,6 +106,7 @@ def profile():
 
 
 class Player:
+    role='jarvis'
     def __init__(self):
         self.events=queue.Queue()
         self.samples=deque()
@@ -132,7 +136,7 @@ class Player:
                 token,text=self.events.get()
                 if token!=self.generation:
                     continue
-                data=synth(speaker,text)
+                data=synth(speaker,text,self.role)
                 chunks=[data[i:i+N] for i in range(0,len(data),N)]
                 with self.lock:
                     if token==self.generation:
@@ -160,13 +164,11 @@ def window(text):
     return 20 if re.search(r'[?？]|请问|要不要|可以吗',text) else 12
 
 
-def transcribe(model,audio,partial=False):
-    segments,_=model.transcribe(audio,beam_size=1 if partial else 2,multilingual=True,
-        condition_on_previous_text=False,vad_filter=not partial,vad_parameters={'min_silence_duration_ms':550})
-    return ''.join(s.text for s in segments if s.no_speech_prob<.65).strip()
+def friday_call(text):
+    return bool(re.fullmatch(r'\s*(?:hey[,\s]+friday|(?:嘿[，,\s]*)?[弗芙]莱[迪蒂])[，。!！?？,.\s]*',text,re.I))
 
 
-def run(wake,stt,vad,emit,lift,wake_score):
+def run(wake,stt,vad,emit,lift,wake_score,dual=False):
     identity=Identity() if PROFILE.is_file() else None
     capture=queue.Queue(120)
     frames=queue.Queue(28)
@@ -211,6 +213,9 @@ def run(wake,stt,vad,emit,lift,wake_score):
     spoken=''
     partial=None
     pause=.48
+    keyword=None
+    probe=deque(maxlen=34)
+    gap=0
     with ThreadPoolExecutor(max_workers=1) as decoder, sd.Stream(samplerate=16000,channels=1,dtype='int16',blocksize=N,callback=callback) as device:
         echo.delay=max(0,min(500,round(sum(device.latency)*1000)))
         emit(ready=True)
@@ -223,9 +228,15 @@ def run(wake,stt,vad,emit,lift,wake_score):
             if not playing:
                 block=lift(block)
             threshold=.60 if playing else wake_score
-            if max(wake.predict(block).values())>=threshold and now-last>1.8:
+            friday=False
+            if keyword and keyword.done():
+                friday=state=='wake' and friday_call(keyword.result())
+                keyword=None
+            if (max(wake.predict(block).values())>=threshold or friday) and now-last>1.8:
                 serial+=1
-                emit(cancel=True,serial=serial)
+                player.role='friday' if friday else 'jarvis'
+                emit(cancel=True,serial=serial,role=player.role)
+                probe.clear();gap=0;keyword=None
                 last=now
                 wake.reset()
                 player.clear()
@@ -238,6 +249,20 @@ def run(wake,stt,vad,emit,lift,wake_score):
                 chunks=[];tail.clear();voiced=0;ignore=0;partial=None
                 continue
             if state=='wake':
+                # Optional local phrase spotter. Never treat a wake transcript as a command.
+                if dual and keyword is None:
+                    probe.append(block)
+                    if len(probe)>=4:
+                        recent=np.concatenate(list(probe)[-4:]).astype(np.float32)/32768
+                        if max(vad(recent)[-3:])>.55:
+                            gap=1
+                        elif gap:
+                            gap+=1
+                        if gap>=5:
+                            clip=np.concatenate(probe).astype(np.float32)/32768
+                            if not identity or identity.match(clip):
+                                keyword=decoder.submit(transcribe,stt,clip)
+                            probe.clear();gap=0
                 continue
             if state=='waiting':
                 if now>deadline:
@@ -273,7 +298,7 @@ def run(wake,stt,vad,emit,lift,wake_score):
                     acknowledge=0
                 elif now>=acknowledge:
                     acknowledge=0
-                    spoken='我在。'
+                    spoken='FRIDAY 在。' if player.role=='friday' else '我在。'
                     player.speak(spoken)
                     state='speaking'
                     continue

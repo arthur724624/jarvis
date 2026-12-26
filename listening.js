@@ -2,7 +2,7 @@ import {speechInput,speechProfiles} from './assistants.js';
 
 // Final results are the sole path to the command parser. An interim result can
 // request finalization, but it never supplies the command or authorizes a wake.
-export function listen({$,hud,prefs,ready,result,fail,status,idle,heard}){
+export function listen({$,hud,prefs,ready,result,fail,status,idle,heard,measure}){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   const profile=speechProfiles[prefs.sensitivity]||speechProfiles.sensitive;
   let closed=false,track,r,restart,watchdog,finish,report,failures=0,disableTrack=false;
@@ -17,6 +17,7 @@ export function listen({$,hud,prefs,ready,result,fail,status,idle,heard}){
   function level(rms){
     if(closed)return;
     $('micLevel').value=Math.min(1,Math.sqrt(rms*5));
+    measure.level(rms);
     const now=Date.now();
     if(rms>Math.max(.007,noise*2.5)){
       lastLoud=now;sawAudio=true;
@@ -66,6 +67,7 @@ export function listen({$,hud,prefs,ready,result,fail,status,idle,heard}){
           finish=setTimeout(flush,profile.gap);
           continue;
         }
+        if(speechAt)measure.asr=Date.now()-speechAt;
         interim='';hearing=false;accepted=true;speechAt=0;
         let input=speechInput(text,prefs.assistant);
         // Alternatives may recover an isolated name, never a different action.
@@ -105,7 +107,7 @@ export function listen({$,hud,prefs,ready,result,fail,status,idle,heard}){
   async function init(){
     say('正在连接麦克风…');
     try{
-      const audio=await hud.wave(profile.gain,level);
+      const audio=await hud.wave(profile.gain,level,prefs.inputDevice);
       if(closed)return;
       track=audio?.track;
       if(audio?.source){
@@ -115,6 +117,7 @@ export function listen({$,hud,prefs,ready,result,fail,status,idle,heard}){
     }catch(e){
       if(closed)return;
       if(e.name==='NotAllowedError')return fail('未授权麦克风，请检查浏览器权限。');
+      if(prefs.inputDevice)return fail('找不到所选麦克风，请在设置里重新选择。');
     }
     if(closed)return;
     report=setInterval(()=>{

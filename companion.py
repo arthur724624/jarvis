@@ -12,7 +12,7 @@ import json
 ROOT=Path(__file__).resolve().parent
 PS=Path(os.getenv('SystemRoot','C:/Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe'
 FLAGS=getattr(subprocess,'CREATE_NO_WINDOW',0)
-DEFAULTS={'alerts':True,'wake':False,'dialogue':False,'awareness':False}
+DEFAULTS={'alerts':True,'wake':False,'dialogue':False,'awareness':False,'dualWake':False,'readOnlyVoice':False}
 VOICE_PYTHON=ROOT/'.local-ai/voice/Scripts/python.exe'
 VOICE_SCRIPT=ROOT/'voice_worker.py'
 
@@ -217,7 +217,7 @@ class Companion:
                     if child is not self.listener:
                         break
                     if event.get('cancel'):
-                        session.cancel(event['serial'],event.get('interrupt',False))
+                        session.cancel(event['serial'],event.get('interrupt',False),event.get('role'))
                     elif event.get('text') and session.current(event['serial']):
                         threading.Thread(target=respond,args=(event['text'],event['serial']),daemon=True).start()
         except (OSError,ValueError,KeyError):
@@ -235,7 +235,9 @@ class Companion:
                 try:
                     if self.settings['dialogue']:
                         self.voice_session=self.dialogue_factory()
-                        self.listener=subprocess.Popen([str(VOICE_PYTHON),'-B','-u',str(VOICE_SCRIPT)],cwd=ROOT,
+                        self.voice_session.read_only=self.settings['readOnlyVoice']
+                        args=['--dual-wake'] if self.settings['dualWake'] else []
+                        self.listener=subprocess.Popen([str(VOICE_PYTHON),'-B','-u',str(VOICE_SCRIPT),*args],cwd=ROOT,
                             creationflags=FLAGS,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
                         threading.Thread(target=self.serve_voice,args=(self.listener,self.voice_session),daemon=True).start()
                         return

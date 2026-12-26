@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripWake,switchRequest,chooseVoice,performanceReport,toolRequest} from './assistants.js';
 import {speechInput,isRecentEcho} from './assistants.js';
+for(const [heard,role,q] of [['福来迪 电脑状态','friday','电脑状态'],['符来迪 电脑状态','friday','电脑状态'],['脚圍絲,現在幾點?','jarvis','现在几点'],
+  ['賈維斯，現在幾點鐘？','jarvis','现在几点'],['弗萊迪，電腦狀態','friday','电脑状态']])
+  assert.deepEqual(speechInput(heard,role),{woke:true,q});
+for(const [heard,role] of [['福来迪 打开记事本','friday'],['脚圍絲，現在幾點然後關機','jarvis'],
+  ['不要叫福来迪，电脑状态','friday'],['福来迪，电脑状态，打开计算器','friday']])
+  assert.equal(speechInput(heard,role).woke,false);
 for(const [heard,who,q] of [['嘿，贾 维 斯，现在几点','jarvis','现在几点'],['Hey, Jar vis!','jarvis',''],['你好贾维斯','jarvis',''],
   ['Hi Friday, what time is it','friday','what time is it'],['弗莱迪，电脑状态','friday','电脑状态'],['贾维斯不要打开画图','jarvis','不要打开画图']])
   assert.deepEqual(speechInput(heard,who),{woke:true,q});

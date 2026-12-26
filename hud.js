@@ -8,14 +8,14 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
     processed?.getTracks().forEach(t=>t.stop());processed=null;
     audio?.close().catch(()=>{});audio=null;$('scope').hidden=true;
   }
-  async function wave(gain=1,level=()=>{}){
+  async function wave(gain=1,level=()=>{},device=''){
     endWave();
     const id=waveId;
     try{
       audio=new AudioContext();
       await audio.resume();
       if(id!==waveId)return;
-      const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+      const media=await navigator.mediaDevices.getUserMedia({audio:{...(device?{deviceId:{exact:device}}:{}),echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
       if(id!==waveId){media.getTracks().forEach(t=>t.stop());return}
       stream=media;
       const analyzer=audio.createAnalyser();analyzer.fftSize=1024;
@@ -50,7 +50,7 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
         frame=requestAnimationFrame(draw);
       }
       draw();
-      return {track:processed.getAudioTracks()[0],source:media.getAudioTracks()[0]};
+      return {track:processed.getAudioTracks()[0],source:media.getAudioTracks()[0],context:audio,analyzer};
     }catch(e){if(id===waveId)endWave();throw e}
   }
 

@@ -4,6 +4,7 @@ import re
 import time
 import threading
 import planner
+import pulse
 
 
 class Session:
@@ -13,11 +14,16 @@ class Session:
         self.pending=None
         self.serial=0
         self.history=[]
+        self.role='jarvis'
+        self.read_only=False
 
-    def cancel(self,serial=-1,keep_history=False):
+    def cancel(self,serial=-1,keep_history=False,role=None):
         with self.lock:
             self.serial=serial
             self.pending=None
+            if role in ('jarvis','friday') and role!=self.role:
+                self.role=role
+                keep_history=False
             if not keep_history:
                 self.history=[]
 
@@ -30,6 +36,8 @@ class Session:
             if not self.current(serial):
                 return dict(text='已停止。',end=True)
             pending,self.pending=self.pending,None
+            if self.read_only and q in ('确认执行','确认设置','confirm action','confirm reminder'):
+                return dict(text='只读模式，请在控制台操作。')
             if q in ('停止','取消','不用了','再见','stop','goodbye','cancel','结束对话'):
                 self.history.clear()
                 return dict(text='好的。',end=True)
@@ -50,12 +58,16 @@ class Session:
             if q in ('我的任务','今天的任务','任务列表','my tasks'):
                 tasks=[e['title'] for e in self.entries() if e['kind']=='task' and not e['done']]
                 return dict(text='。'.join(tasks[:5]) or '暂时没有待办。')
+            if q in ('响应诊断','语音诊断','为什么你今天反应这么慢','你为什么这么慢','为什么反应这么慢','why are you so slow'):
+                return dict(text=pulse.spoken_report(self.metrics()))
             policy=planner.screen(q)
             if policy['code'] in ('B','Q') or len(policy['kinds'])>1:
                 return dict(text='没有执行。请一次说一项明确的要求。')
             if policy['code']=='P':
                 m=self.metrics()
                 return dict(text=f"处理器使用率 {m.get('cpu')}%，内存 {m.get('ram')}%，磁盘 {m.get('disk')}%。")
+            if self.read_only and policy['code'] in ('A','R'):
+                return dict(text='后台语音为只读模式，请在控制台设置或打开。')
             if policy['code']=='A':
                 match=re.fullmatch(r'(?:请|帮我|请帮我|please )?(?:打开|启动|open |launch |buka )\s*(计算器|记事本|calculator|notepad|kalkulator)',q)
                 if not match:
@@ -72,9 +84,10 @@ class Session:
                 self.pending=(time.monotonic()+35,'task',task)
                 return dict(text=datetime.fromtimestamp(when).strftime('%m月%d日 %H点%M分')+'提醒你'+title[1]+'。请说确认设置，或取消。')
             history=list(self.history)
+            role=self.role
         output=''
         sent=0
-        for chunk in self.chat(dict(text=text,provider='local',assistant='jarvis',history=history,
+        for chunk in self.chat(dict(text=text,provider='local',assistant=role,history=history,voice=True,
                                     mode='deep' if planner.tier(text)=='deep' else 'fast',
                                     tools=False,share=False,team=False,review=False)):
             if not self.current(serial):

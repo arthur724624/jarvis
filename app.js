@@ -1,6 +1,9 @@
 import {apps,commands,reminder,calendar,toolRoute} from './commands.js';
 import {stripWake,switchRequest,chooseVoice,performanceDetails,toolRequest,speechProfiles,isRecentEcho} from './assistants.js';
 import {listen} from './listening.js';
+import {speechInput} from './assistants.js';
+import {offline} from './offline.js';
+import {measure,diagnostics,reviewMemories} from './monitor.js';
 import {control,loadModel} from './core.js';
 import {setupDesktop,parseDesktop,emergency} from './desktop.js';
 import {makeVision,visionCommand} from './vision.js';
@@ -64,7 +67,7 @@ function dialog(title,html=''){
 }
 function close(){$('modal').close()}
 $('close').onclick=close;
-$('modal').onclose=()=>{if(!$('modal').open)$('body').replaceChildren()};
+$('modal').onclose=()=>{if(!$('modal').open){delete measure.trial;$('body').replaceChildren()}};
 const headers={'Content-Type':'application/json','X-Jarvis':'1'};
 async function api(path,data={},signal){
   const res=await fetch('/'+path,{method:'POST',headers,body:JSON.stringify(data),signal});
@@ -79,6 +82,8 @@ const localMode=()=>provider==='local';
 let prefs={lang:'zh-CN',sound:true,search:false,share:false,model:'claude-haiku-5-5',city:'Kuala Lumpur',title:'先生'};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('jarvis.preferences')||'{}'))}catch{}
 const isFriday=()=>prefs.assistant==='friday';
+const diagnose=diagnostics({api,dialog,node,button,toast,answer,isListening:()=>!!rec});
+const reviewOld=()=>reviewMemories({entries:()=>entries.filter(e=>e.category!=='project'||e.project===work.project()),dialog,node,button,edit,role:()=>prefs.assistant});
 const assistantName=()=>isFriday()?'FRIDAY':'JARVIS';
 const teamEnabled=()=>prefs.team!==false;
 const wakeName=()=>isFriday()?'Friday':'贾维斯';
@@ -377,7 +382,11 @@ async function backgroundDialog(){
   const startup=toggle('startup','登录 Windows 后启动服务','仅为当前用户添加启动快捷方式。登录后在后台运行，不自动打开网页。');
   const wake=toggle('wake','后台语音唤醒','网页关闭约 12 秒后，服务在本机监听。普通模式只唤醒控制台。休眠会暂停监听。');
   const dialogue=toggle('dialogue','独立离线对话',config.voiceAvailable?'说 Hey Jarvis 后等语音回应。可以连续问答、查看性能、查任务。设提醒和启动许可软件需要复述确认。再次说 Hey Jarvis 可打断回答。':'未安装语音组件，请查看使用说明。');
-  const syncVoice=()=>{dialogue.disabled=!config.voiceAvailable||!wake.checked;if(!wake.checked)dialogue.checked=false};
+  const dualWake=toggle('dualWake','后台也可唤醒 FRIDAY','开启后，待机时会在本机转写短语音检测唤醒词，会增加 CPU 占用。单独说 Hey Friday，听到回应后再说指令。');
+  const readOnlyVoice=toggle('readOnlyVoice','后台语音只读','保留问答和查询，禁止后台语音启动软件及写入提醒。');
+  const syncVoice=()=>{dialogue.disabled=!config.voiceAvailable||!wake.checked;if(!wake.checked)dialogue.checked=false;
+    dualWake.disabled=!dialogue.checked||!config.duplex;readOnlyVoice.disabled=!dialogue.checked};
+  dialogue.onchange=syncVoice;
   if(config.duplex)box.append(node('small','双向语音 · WebRTC 回声处理 · 可直接插话。插话会撤销待确认操作。声纹辅助过滤'+(config.voiceprint?'已登记':'未登记')+'，设置方法见使用说明。'));
   wake.onchange=syncVoice;syncVoice();
   const awareness=toggle('awareness','工作状态感知','允许只读获取前台程序名和空闲时长，空闲或演示时延后建议。不会读取窗口内容。');
@@ -389,7 +398,7 @@ async function backgroundDialog(){
     if(startup.checked&&!config.startup&&!confirm('允许在当前用户的 Windows 启动文件夹创建 JARVIS 快捷方式吗？'))return;
     save.disabled=true;
     try{
-      await api('companion',{op:'configure',confirmed:true,alerts:alerts.checked,startup:startup.checked,wake:wake.checked,dialogue:dialogue.checked,awareness:awareness.checked});
+      await api('companion',{op:'configure',confirmed:true,alerts:alerts.checked,startup:startup.checked,wake:wake.checked,dialogue:dialogue.checked,awareness:awareness.checked,dualWake:dualWake.checked&&!dualWake.disabled,readOnlyVoice:readOnlyVoice.checked});
       close();toast('后台设置已保存。');
     }finally{save.disabled=false}
   },'primary');
@@ -470,9 +479,14 @@ async function securityDialog(){
 }
 $('settings').onclick=()=>{
   dialog('控制台设置','<form id="options"><label>称呼<input id="nickname" maxlength="18" required></label><label>天气城市（建议英文）<input id="city" maxlength="64" required></label>'+
-  '<label>语音识别<select id="lang"><option value="zh-CN">普通话</option><option value="en-US">English</option><option value="ms-MY">Bahasa Melayu</option></select></label>'+
+  '<label>语音引擎<select id="voiceEngine"><option value="browser">浏览器识别</option><option value="offline">本机 Whisper · 离线转写</option></select></label>'+
+  '<label>浏览器识别语言<select id="lang"><option value="zh-CN">普通话</option><option value="en-US">English</option><option value="ms-MY">Bahasa Melayu</option></select></label>'+
+  '<label>离线识别语言<select id="offlineLang"><option value="auto">自动 · 多语言</option><option value="zh">普通话</option><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></label>'+
+  '<label>输入设备<select id="inputDevice"><option value="">系统默认</option></select></label>'+
   '<label>麦克风灵敏度<select id="sensitivity"><option value="sensitive">高灵敏 · 适合轻声说话</option><option value="normal">标准 · 日常环境</option><option value="noisy">抗干扰 · 嘈杂环境</option></select></label>'+
-  '<small>网页语音使用系统默认麦克风。高灵敏模式会增强输入，停顿约半秒后尝试结束本句。若经常误听或截断，请切回标准。</small>'+
+  '<small>授权麦克风后可选择设备。浏览器识别可能只支持默认设备。离线引擎使用安装好的语音组件，不会自动切换到云端。高灵敏停顿约半秒断句。</small>'+
+  '<label>无操作自动休眠<select id="idleMinutes"><option value="0">关闭</option><option value="5">5 分钟</option><option value="15">15 分钟</option><option value="30">30 分钟</option></select></label>'+
+  '<small>按控制台操作和有效语音计时。休眠将断开手机、关闭传感器并隐藏页面，唤醒无需密码。</small>'+
   '<label class="inline"><input type="checkbox" id="quickSpeech">自动模式下，日常语音问答优先快速回复</label>'+
   '<label class="inline"><input type="checkbox" id="tapSpeak">手动开启麦克风后，前 10 秒可以直接说话</label>'+
   '<label class="inline"><input type="checkbox" id="sound">朗读回复</label><p id="voices"></p>'+
@@ -492,6 +506,19 @@ $('settings').onclick=()=>{
   $('key').placeholder=ai?'已配置，留空保持不变':'可留空，使用本地功能';
   for(const k of ['sound','search'])$(k).checked=prefs[k];
   $('provider').value=provider;
+  $('voiceEngine').value=prefs.voiceEngine||'browser';
+  $('offlineLang').value=prefs.offlineLang||'auto';
+  $('idleMinutes').value=String(prefs.idleMinutes||0);
+  const devicesList=$('inputDevice');
+  if(prefs.inputDevice)devicesList.add(new Option('已选设备',prefs.inputDevice,true,true));
+  navigator.mediaDevices?.enumerateDevices().then(list=>{
+    for(const d of list.filter(d=>d.kind==='audioinput'&&d.deviceId&&d.label)){
+      if(d.deviceId===prefs.inputDevice)devicesList.options[1].text=d.label;
+      else devicesList.add(new Option(d.label,d.deviceId));
+    }
+  }).catch(()=>{});
+  $('body').prepend(button('记忆复查',reviewOld,'secondary','memory'));
+  $('body').prepend(button('响应诊断',()=>diagnose(),'secondary','pulse'));
   $('review').checked=prefs.review!==false;
   $('sensitivity').value=prefs.sensitivity||'sensitive';
   $('quickSpeech').checked=prefs.quickSpeech!==false;
@@ -523,6 +550,10 @@ $('settings').onclick=()=>{
       }
       if(prefs.lang!==$('lang').value||(prefs.sensitivity||'sensitive')!==$('sensitivity').value||!!prefs.tapSpeak!==$('tapSpeak').checked)micOff();
       prefs.sensitivity=$('sensitivity').value;prefs.quickSpeech=$('quickSpeech').checked;prefs.tapSpeak=$('tapSpeak').checked;
+      if((prefs.voiceEngine||'browser')!==$('voiceEngine').value||(prefs.inputDevice||'')!==devicesList.value||
+         (prefs.offlineLang||'auto')!==$('offlineLang').value)micOff();
+      Object.assign(prefs,{voiceEngine:$('voiceEngine').value,inputDevice:devicesList.value,
+        offlineLang:$('offlineLang').value,idleMinutes:Number($('idleMinutes').value)});
       Object.assign(prefs,{lang:$('lang').value,model:$('engine').value,title:$('nickname').value.trim(),city:$('city').value.trim()});
       for(const k of ['sound','search'])prefs[k]=$(k).checked;
       const shareKey=localMode()?'localShare':'share';
@@ -540,7 +571,7 @@ $('settings').onclick=()=>{
 $('help').onclick=()=>{
   const box=dialog('试试这些指令');
   box.append(node('p','点击填入输入框，按 Enter 发送。语音请先说「'+wakeName()+'」，回复后 '+profile().follow/1000+' 秒内可以追问。'));
-  for(const ex of ['帮我准备明天的实验课','检查网页项目布局','工作状态','双助理工作台','帮我看看哪里错了','提取屏幕文字','开启实时物体识别','开启报错监测','停止画面采集'])
+  for(const ex of ['响应诊断','为什么电脑这么卡','任务试排','记忆复查','手机直连','开发应用','帮我准备明天的实验课','检查网页项目布局','工作状态','双助理工作台','帮我看看哪里错了','提取屏幕文字','开启实时物体识别','开启报错监测','停止画面采集'])
     box.append(button(ex,()=>{close();$('message').value=ex;$('message').focus()},'secondary'));
   for(const ex of [isFriday()?'切换回贾维斯':'切换到 FRIDAY 模式','先查一下内存占用，然后打开计算器','检查电脑性能，十五分钟后提醒我喝水，然后打开记事本','再过半小时叫我去拿快递','我想用一下计算器，帮我调出来吧','帮我瞧瞧现在内存够不够用','帮我检查为什么电脑这么慢','编程与 Debug','数据分析','故障诊断','一起分析 Python 的列表和元组有什么区别','帮我规划明天的学习时间'])
     box.append(button(ex,()=>{close();$('message').value=ex;$('message').focus()},'secondary'));
@@ -644,6 +675,8 @@ function speak(text,role=prefs.assistant,local=localMode(),next=null){
     if(token!==voiceId||!talking)return;
     talking=false;acknowledging=false;speechEnd=Date.now();allowFollow();stopState();next?.();
   };
+  const start=performance.now();
+  u.onstart=()=>{if(token===voiceId)measure.tts=Math.round(performance.now()-start)};
   u.onend=u.onerror=finish;speechSynthesis.speak(u);
   setTimeout(finish,5000+line.length*320);
 }
@@ -669,17 +702,25 @@ function micOff(){
 $('mic').onclick=()=>{
   if(rec){micOff();return}
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR)return toast('当前浏览器不支持语音识别，可以使用文字输入。');
-  if(!confirm('将开启持续语音识别，浏览器可能将语音发往云端。'+(prefs.tapSpeak?'开启后 10 秒可直接说话。':'请先说「'+wakeName()+'」。')+'再次点麦克风即可关闭。'))return;
+  const local=prefs.voiceEngine==='offline';
+  if(!SR&&!local)return toast('浏览器不支持语音识别，请在设置中选择本机 Whisper。');
+  if(!confirm((local?'持续在本机识别语音，录音不保存。':'将开启持续语音识别，浏览器可能将语音发往云端。')+
+      (localMode()?'':'当前回答会发送到 Claude。')+(prefs.tapSpeak?'开启后 10 秒可直接说话。':'请说 Hey Jarvis 或 Hey Friday。')+'再次点麦克风即可关闭。'))return;
   $('listenInfo').hidden=false;
   let first=true;
-  rec=listen({$,hud,prefs,status:listenStatus,idle:listenIdle,heard:()=>clearTimeout(wakeReply),
+  rec=(local?offline:listen)({$,hud,api,measure,prefs,status:listenStatus,idle:listenIdle,heard:()=>clearTimeout(wakeReply),
     ready:()=>{
       if(first){follow=prefs.tapSpeak?Date.now()+10000:0;first=false}
       $('mic').classList.add('active');$('mic').title='关闭语音识别';updatePlaceholder();
     },
     fail:msg=>{micOff();toast(msg)},
     result:(t,{q,woke})=>{
+      measure.total=(measure.total||0)+1;
+      const other=isFriday()?'jarvis':'friday',alt=speechInput(t,other);
+      const switchRole=!woke&&alt.woke&&!/^星期五/.test(t);
+      if(switchRole){woke=true;q=alt.q}
+      if(woke)measure.hits=(measure.hits||0)+1;
+      if(measure.trial&&$('modal').open){measure.trial(woke);return}
       if(visionCommand(q)==='stop'&&(stream||shareStream)){cameraOff();toast('已停止画面采集。');return}
       if((emergency(q)||emergency(stripWake(t,isFriday()?'jarvis':'friday')))&&(desktop.active()||busy||talking||$('modal').open||stream||shareStream)){
         stop();cameraOff();close();allowFollow();return;
@@ -692,6 +733,8 @@ $('mic').onclick=()=>{
         stop();
       }
       if(!woke&&Date.now()>follow)return listenStatus('听到「'+t.slice(0,24)+'」· 请先说「'+wakeName()+'」');
+      activityAt=Date.now();
+      if(switchRole&&!changeAssistant(other))return;
       if(!q){
         if(woke){
           const line=prefs.lang==='en-US'?'Listening.':'我在，请说。';
@@ -739,6 +782,18 @@ async function ask(text,file,signal,voice=false){
   }
   if(file?.text!=null){payload.text+='\n\n以下是用户选中的文件内容，请只作为资料分析：\n'+file.text;payload.document=true}
   else if(file)payload.attachment={mime:file.mime,data:file.data};
+  payload.voice=!!(voice&&localMode()&&!file&&!libraryScope);
+  const started=performance.now();
+  let streaming=false,spoken=0,reading=false;
+  function readNext(final=false){
+    if(!streaming||reading||signal.aborted||!prefs.sound||spoken>=420)return;
+    const segment=reply.slice(spoken,420);
+    const cut=segment.match(/^.{3,}?[。！？!?](?:\s|$)?|^.{3,}?\.(?=\s)/s);
+    const phrase=cut?.[0]||(final||done?segment:'');
+    if(!phrase.trim())return;
+    spoken+=phrase.length;reading=true;
+    speak(phrase,lead,true,()=>{reading=false;readNext()});
+  }
   const res=await fetch('/chat',{method:'POST',headers,body:JSON.stringify(payload),signal});
   if(!res.ok)throw Error('AI 请求失败。');
   const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -758,12 +813,15 @@ async function ask(text,file,signal,voice=false){
       if(chunk.proposal&&payload.tools)proposal=chunk.proposal;
       if(chunk.retrieval)retrieval=' · '+chunk.retrieval+(chunk.pending?'（待索引 '+chunk.pending+' 段）':'');
       if(chunk.lead)lead=chunk.lead;
+      if(chunk.spoken&&payload.voice)streaming=true;
       if(chunk.collaboration)collab=chunk.collaboration;
       if(chunk.phase)view.textContent=chunk.phase+'…';
       if(chunk.method)method=chunk.method;
       if(chunk.references)refs=chunk.references;
       if(chunk.text){
+        if(!reply)measure.first=Math.round(performance.now()-started);
         reply+=chunk.text;view.textContent=reply;view.className=reply.length>80?'long':'';
+        readNext();
       }
       if(chunk.actions&&payload.provider==='claude'&&!file&&!payload.search&&!payload.share&&!payload.history.length&&!libraryScope)
         steps=chunk.actions;
@@ -791,7 +849,9 @@ async function ask(text,file,signal,voice=false){
     {role:lead,title:collab.task+' · 初步答复',text:collab.proposal},
     {role:collab.reviewer,title:'复核结果',text:collab.approved?'通过，沿用初步答复。':reply}
   ]:null;
-  answer(reply,!steps.length&&!isolated&&!collab?.discussion,collab&&!collab.approved?collab.reviewer:lead,parts);
+  const alreadyReading=spoken>0;
+  if(alreadyReading)readNext(true);
+  answer(reply,!alreadyReading&&!steps.length&&!isolated&&!collab?.discussion,collab&&!collab.approved?collab.reviewer:lead,parts);
   const info=node('div',lead.toUpperCase()+' · '+method+retrieval,'method');
   if(parts){
     info.append(button('协作记录',()=>showContributions(parts),'evidence'));
@@ -839,6 +899,10 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
     const cmd=text.replace(/[。，！!?？.]+$/,'').trim();
     if(!file&&visionCommand(cmd)==='stop'){cameraOff();return answer('已停止画面采集。',false)}
     if(!file&&!libraryScope){
+      const query=cmd.replace(/[\s，,]/g,'');
+      if(/^(?:响应诊断|语音诊断|为什么你今天反应这么慢|你为什么这么慢|为什么反应这么慢|为什么你这么慢|你怎么这么慢|whyareyousoslow)$/i.test(query))return await diagnose(true,false,signal);
+      if(/^(?:为什么(?:我的)?电脑(?:这么|很)?卡|电脑为什么(?:这么|很)?卡|分析电脑卡顿|电脑卡顿诊断)$/.test(query))return await diagnose(true,true,signal);
+      if(query==='记忆复查')return reviewOld();
       const visual=visionCommand(cmd);
       if(visual)return eyes.prompt(visual);
       if(/^(?:双助理工作台|任务队列|工作台|agent hub)$/i.test(cmd))return await work.open();
@@ -848,7 +912,7 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
       if(/^开发应用(?:[:：].+)?$/.test(cmd))return await work.build(cmd.replace(/^开发应用[:：]?/,''));
       if(/^(?:智能家居|设备状态|家居控制)$/.test(cmd))return await work.home();
       if(/^(?:资料研究|自主研究|检索公开资料)(?:\s*[:：]\s*.+)?$/.test(cmd))return await work.study(cmd.replace(/^[^:：]+[:：]?\s*/,''));
-      if(/^(?:工作状态|查看建议|分析内存占用|通勤建议|任务安排)$/.test(cmd))return await work.insights();
+      if(/^(?:工作状态|查看建议|分析内存占用|通勤建议|任务安排|今天怎么安排|安排今天的任务|任务试排)$/.test(cmd))return await work.insights();
       if(/^(?:请|帮我)?(?:查看|检查|打开|运行)?(?:电脑安全|安全检查|安全状态|安全报告|安全哨兵|security check)$/i.test(cmd))return await securityDialog();
       const intent=await api('intent',{text:cmd},signal);
       signal.throwIfAborted();
@@ -1198,6 +1262,11 @@ function sleep(){
   document.querySelector('main').inert=true;document.querySelector('header').inert=true;
 }
 $('sleep').onclick=sleep;
+let activityAt=Date.now();
+for(const event of ['pointerdown','keydown','wheel'])document.addEventListener(event,()=>{activityAt=Date.now()},{passive:true});
+setInterval(()=>{
+  if(prefs.idleMinutes>0&&$('sleeping').hidden&&Date.now()-activityAt>prefs.idleMinutes*60000)sleep();
+},10000);
 $('wake').onclick=()=>{
   document.body.classList.remove('sleep');$('sleeping').hidden=true;
   document.querySelector('main').inert=false;document.querySelector('header').inert=false;

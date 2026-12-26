@@ -14,7 +14,8 @@ article span{flex:1;overflow-wrap:anywhere}#history{max-height:36vh;overflow:aut
 <p id="status" role="status">仅打开自己电脑生成的配对页。生成回执后传回电脑，核对两端编号。</p>
 <button id="pair" class="primary">生成回执</button><p id="code"></p>
 <section id="work" hidden>
-<small>本机问答 · 不执行电脑指令</small><div id="history"></div>
+<small>本机问答 · 不执行电脑指令</small>
+<p><label>助理 <select id="role"><option value="jarvis">JARVIS</option><option value="friday">FRIDAY</option></select></label></p><div id="history"></div>
 <form id="chat"><textarea rows="2" id="question" placeholder="发送到电脑的本机模型" required maxlength="600"></textarea><button id="ask" class="primary">发送问题</button></form>
 <h2>共享待办</h2><div id="items"></div>
 <details id="editor"><summary>新增或修改待办</summary>
@@ -51,7 +52,7 @@ function add(text){
 }
 $('chat').onsubmit=e=>{
  e.preventDefault();const text=$('question').value.trim();if(!text||$('ask').disabled)return;
- channel.send(JSON.stringify({type:'question',text}));add('我 · '+text);$('question').value='';$('ask').disabled=true;say('正在本机思考…')
+ channel.send(JSON.stringify({type:'question',text,role:$('role').value}));add('我 · '+text);$('question').value='';$('ask').disabled=true;say('正在本机思考…')
 };
 $('edit').onsubmit=e=>{
  e.preventDefault();const title=$('title').value.trim();if(!title)return;
@@ -72,7 +73,7 @@ $('pair').onclick=async()=>{
    if(d.type==='tasks'){
     if($('work').hidden){$('work').hidden=false;say('已连接电脑。');$('code').textContent=''}
     tasks(d.items)
-   }else if(d.type==='reply'){add('JARVIS · '+d.text);$('ask').disabled=false;say('已收到回答。')}
+   }else if(d.type==='reply'){add((d.role==='friday'?'FRIDAY':'JARVIS')+' · '+d.text);$('ask').disabled=false;say('已收到回答。')}
    else if(d.type==='notice')say(d.text);
   }
  };
@@ -82,6 +83,9 @@ $('pair').onclick=async()=>{
  if(!peer.localDescription.sdp.includes('a=candidate:'))throw Error();
  packet=JSON.stringify(peer.localDescription.toJSON());
  $('code').textContent='配对编号 '+peer.localDescription.sdp.match(/a=fingerprint:sha-256 ([0-9A-F:]{95})/i)[1].replaceAll(':','').slice(-10);
+ }
+ if(window.NativePair){
+   NativePair.save(packet);$('pair').disabled=false;$('pair').textContent='重新保存回执';say('将回执传回电脑，保持本页打开。');return;
  }
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([packet],{type:'application/octet-stream'}));
  link.download='phone.jpair';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);

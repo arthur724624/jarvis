@@ -1,0 +1,90 @@
+export const measure={
+  level(rms){
+    this.peak=Math.max(this.peak||0,rms);
+    this.rms=rms;
+  },
+  reset(){for(const k of Object.keys(this))if(typeof this[k]!=='function')delete this[k]}
+};
+const ms=v=>v==null?'—':v+' ms';
+const percent=v=>v==null?'—':v+'%';
+const db=v=>!v?'—':Math.round(20*Math.log10(v))+' dBFS';
+
+export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
+  return async function show(say=false,pc=false,signal){
+    const data=await api('pulse',{op:pc?'computer':'report'},signal);
+    if(signal?.aborted)return;
+    const {stats:s,recent,tips,top}=data,r=recent.at(-1);
+    if(measure.peak&&measure.peak<.012)tips.unshift('输入峰值偏低，检查所选麦克风并靠近一点。');
+    if(measure.stt>1300)tips.unshift('本机转写耗时较长，试试指定常用语言。');
+    const state='CPU '+percent(s.cpu)+' · GPU '+percent(s.gpu)+' · 内存 '+percent(s.ram)+' · 磁盘 '+percent(s.disk);
+    const detail=pc?(top?.length?'内存工作集较大的应用有 '+top.map(x=>x.app+' '+x.mb+' MB').join('、')+'。':'未读取到应用工作集。'):
+      (r?'最近 '+r.model+' 首字等待 '+ms(r.first)+'，排队 '+ms(r.queue)+'。':'还没有本地模型计时样本。');
+    const advice=tips.join(' ')||'这次采样未发现明确瓶颈，建议在卡顿发生时再测一次。';
+    if(say){
+      answer('FRIDAY · '+state+'\n'+detail+'\nJARVIS · '+advice);
+      document.getElementById('response').append(button('查看计时',()=>show(),'evidence'));
+      return;
+    }
+    const box=dialog('响应诊断'),panel=node('div','','agentForm');box.append(panel);
+    panel.append(node('strong',state),node('small',data.runtime.policy+' · 推理中 '+data.active+' · 排队 '+data.queued+' · 活跃任务 '+data.jobs));
+    for(const [title,value] of [
+      ['麦克风峰值 · 当前',db(measure.peak)+' · '+db(measure.rms)],
+      ['离线引擎准备 · 断句 · 转写', [measure.load,measure.pause,measure.stt].map(ms).join(' / ')],
+      ['网页识别开始至定稿',ms(measure.asr)],
+      ['唤醒命中 / 收到的定稿',(measure.hits||0)+' / '+(measure.total||0)],
+      ['网页请求至首字 · 朗读启动',ms(measure.first)+' / '+ms(measure.tts)],
+      ['最近模型 · 加载',r?r.model+' · '+ms(r.load):'—'],
+      ['推理排队 · 首字 · 生成速度',r?ms(r.queue)+' / '+ms(r.first)+' / '+(r.rate||'—')+' tok/s':'—']
+    ]){
+      const line=node('div','','reading');line.append(node('span',title),node('strong',value));panel.append(line);
+    }
+    panel.append(node('p',advice),node('small','分别显示各阶段最近一次样本。未采样显示 —。定稿包含追问，无法统计没收到的语音。只在内存保存计时。'));
+    if(isListening()){
+      const progress=node('p','每轮按一次测试，然后说 Hey Jarvis 或 Hey Friday。测试时不会执行指令。');
+      let hits=0,trials=0;
+      const trial=button('测试一次唤醒',()=>{
+        if(!isListening())return toast('请先开启麦克风。');
+        trial.disabled=true;progress.textContent='现在请说一次唤醒词，等待最多 8 秒。';
+        const finish=hit=>{
+          clearTimeout(timeout);
+          if(measure.trial!==finish)return;
+          delete measure.trial;
+          if(!trial.isConnected)return;
+          hits+=Number(hit);trials++;
+          trial.disabled=false;
+          progress.textContent=(hit?'已识别':'未命中')+' · 本轮 '+hits+' / '+trials+' · '+Math.round(100*hits/trials)+'%';
+        };
+        const timeout=setTimeout(()=>finish(false),8000);
+        measure.trial=finish;
+      },'secondary');
+      panel.append(trial,progress);
+    }else panel.append(node('small','先点麦克风，再打开本页，可逐次测量唤醒命中率。'));
+    if(recent.length){
+      const history=node('details');history.append(node('summary','最近 '+recent.length+' 次本机生成'));
+      for(const x of recent.slice().reverse())history.append(node('p',x.model+' · 首字 '+ms(x.first)+' · 总计 '+ms(x.elapsed)));
+      panel.append(history);
+    }
+    panel.append(button('刷新',()=>show(),'primary'),button('预热本机 2B',async()=>{
+      const t=await api('pulse',{op:'warm'});toast('模型已准备 · '+ms(t.ms));
+    },'secondary'),button('重置网页测量',()=>{measure.reset();return show()},'secondary'));
+  };
+}
+
+export function reviewMemories({entries,dialog,button,node,edit,role}){
+  const box=dialog('记忆复查'),rows=entries().filter(e=>e.kind==='memory'&&['shared',role()].includes(e.owner));
+  const groups=new Map();
+  for(const e of rows){
+    const key=JSON.stringify([e.owner,e.project,e.title.toLowerCase().replace(/\s+/g,'')]);
+    groups.set(key,(groups.get(key)||0)+1);
+  }
+  box.append(node('p','显示当前助理和共享范围的记忆，项目记忆仅限当前项目。打开条目可修改或删除，保存后重新计时。'));
+  let count=0;
+  for(const e of rows.sort((a,b)=>a.reviewed-b.reviewed)){
+    const key=JSON.stringify([e.owner,e.project,e.title.toLowerCase().replace(/\s+/g,'')]);
+    const reason=groups.get(key)>1?'疑似重复':!e.reviewed?'旧版未标注日期':Date.now()/1000-e.reviewed>90*86400?'超过 90 天':'';
+    if(!reason)continue;
+    count++;
+    box.append(node('small',[reason,e.owner,e.project].filter(Boolean).join(' · ')),button(e.title,()=>edit('memory',e),'secondary'));
+  }
+  if(!count)box.append(node('p','没有需要复查的记忆。'));
+}

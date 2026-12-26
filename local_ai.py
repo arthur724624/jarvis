@@ -82,6 +82,7 @@ def choose():
 
 def structured(prompt,schema,limit=640):
     """One local schema-bound response. No actions, documents or conversation history."""
+    import pulse
     start()
     initial=choose()
     choices=[EXPERT_MODEL,DEEP_MODEL,MODEL]
@@ -90,7 +91,7 @@ def structured(prompt,schema,limit=640):
                   options=dict(num_ctx=4096,num_predict=limit,temperature=.1),
                   messages=[dict(role='user',content=prompt)])
         try:
-            with infer(body,timeout=240) as response:
+            with pulse.slot(model),infer(body,timeout=240) as response:
                 data=json.load(response)
             return json.loads(data['message']['content']),model
         except (OSError,ValueError,TypeError,KeyError):

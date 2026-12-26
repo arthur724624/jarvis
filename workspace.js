@@ -175,6 +175,10 @@ export function makeWorkspace(ui){
             const file=await api('agents',{op:'download',id:job.id});
             download('Jarvis-App.html',file.html,'text/html;charset=utf-8');
           },'primary'));
+          if(job.kind==='builder'&&!job.interactive&&job.status==='done')item.append(button('验证并下载 Python + SQLite 项目',async()=>{
+            const file=await api('agents',{op:'project',id:job.id});
+            download('Jarvis-Project.zip',Uint8Array.from(atob(file.zip),c=>c.charCodeAt(0)),'application/zip');
+          },'secondary'));
           if(job.kind==='timetable')item.append(button('下载课表应用',async()=>{
             const file=await api('agents',{op:'download',id:job.id});
             download('Timetable.html',file.html,'text/html;charset=utf-8');
@@ -219,9 +223,11 @@ export function makeWorkspace(ui){
     const options=()=>({role:who.value,project:activeProject,text:text.value.trim(),persist:persist.checked,auto:mode.value==='auto',deep:mode.value==='deep'});
     const team=button('双助理联合复核',async()=>{
       if(!text.value.trim())return text.focus();
-      if(!confirm('两位助理将共享这次输入并独立分析，再由所选助理核对分歧。不会读取私人记忆或操作电脑。'))return;
+      const resources=evidence.checked;
+      if(!confirm('两位助理将共享这次输入并独立分析，再由所选助理核对分歧。不会读取私人记忆或操作电脑。'+
+        (resources?'将读取 CPU、内存、磁盘和占用靠前的程序名称。若开启保留任务，采样也会随结果保存。':'')))return;
       team.disabled=true;
-      try{await send({op:'add',...options(),kind:'team',confirmed:true});text.value='';preview.replaceChildren()}finally{team.disabled=false}
+      try{await send({op:'add',...options(),kind:'team',resources,confirmed:true});text.value='';evidence.checked=false;preview.replaceChildren()}finally{team.disabled=false}
     },'secondary');
     const submit=button('加入队列',async()=>{
       if(!text.value.trim())return text.focus();
@@ -257,6 +263,8 @@ export function makeWorkspace(ui){
     extra.append(button('开发应用',()=>build(text.value,[],persist.checked),'secondary'),
       button('手机直连',live,'secondary'),button('学习偏好',()=>learn(),'secondary'));
     form.append(tools,extra);
+    const evidence=node('input'),resourceLabel=node('label','','inline');evidence.type='checkbox';
+    resourceLabel.append(evidence,'联合复核时附上电脑资源和进程采样');form.append(resourceLabel);
     form.append(header,text,label,keep,actions,preview,shortcuts,runtime,node('small','只读分析。勾选检索后参考已审核经验，多步计划也会查知识库。最近 4 轮工作记忆随服务退出清空。队列最多保留 36 项。'));
     const scope=node('select');scope.setAttribute('aria-label','当前项目');
     scope.add(new Option('不引用项目记忆',''));
@@ -280,6 +288,15 @@ export function makeWorkspace(ui){
       d.enabled?'暂时无法读取':'未开启，可在设置 → 主动提醒与后台唤醒中选择。'),
       node('small','JARVIS · 日程建议'));
     if(!d.schedule.length)content.append(node('p','请为待办填写截止时间及预计工时或通勤时间。'));
+    if(d.plan){
+      const {slots,warnings,missing}=d.plan;
+      const time=t=>new Date(t*1000).toLocaleString('zh-CN',{day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+      content.append(node('strong','接下来 24 小时 · 任务试排'),
+        node('small','只纳入这段时间内到期的待办，按最早截止优先分配剩余工时。允许分段，避开通勤和预留时段。未扣除休息和未录入的课程，不会改动待办。'));
+      for(const warning of warnings)content.append(node('p',warning,'warn'));
+      if(missing)content.append(node('small',missing+' 项没有预计工时，未分配工作时间。'));
+      for(const s of slots)content.append(node('div',time(s.start)+' – '+time(s.end)+' · '+s.title,'jobline'));
+    }
     for(const s of d.schedule)content.append(node('div',s.text,'jobline'));
     for(const r of d.predictions||[])content.append(node('small',r.reason),
       button('核对建议 · '+r.title+' · '+new Date(r.due*1000).toLocaleString(),()=>edit('task',{title:r.title,due:r.due}),'secondary'));

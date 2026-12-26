@@ -6,6 +6,11 @@ Jarvis Drafts/
 Jarvis-Mobile*.html
 Jarvis-Pair*.html
 *.jpair
+*.joffer
+*.apk
+*.idsig
+*.jks
+*.keystore
 jarvis-records*.json
 Jarvis-App*.html
 *.jvs
