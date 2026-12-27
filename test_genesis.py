@@ -286,7 +286,8 @@ class Stability(unittest.TestCase):
         a.poll.return_value=b.poll.return_value=None
         a.wait.side_effect=[subprocess.TimeoutExpired('owned',8),0]
         with patch.object(local_ai,'_accelerator',a),patch.object(local_ai,'_process',b):
-            local_ai.stop()
+            with patch.object(local_ai,'_stopped'):
+                local_ai.stop()
         a.kill.assert_called_once()
         b.terminate.assert_called_once()
 

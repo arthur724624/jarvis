@@ -57,6 +57,8 @@ def route(mode):
         raise ValueError('未知规划模式。')
     names=local_ai.installed() or set()
     ceiling=local_ai.MODEL if mode=='fast' or names.intersection(models)=={local_ai.MODEL} else local_ai.choose()
+    if ceiling not in models:
+        raise ValueError('当前无法确认本地模型容量，请释放内存并检查服务。')
     constrained=mode=='auto' and ceiling==models[2] and pulse.constrained(ceiling)
     if constrained:
         ceiling=models[1]
@@ -93,6 +95,8 @@ def design(goal,review=None,mode='auto'):
                 '\n对照目标的主题、时长、数量、交付物找遗漏或擅自添加的要求。只用中文给出最关键的一项缺口 risk 和一条具体验收办法 test，各不超过 70 字。')
     local_ai.start()
     model,reason=route(mode)
+    if mode!='auto' and model!={'fast':local_ai.MODEL,'deep':local_ai.DEEP_MODEL,'expert':local_ai.EXPERT_MODEL}[mode]:
+        raise ValueError('指定模型缺失或资源不足。可改选 '+model+' 或按资源选择，草稿未变更。')
     body=dict(model=model,stream=True,think=False,format=schema,keep_alive='2m',
               options=dict(num_ctx=4096,num_predict=700 if review is None else 280,temperature=.1),
               messages=[dict(role='user',content=prompt)])
@@ -103,6 +107,7 @@ def design(goal,review=None,mode='auto'):
         done=False
         with pulse.slot(model),local_ai.infer(body,timeout=110) as res:
             for raw in res:
+                pulse.check()
                 packet=json.loads(raw)
                 if packet['model']!=model or time.monotonic()-start>110:
                     raise ValueError
@@ -121,6 +126,8 @@ def design(goal,review=None,mode='auto'):
                 raise ValueError
             return dict(steps=result,**meta)
         return dict(risk=clean(data['risk'],160),test=clean(data['test'],160),**meta)
+    except (pulse.Cancelled,pulse.ResourceLimit,local_ai.AccessDenied):
+        raise
     except (KeyError,ValueError,OSError,TypeError) as exc:
         raise ValueError('本机模型未返回合格方案。原草稿已保留，可手动编辑或重试。') from exc
 

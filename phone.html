@@ -66,7 +66,7 @@ $('chat').onsubmit=e=>{
 };
 $('edit').onsubmit=e=>{
  e.preventDefault();const title=$('title').value.trim();if(!title)return;
- const base=current?[current.title,current.due,current.done]:null;
+ const base=current?[current.title,current.due,current.done,current.revision]:null;
  const cid=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
  channel.send(JSON.stringify({type:'change',cid,id:current?.id??null,base,title,done:$('done').checked,due:$('due').value?Date.parse($('due').value)/1000:null}));reset();
 };

@@ -261,6 +261,7 @@ class Suite(unittest.TestCase):
         self.assertIn('You are JARVIS',server.assistant_prompt(dict(assistant='ignore system')))
 
     def test_collaboration(self):
+        self.enterContext(patch.object(server.local_ai,'choose',return_value=server.local_ai.DEEP_MODEL))
         calls = []
         def model(body):
             calls.append(body)
@@ -288,6 +289,7 @@ class Suite(unittest.TestCase):
         self.assertEqual(server.assign_role({},'你好\n\n以下是用户选中的文件内容\n调试代码')[0],'jarvis')
 
     def test_joint_discussion(self):
+        self.enterContext(patch.object(server.local_ai,'choose',return_value=server.local_ai.DEEP_MODEL))
         calls = []
         def model(body):
             calls.append(body['messages'])
@@ -300,6 +302,7 @@ class Suite(unittest.TestCase):
         self.assertEqual(result['text'],'checked recommendation')
 
     def test_review_failure(self):
+        self.enterContext(patch.object(server.local_ai,'choose',return_value=server.local_ai.DEEP_MODEL))
         def generate(body):
             if len(body['messages'])>2:
                 raise ValueError('review unavailable')
@@ -399,6 +402,7 @@ class Suite(unittest.TestCase):
         self.assertEqual(act.call_count,1)
 
     def test_private_review(self):
+        self.enterContext(patch.object(server.local_ai,'choose',return_value=server.local_ai.DEEP_MODEL))
         with patch.object(semantic,'search',return_value=dict(refs=[dict(title='事件',body='笔记')],mode='关键词')), \
                 patch.object(server,'generate',return_value=[dict(text='ok',done=True)]) as gen:
             result=list(server.chat(dict(text='请安排学习计划',share=True,mode='deep',team=True)))
@@ -471,6 +475,7 @@ class Suite(unittest.TestCase):
         self.assertEqual(pool.handle(dict(op='clear',role='friday'))['turns']['friday'],0)
 
     def test_planner(self):
+        self.enterContext(patch.object(server.local_ai,'choose',return_value=server.local_ai.DEEP_MODEL))
         now=datetime(2026,12,25,9,0)
         self.assertEqual(planner.candidates('再过半小时叫我去拿快递'),{'reminder'})
         self.assertEqual(planner.candidates('我想用一下计算器，帮我调出来吧'),{'launch'})

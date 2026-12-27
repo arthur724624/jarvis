@@ -9,12 +9,18 @@ for key in list(os.environ):
     if key.startswith(('JARVIS_', 'ANTHROPIC_', 'OLLAMA_', 'GOOGLE_ROUTES_')):
         os.environ.pop(key)
 bootstrap="""
-import runpy,threading,http.server,pathlib,sentinel,companion,local_ai
+import runpy,threading,http.server,pathlib,sentinel,companion,local_ai,time
+activate=http.server.ThreadingHTTPServer.server_activate
+def signal_ready(self):
+    activate(self)
+    pathlib.Path('listen').write_text(str(time.perf_counter()))
+http.server.ThreadingHTTPServer.server_activate=signal_ready
 sentinel.AVAILABLE=False
 local_ai.installed=lambda:None
 companion.Companion.check=lambda *a:[]
 serve=http.server.ThreadingHTTPServer.serve_forever
 def run(self,**kwargs):
+    pathlib.Path('serve').write_text(str(time.perf_counter()))
     def monitor():
         while not pathlib.Path('stop').exists():
             threading.Event().wait(.01)
@@ -56,7 +62,8 @@ def launch(port):
     return subprocess.Popen([sys.executable,'-B','-c',bootstrap,'--no-browser','--port',str(port)],
                             cwd=folder,stdout=subprocess.DEVNULL)
 
-timings={k:[] for k in ('cold_http','warm_intent','shutdown','preview')}
+profile='--profile' in sys.argv
+timings={k:[] for k in ('listen','serve','cold_http','warm_intent','shutdown','preview')}
 def mark(k,t):
     timings[k].append(round((clock()-t)*1000,2))
 
@@ -64,13 +71,19 @@ with tempfile.TemporaryDirectory() as folder:
     for src in [*root.glob('*.py'),root/'index.html',root/'tools'/'soak.py']:
         shutil.copy(src,folder)
     stop=Path(folder)/'stop'
-    for _ in range(3):
+    for _ in range(20 if profile else 3):
+        for name in ('listen','serve'):
+            (Path(folder)/name).unlink(missing_ok=True)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))
             port=sock.getsockname()[1]
         t=clock()
         with launch(port) as child:
             try:
+                # Connecting before Windows bind can add a TCP retransmit unrelated to bootstrap.
+                while not (Path(folder)/'listen').exists():
+                    assert child.poll() is None and clock()-t<12
+                    time.sleep(.005)
                 while True:
                     try:
                         assert call(port)==(root/'index.html').read_bytes()
@@ -78,13 +91,15 @@ with tempfile.TemporaryDirectory() as folder:
                     except OSError:
                         assert child.poll() is None and clock()-t<12
                 mark('cold_http',t)
-                if '--single' not in sys.argv:
+                for name in ('listen','serve'):
+                    timings[name].append(round((float((Path(folder)/name).read_text())-t)*1000,2))
+                if '--single' not in sys.argv and not profile:
                     assert duplicate_exit(port)==0
-                for i in range(10):
+                for i in range(2 if profile else 10):
                     t=clock()
                     json.loads(call(port,'/intent',{'text':'查看电脑性能'}))
                     mark('warm_intent',t)
-                for i in range(10):
+                for i in range(2 if profile else 10):
                     t=clock()
                     p=json.loads(call(port,'/deadline',{'op':'preview','text':'明天下午三点前要交报告，还要做45分钟，帮我安排并提醒'}))
                     assert p['id']
@@ -107,4 +122,5 @@ with tempfile.TemporaryDirectory() as folder:
         other.shutdown()
 for name,rows in timings.items():
     rows.sort()
-    print(name,'n',len(rows),'p50/p95 ms',rows[(len(rows)-1)//2],rows[int(.95*len(rows)-.001)])
+    import statistics
+    print(name,'n',len(rows),'p50/p95/max ms',round(statistics.median(rows),2),rows[int(.95*len(rows)-.001)],rows[-1])

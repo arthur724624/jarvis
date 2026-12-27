@@ -53,6 +53,22 @@ def recall():
             leaks+=sum(r['location']!=role or r['title']!=p for r in refs)
         print('Exact lexical recall@3',hits,'/',cases,'out of scope',leaks)
         assert hits==cases and not leaks
+        concepts=[('学费','tuition','yuran'),('截止','deadline','tarikh akhir'),('通勤','commute','perjalanan'),
+                  ('教室','classroom','bilik kuliah'),('作业','assignment','tugasan'),('考试','exam','peperiksaan')]
+        hits=leaks=cases=0
+        for lang in range(3):
+            project='learn'+str(lang)
+            server.modify(dict(op='add',items=[dict(kind='memory',title=group[lang],category='project',owner=role,
+                               project=project) for group,role in product(concepts,roles)]))
+            for group,role in product(concepts,roles):
+                for query in group:
+                    if query==group[lang]:continue
+                    cases+=1
+                    refs=semantic.search(server.connect,'memory',query,3,role,project)['refs']
+                    hits+=any(r['body']==group[lang] for r in refs)
+                    leaks+=sum(r['location']!=role or r['title']!=project for r in refs)
+        print('Cross-language lexical recall@3',hits,'/',cases,'out of scope',leaks)
+        assert hits==cases and not leaks
 
 def deadlines():
     """Independent minute-grid oracle. Parameter variation, not user scenarios."""

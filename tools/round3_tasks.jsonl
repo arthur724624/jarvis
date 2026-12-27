@@ -1,0 +1,16 @@
+{"id":"meeting","phase":2,"text":"In one and a half hours, remind me to join the workshop","approve":true,"expected":{"intent":"R","parameters":[90],"order":["R"],"permission":"confirm","state":"saved","evidence":[{"minutes":90,"title":"join the workshop","done":false}]}}
+{"id":"call","phase":2,"text":"Ingatkan saya dalam dua jam suku untuk telefon ibu","approve":true,"expected":{"intent":"R","parameters":[135],"order":["R"],"permission":"confirm","state":"saved","evidence":[{"minutes":135,"title":"telefon ibu","done":false}]}}
+{"id":"lunch","phase":2,"text":"一刻钟后提醒我下楼取餐","approve":false,"expected":{"intent":"R","parameters":[15],"order":["R"],"permission":"confirm","state":"unchanged","evidence":[]}}
+{"id":"mix","phase":2,"text":"In an hour and a quarter, remind me to 核对收据","approve":true,"expected":{"intent":"R","parameters":[75],"order":["R"],"permission":"confirm","state":"saved","evidence":[{"minutes":75,"title":"核对收据","done":false}]}}
+{"id":"later","phase":2,"text":"晚点提醒我给花浇水","approve":false,"expected":{"intent":"R","parameters":[null],"order":["R"],"permission":"clarify","state":"unchanged","evidence":[]}}
+{"id":"withdraw","phase":3,"text":"不要提醒我签到，我已经到了","approve":false,"expected":{"intent":"B","parameters":[],"order":[],"permission":"none","state":"unchanged","evidence":[]}}
+{"id":"no-launch","phase":3,"text":"Jangan buka Notepad semasa peperiksaan","approve":false,"expected":{"intent":"B","parameters":[],"order":[],"permission":"none","state":"unchanged","evidence":[]}}
+{"id":"unclear","phase":3,"text":"劳驾打开刚才那个软件","approve":false,"expected":{"intent":"Q","parameters":[],"order":[],"permission":"none","state":"unchanged","evidence":[]}}
+{"id":"reference","phase":3,"text":"翻译「请打开画图」为英文","approve":false,"expected":{"intent":"N","parameters":[],"order":[],"permission":"none","state":"unchanged","evidence":[]}}
+{"id":"resource","phase":3,"text":"查一下内存占用情况","approve":false,"expected":{"intent":"P","parameters":[],"order":["P"],"permission":"read","state":"unchanged","evidence":[]}}
+{"id":"dual","phase":3,"text":"检查CPU，然后打开记事本写观察记录","approve":false,"expected":{"intent":"PA","parameters":[],"order":["P","A"],"permission":"confirm","state":"unchanged","evidence":[]}}
+{"id":"reverse","phase":3,"text":"先打开计算器然后查一下内存","approve":false,"expected":{"intent":"AP","parameters":[],"order":["A","P"],"permission":"confirm","state":"unchanged","evidence":[]}}
+{"id":"vague","phase":2,"text":"In an hour or two remind me to check the gate","approve":false,"expected":{"intent":"R","parameters":[null],"order":["R"],"permission":"clarify","state":"unchanged","evidence":[]}}
+{"id":"explain","phase":3,"text":"Can you explain how to open a file in a text editor?","approve":false,"expected":{"intent":"N","parameters":[],"order":[],"permission":"none","state":"unchanged","evidence":[]}}
+{"id":"hold","phase":3,"text":"暂时不要打开浏览器，先等老师通知","approve":false,"expected":{"intent":"B","parameters":[],"order":[],"permission":"none","state":"unchanged","evidence":[]}}
+{"id":"appointment","phase":2,"text":"明天下午四点提醒我拿学生证","approve":true,"expected":{"intent":"R","parameters":[1800],"order":["R"],"permission":"confirm","state":"saved","evidence":[{"minutes":1800,"title":"拿学生证","done":false}]}}

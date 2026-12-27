@@ -97,9 +97,27 @@ def setup(db):
     db.execute("""CREATE TABLE IF NOT EXISTS step_links_v1(
         task TEXT, position INTEGER, opid TEXT, PRIMARY KEY(task,position))""")
     db.execute("""CREATE TABLE IF NOT EXISTS stopped_v1(task TEXT PRIMARY KEY, stamp INTEGER)""")
-    db.execute("""UPDATE operations_v1 SET state='reconciled' WHERE state='committed' AND EXISTS(
-        SELECT 1 FROM entries WHERE kind='task' AND entries.id=operations_v1.entry
-        AND entries.due=operations_v1.due)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS effect_receipts(
+        opid TEXT PRIMARY KEY, version INTEGER NOT NULL, target BLOB NOT NULL)""")
+    # Legacy deadline records did not store the actual title digest separately.
+    # A matching row number and clock alone are insufficient evidence.
+    for key,version,target,title,due,done,*fields in db.execute("""SELECT o.opid,r.version,r.target,e.title,e.due,e.done,
+          e.progress,e.effort,e.travel,e.buffer
+          FROM operations_v1 o LEFT JOIN effect_receipts r ON o.opid=r.opid
+          LEFT JOIN entries e ON o.entry=e.id AND e.kind='task' AND o.due=e.due
+          WHERE o.state='committed'""").fetchall():
+        expected=[title,due,False]+(fields if version==2 else [])
+        valid=version in (1,2) and title and done==0 and target==Permits.fingerprint('entry',expected)
+        db.execute("UPDATE operations_v1 SET state=? WHERE opid=?",('reconciled' if valid else 'unknown',key))
+
+
+def receipt(db,key,title,due,fields=(0,0,0,0)):
+    db.execute('INSERT INTO effect_receipts VALUES(?,2,?)',(key,Permits.fingerprint('entry',[title,due,False,*fields])))
+
+
+def require_resolved(db,digest):
+    if db.execute("SELECT 1 FROM operations_v1 WHERE state='unknown' AND digest=?",(digest,)).fetchone():
+        raise ValueError('存在未核实记录，请先查看待办和操作状态，不要重复写入。')
 
 
 def task_key(task):
@@ -126,15 +144,42 @@ def link(db,task,position,key):
 
 
 def effect_digest(route,payload):
-    return Permits.fingerprint(route,{k:v for k,v in payload.items() if k not in ('task','position','ticket')})
+    body={k:v for k,v in payload.items() if k not in ('task','position','ticket')}
+    if route=='action' and isinstance(body.get('name'),str) and body['name'].startswith('light:'):
+        parts=body['name'].split(':')
+        if len(parts)==3:
+            return effect_digest('home',dict(device=parts[1],op=parts[2],confirmed=True))
+    if route=='home' and body.get('level') is None:
+        body.pop('level',None)
+    return Permits.fingerprint(route,body)
+
+
+def effect_keys(route,payload):
+    """Also find pre-upgrade light and null-brightness journal entries."""
+    keys={effect_digest(route,payload)}
+    if route=='action' and str(payload.get('name','')).startswith('light:'):
+        parts=payload['name'].split(':')
+        if len(parts)==3:
+            return effect_keys('home',dict(device=parts[1],op=parts[2],confirmed=True))
+    if route=='home' and payload.get('level') is None and isinstance(payload.get('device'),str):
+        op,device=payload.get('op'),payload['device']
+        keys.add(Permits.fingerprint('home',dict(op=op,device=device,level=None,confirmed=True)))
+        keys.add(Permits.fingerprint('action',dict(name=f'light:{device}:{op}',confirmed=True)))
+    return keys
+
+
+def uncertain(db,route,payload):
+    for digest in effect_keys(route,payload):
+        row=db.execute("SELECT opid FROM operations_v1 WHERE digest=? AND state='unknown'",(digest,)).fetchone()
+        if row:
+            return row
 
 
 def unresolved(connect,route,payload,ack=None):
     if not isinstance(payload,dict):
         raise ValueError('操作内容无效。')
-    digest=effect_digest(route,payload)
     with closing(connect()) as db,db:
-        row=db.execute("SELECT opid FROM operations_v1 WHERE digest=? AND state='unknown'",(digest,)).fetchone()
+        row=uncertain(db,route,payload)
         if not row:
             return None
         if row[0]!=ack:
@@ -146,6 +191,30 @@ def unresolved(connect,route,payload,ack=None):
 
 
 active=set()
+
+
+def review(connect,data):
+    """Local, explicit acknowledgement only. No callback or execution path."""
+    with closing(connect()) as db,db:
+        if 'ack' in data:
+            key=data['ack']
+            if data.get('confirmed') is not True or not isinstance(key,str) or not re.fullmatch('[a-f0-9]{64}',key):
+                raise ValueError('请先人工核对结果。')
+            db.execute('BEGIN IMMEDIATE')
+            if key in active or not db.execute("""UPDATE operations_v1 SET state='acknowledged'
+                    WHERE opid=? AND state='unknown'""",(key,)).rowcount:
+                raise ValueError('状态已变化或仍在执行，请刷新。')
+        return dict(items=[dict(id=k,route=r,created=stamp(t),due=stamp(d) if d else None,entry=entry)
+                           for k,r,t,d,entry in db.execute("""SELECT opid,route,created,due,entry FROM operations_v1
+                           WHERE state='unknown' ORDER BY created DESC LIMIT 50""") if k not in active])
+
+
+def study_write(connect,body,expiry,fn):
+    permit=Permits()
+    key=permit.issue('home',body)
+    _,fingerprint=permit.pending[key]
+    permit.pending[key]=(expiry,fingerprint)
+    return execute(connect,permit,'home',dict(body,ticket=key),fn)
 
 
 def execute(connect,permits,route,data,fn):
@@ -164,8 +233,7 @@ def _execute(connect,key,expires,fingerprint,route,data,fn):
         db.execute('BEGIN IMMEDIATE')
         if expires<=time.monotonic():
             raise ValueError('授权已过期。')
-        if db.execute("SELECT 1 FROM operations_v1 WHERE opid=? OR (digest=? AND state='unknown')",
-                      (key,fingerprint)).fetchone():
+        if db.execute("SELECT 1 FROM operations_v1 WHERE opid=?",(key,)).fetchone() or uncertain(db,route,data):
             raise ValueError('存在未核实的操作，请先在诊断中核对，禁止重复执行。')
         link(db,data.get('task'),data.get('position'),key)
         db.execute("INSERT INTO operations_v1 VALUES(?,?,?,?,'unknown',NULL,NULL,?)",
@@ -174,8 +242,15 @@ def _execute(connect,key,expires,fingerprint,route,data,fn):
         with closing(connect()) as db,db:
             db.execute("UPDATE operations_v1 SET state='expired' WHERE opid=?",(key,))
         raise ValueError('授权已过期。')
+    if data.get('task') is not None:
+        with closing(connect()) as db,db:
+            stopped=db.execute('SELECT 1 FROM stopped_v1 WHERE task=?',(task_key(data['task']),)).fetchone()
+            if stopped:
+                db.execute("UPDATE operations_v1 SET state='cancelled' WHERE opid=?",(key,))
+        if stopped:
+            raise ValueError('任务已停止。')
     result=fn(data)
-    state='verified' if result.get('verified') is True else 'sent'
+    state='verified' if result.get('verified') is True else 'unknown' if route=='home' or result.get('verified') is False else 'sent'
     with closing(connect()) as db,db:
         db.execute("UPDATE operations_v1 SET state=? WHERE opid=?",(state,key))
     return result
@@ -211,9 +286,13 @@ class Book:
         if not isinstance(operation,str) or not re.fullmatch(r'[0-9a-f]{32}',operation):
             raise ValueError('无效的操作编号。')
         key=hashlib.sha256(operation.encode()).hexdigest()
-        digest=Permits.fingerprint('reminder',[title,due])
+        fields=[item.get(k,0) for k in ('progress','effort','travel','buffer')]
+        if any(type(v) is not int or not 0<=v<=limit for v,limit in zip(fields,(100,30000,1440,240))):
+            raise ValueError('请核对进度、工时和通勤。')
+        digest=Permits.fingerprint('reminder',[title,due]+(fields if any(fields) else []))
         with closing(self.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
+            require_resolved(db,digest)
             old=db.execute("SELECT digest,entry FROM operations_v1 WHERE opid=?",(key,)).fetchone()
             if old:
                 if old[0]!=digest:
@@ -223,12 +302,16 @@ class Book:
                 if due<=time.time() or (expiry is not None and time.monotonic()>=expiry):
                     raise ValueError('提醒或确认时间已过。')
                 link(db,task,position,key)
-                present=db.execute("SELECT id FROM entries WHERE kind='task' AND title=? AND due=? AND done=0",(title,due)).fetchone()
-                ident=present[0] if present else db.execute("INSERT INTO entries(kind,title,due) VALUES('task',?,?)",(title,due)).lastrowid
+                receipt(db,key,title,due,fields)
+                present=db.execute("SELECT id,progress,effort,travel,buffer FROM entries WHERE kind='task' AND title=? AND due=? AND done=0",(title,due)).fetchone()
+                if present and list(present[1:])!=fields:
+                    raise ValueError('已有同名同时间提醒，但安排不同，请在待办中核对。')
+                ident=present[0] if present else db.execute("""INSERT INTO entries(kind,title,due,progress,effort,travel,buffer)
+                    VALUES('task',?,?,?,?,?,?)""",(title,due,*fields)).lastrowid
                 expires=int(time.time()+expiry-time.monotonic()) if expiry is not None else None
                 db.execute("INSERT INTO operations_v1 VALUES(?,'reminder',?,?,'committed',?,?,?)",
                            (key,digest,expires,ident,due,int(time.time())))
-        self.verify(ident,title,due)
+        self.verify(ident,title,due,fields)
         with closing(self.connect()) as db,db:
             db.execute("UPDATE operations_v1 SET state='verified' WHERE opid=?",(key,))
         return dict(text='已核对提醒。')
@@ -239,6 +322,7 @@ class Book:
             now=datetime.now(KL)
             title,deadline,minutes=parse(text,now)
             digest=Permits.fingerprint('deadline',[title,deadline,minutes])
+            require_resolved(db,digest)
             if db.execute("""SELECT 1 FROM operations_v1 o JOIN entries e ON e.id=o.entry
                     WHERE o.digest=? AND e.title=? AND e.due=o.due AND e.kind='task'""",(digest,title)).fetchone():
                 return dict(text='已有相同提醒，不重复创建。')
@@ -272,8 +356,10 @@ class Book:
                 if time.monotonic()>=expiry:
                     raise ValueError('确认已过期。')
                 self.free(db,due,end)
-                ident=db.execute("INSERT INTO entries(kind,title,due) VALUES('task',?,?)",(title,due)).lastrowid
+                require_resolved(db,digest)
                 opid=hashlib.sha256(key.encode()).hexdigest()
+                receipt(db,opid,title,due)
+                ident=db.execute("INSERT INTO entries(kind,title,due) VALUES('task',?,?)",(title,due)).lastrowid
                 db.execute("INSERT INTO operations_v1 VALUES(?,'deadline',?,?,'committed',?,?,?)",
                            (opid,digest,int(time.time()+expiry-time.monotonic()),ident,due,int(time.time())))
             result=self.verify(ident,title,due)
@@ -281,9 +367,9 @@ class Book:
                 db.execute("UPDATE operations_v1 SET state='verified' WHERE opid=?",(opid,))
             return result
 
-    def verify(self,ident,title,due):
+    def verify(self,ident,title,due,fields=(0,0,0,0)):
         with closing(self.connect()) as db:
-            row=db.execute("SELECT title,due FROM entries WHERE id=? AND kind='task'",(ident,)).fetchone()
-            if not row or tuple(row)!=(title,due):
+            row=db.execute("SELECT title,due,progress,effort,travel,buffer FROM entries WHERE id=? AND kind='task' AND done=0",(ident,)).fetchone()
+            if not row or tuple(row)!=(title,due,*fields):
                 raise ValueError('结果未知，请检查待办，不要重试。')
         return dict(text=f'已添加并读回核对开始提醒 · {title} · {stamp(due)} Asia/Kuala_Lumpur。')

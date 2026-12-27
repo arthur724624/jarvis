@@ -14,7 +14,10 @@ await p.addInitScript(()=>{
  navigator.mediaDevices.getDisplayMedia=async()=>{
    const c=document.createElement('canvas');c.width=640;c.height=360;
    const g=c.getContext('2d');window.paint=()=>{g.fillStyle='white';g.fillRect(0,0,640,360);g.fillStyle='blue';g.font='45px sans-serif';g.fillText('TEST 123',150,140)};
-   const s=window.screenFixture=c.captureStream(4);setTimeout(window.paint,100);return s;
+   const s=window.screenFixture=c.captureStream(4),t=s.getVideoTracks()[0];
+   Object.defineProperty(t,'label',{value:'Synthetic editor'});
+   t.getSettings=()=>({displaySurface:window.surfaceFixture||'window'});
+   setTimeout(window.paint,100);return s;
  };
 });
 for(const endpoint of ['desktop','action','entries','encrypt'])await p.route('**/'+endpoint,route=>{errors.push(endpoint);return route.abort()});
@@ -47,9 +50,29 @@ if(process.argv.includes('--vision')){
  await p.click('#pauseFrame');assert.equal(await p.locator('#overlay').evaluate(e=>e.width),0);
  await p.evaluate(()=>screenFixture.getVideoTracks()[0].stop());
  await p.locator('#camera').waitFor({state:'hidden'});assert.deepEqual(errors,[]);
+ await send('持续监测报错');await btn('持续监测报错').click();
+ await p.locator('#camera').waitFor({state:'visible'});
+ await p.evaluate(()=>window.surfaceFixture='monitor');
+ await p.locator('#camera').waitFor({state:'hidden'});
+ assert(await p.evaluate(()=>screenFixture.getTracks().every(t=>t.readyState==='ended')));
+ await send('持续监测报错');await btn('持续监测报错').click();
+ await p.waitForFunction(()=>screenFixture.getTracks().every(t=>t.readyState==='ended'));
+ assert.deepEqual(errors,[]);
  await browser.close();console.log('OCR single call on unchanged frame PASS');process.exit(0);
 }
 if(process.argv.includes('--smoke')){
+ await p.route('https://*.open-meteo.com/**',r=>r.abort('timedout'));
+ await p.locator('#weatherTile').click();
+ await p.getByText('点击重试',{exact:true}).waitFor();
+ assert.equal(await p.getAttribute('#weatherTile','title'),'未取得最新天气');
+ const now=Date.now();
+ await p.route('**/chat',r=>{errors.push('unexpected model call');return r.abort()});
+ await send('In an hour and a quarter, remind me to 提交报告.');
+ await p.locator('#editor').waitFor();
+ assert.equal(await p.inputValue('#title'),'提交报告');
+ const planned=Date.parse(await p.inputValue('#due'));
+ assert(Math.abs(planned-now-75*60000)<10000);
+ await btn('取消').click();await p.waitForTimeout(160);
  assert.deepEqual(errors,[]);await browser.close();console.log('Deadline preview and cancellation PASS');process.exit(0);
 }
 if(process.argv.includes('--round2')){
@@ -60,6 +83,25 @@ if(process.argv.includes('--round2')){
  await tab.locator('#memories').getByText(/Never exported/).waitFor();
  await p.bringToFront();
  await p.unroute('**/entries');
+ await send('Remind me in one and a half hours to pack supplies');
+ await p.locator('#editor summary').click();
+ await p.fill('#editor [name=effort]','55');
+ const saved=p.waitForRequest(r=>r.url()===url+'entries'&&r.postDataJSON().op==='reminder');
+ await p.click('#editor .primary');
+ const payload=(await saved).postDataJSON();
+ await p.locator('#modal').waitFor({state:'hidden'});
+ const repeated=await p.request.post(url+'entries',{headers:{Origin:url.slice(0,-1),'X-Jarvis':'1'},data:payload});
+ assert.equal(repeated.status(),200);
+ const identical=(await repeated.json()).filter(x=>x.title==='pack supplies');
+ assert.equal(identical.length,1);assert.equal(identical[0].effort,55);
+ await p.locator('#memories button').first().click();
+ await p.fill('#title','temporary correction');
+ await p.locator('#editor input[type=checkbox]').last().check();
+ await p.click('#editor .primary');
+ await tab.locator('#memories').getByText(/temporary correction/).waitFor();
+ await p.locator('#memories button').first().click();
+ await btn('撤销上次修订').click();
+ await tab.locator('#memories').getByText(/Never exported/).waitFor();
  await p.locator('#memories button').first().click();
  await p.fill('#title','Tuition per year');
  await p.click('#editor .primary');

@@ -27,6 +27,23 @@ def process_stats():
 
 
 def sample(httpd,stats):
+    import planner, missions, dispatch
+    from datetime import datetime
+    now=datetime.now()
+    due=planner.explicit_time('in one and a half hours',now)
+    if due!=int(now.timestamp())+5400:
+        raise RuntimeError('time parse')
+    preview=dispatch.Book(server.connect)
+    ticket=preview.preview('明天下午三点前要交报告，还要做45分钟，帮我安排并提醒')
+    preview.cancel(ticket['id'])
+    if preview.pending or server.pulse.diagnostic()['queued']:
+        raise RuntimeError('queue or permit')
+    job=dict(status='running',log=[],text='smoke')
+    def read(): return 'read'
+    def no_replay(): raise RuntimeError('replayed')
+    for fn in (read,no_replay):
+        if missions.checkpoint(job,'health','smoke',fn,lambda row:None)!='read':
+            raise RuntimeError('checkpoint')
     port=httpd.server_port
     with closing(http.client.HTTPConnection('127.0.0.1',port,timeout=4)) as client:
         client.request('POST','/intent',json.dumps({'text':'检查内存'}),
@@ -50,8 +67,13 @@ def run(args):
     stats=dict(active=0,unobserved=0,downtime=0,checks=0,failures=0,duplicates=0,restarts=0)
     if args.resume:
         with path.open('rb') as f:
-            from collections import deque
-            last=json.loads(deque(f,1)[0])
+            last=None
+            for line in f:
+                if not line.endswith(b'\n'):
+                    raise SystemExit('Incomplete final sample, preserve log and inspect before resuming')
+                last=json.loads(line)
+            if not last or last['failures'] or last['duplicates']:
+                raise SystemExit('No healthy sample to resume')
         for k in stats:
             stats[k]=last[k]
         stats['restarts']+=1
@@ -81,7 +103,7 @@ def run(args):
                     delta=now-last
                     last=now
                     prior=stats['active']
-                    if delta>period+5:
+                    if not ok or delta>period+5:
                         stats['unobserved']+=delta
                     elif ok:
                         stats['active']+=delta

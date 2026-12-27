@@ -1,10 +1,31 @@
 """Run in the optional voice venv. Uses generated audio only, no device I/O."""
 import unittest
 import importlib.util
+from unittest.mock import Mock,patch
 
 
 @unittest.skipUnless(importlib.util.find_spec('livekit') and importlib.util.find_spec('sherpa_onnx'),'voice environment required')
 class VoiceTest(unittest.TestCase):
+    def test_render_queue(self):
+        import duplex,numpy as np
+        with patch.object(duplex.threading,'Thread'):
+            player=duplex.Player()
+        player.speak('First!Second?')
+        self.assertEqual(player.pending,2)
+        player.samples.append(np.array([5,6],dtype=np.int16))
+        block=np.ones((160,1),dtype=np.int16)
+        player.play(block)
+        self.assertEqual(list(block[:3,0]),[5,6,0])
+        player.clear()
+        player.play(block)
+        self.assertFalse(block.any())
+        self.assertFalse(player.busy())
+        self.assertEqual([duplex.window(s) for s in ('确认','需要吗？','收到')],[16,20,12])
+        with patch.object(duplex.sd,'default',Mock(device=[1,2])) as defaults:
+            route=duplex.audio_route()
+            defaults.device=[3,2]
+            self.assertNotEqual(route,duplex.audio_route())
+
     def test_clear_and_language(self):
         from unittest.mock import Mock,patch
         import duplex,local_speech,voice_worker

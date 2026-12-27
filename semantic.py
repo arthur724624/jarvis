@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 import knowledge
 import local_ai
+import pulse
 
 LOCK = threading.Lock()
 BATCH = 24
@@ -25,7 +26,7 @@ def setup(db):
 
 def embed(texts):
     body=dict(model=local_ai.EMBED_MODEL,input=texts,keep_alive=0,options=dict(num_ctx=2048))
-    with local_ai.endpoint('/api/embed',body,timeout=150) as response:
+    with pulse.slot(local_ai.EMBED_MODEL),local_ai.endpoint('/api/embed',body,timeout=150) as response:
         values=json.load(response)['embeddings']
     if len(values)!=len(texts):
         raise ValueError('向量条数不一致')
@@ -113,9 +114,11 @@ def _search(connect,scope,question='',limit=3,role=None,project=None):
                 lexical=knowledge.retrieve(connect,question,None if scope=='all' else scope)
             else:
                 words=set(knowledge.tokens(question))
-                for terms in ('tuition 学费 教育费','deadline 截止 到期','commute 通勤 路程'):
-                    if any(t in question.lower() for t in terms.split()):
-                        words.update(knowledge.tokens(terms))
+                for group in (('tuition','学费','教育费','yuran'),('deadline','截止','到期','tarikh akhir'),
+                              ('commute','通勤','路程','perjalanan'),('classroom','课室','教室','bilik kuliah'),
+                              ('assignment','作业','功课','tugasan'),('exam','考试','测验','peperiksaan')):
+                    if any(t in question.lower() for t in group):
+                        words.update(knowledge.tokens(' '.join(group)))
                 scored=[(len(words.intersection(knowledge.tokens(r['body']))),r) for r in rows]
                 lexical=[dict(r) for n,r in sorted(scored,key=lambda x:-x[0]) if n][:limit]
         key=lambda r:(r['title'],r['location'],r['body'])

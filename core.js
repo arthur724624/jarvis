@@ -1,12 +1,14 @@
 // Software 3D projection keeps the dashboard independent of WebGL and CDNs.
 const c=document.querySelector('#core'), g=c.getContext('2d'), tau=Math.PI*2;
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
+let reduced=motion.matches,dirty=true,raf=0,timer=0;
 const names=['SYNAPSE','TORUS KNOT','ICOSPHERE','CRYSTAL','ARC RING'];
 let index=0, imported=[], points=[], angle=0, pitch=.32, zoom=1, auto=!reduced, drag, phase=0, last=0;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let level=0,quietSince=0;
 const meter=document.getElementById('micLevel');
 function build(){
+  dirty=true;
   points=[];
   if(index===5) points=imported;
   else if(index===0||index===2){
@@ -42,16 +44,33 @@ function arc(r,a,b,color,w=1){
   g.beginPath();g.arc(0,0,r,a,b);g.strokeStyle=color;g.lineWidth=w;g.stroke();
 }
 function frame(now){
-  requestAnimationFrame(frame);
-  if(!document.hidden)renderCore(now);
+  raf=0;
+  if(document.hidden||document.body.classList.contains('sleep'))return;
+  renderCore(now);
+  const mode=document.documentElement.dataset.display;
+  if(!drag&&(mode==='still'||reduced))return;
+  const delay=drag?0:mode==='eco'?105:now-quietSince>1800?52:16;
+  timer=setTimeout(()=>{timer=0;raf=requestAnimationFrame(frame)},delay);
 }
+function invalidate(){
+  dirty=true;
+  clearTimeout(timer);
+  if(!raf)raf=requestAnimationFrame(frame);
+}
+motion.addEventListener('change',()=>{reduced=motion.matches;invalidate()});
+document.addEventListener('visibilitychange',invalidate);
+new ResizeObserver(invalidate).observe(c);
+const changes=new MutationObserver(invalidate);
+changes.observe(document.body,{attributes:true,attributeFilter:['class']});
+changes.observe(document.documentElement,{attributes:true,attributeFilter:['data-display','data-assistant']});
 export function renderCore(now){
   const active=document.body.matches('.busy,.listening,.speaking')||drag;
   if(active)quietSince=now;
-  const idle=now-quietSince>12000;
+  const idle=now-quietSince>1800;
   const mode=document.documentElement.dataset.display,eco=mode==='eco',still=mode==='still'||reduced;
-  if(document.body.classList.contains('sleep')||now-last<(drag?32:still?400:eco?125:idle?80:32))return;
-  const d=Math.min(65,now-last); last=now;
+  if(document.body.classList.contains('sleep')||(!dirty&&!drag&&(still||now-last<12)))return;
+  dirty=false;
+  const d=Math.min(160,now-last); last=now;
   if(auto&&!drag&&!still){angle+=d*.00028;phase+=d*.00032}
   if(still)now=0;
   const w=c.clientWidth,h=c.clientHeight,p=Math.min(eco?1:2,devicePixelRatio);
@@ -104,7 +123,7 @@ export function renderCore(now){
   for(let k=0;k<points.length;k+=stride){
     const [x,y,z,lit]=points[k];
     const x1=x*ca-z*sa,z1=x*sa+z*ca,y1=y*cp-z1*sp,z2=y*sp+z1*cp;
-    const response=reduced?1:1+level*.095*(1+Math.cos(y*8+phase*19));
+    const response=still||level<.001?1:1+level*.095*(1+Math.cos(y*8+phase*19));
     const perspective=response*size/(1.06-.2*z2),s=scale*(lit?2.15:1.34)*(.94+z2*.35);
     g.globalAlpha=clamp(.49+.45*z2+(lit?.25:0),.1,1);
     g.fillRect(x1*perspective,y1*perspective,s,s);
@@ -131,6 +150,7 @@ export function renderCore(now){
   }
 }
 export function control(op,x=0,y=0){
+  invalidate();
   if(op==='next'||op==='previous'){index=(index+(op==='next'?1:names.length-1))%names.length;zoom=1;build()}
   if(op==='spin')auto=!auto;
   if(op==='play')auto=true;
@@ -152,7 +172,7 @@ export function loadModel(text,name){
   const r=vertices.reduce((a,b)=>Math.max(a,Math.hypot(...b.map((v,i)=>v-avg[i]))),0);
   if(!Number.isFinite(r)||r===0)throw Error('模型大小无效。');
   imported=vertices.filter((_,i)=>i%Math.ceil(vertices.length/14000)===0).map(v=>v.map((n,i)=>(n-avg[i])/r));
-  names[5]=name;index=5;zoom=1;build();
+  names[5]=name;index=5;zoom=1;build();invalidate();
 }
 c.onpointerdown=e=>{drag=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};
 c.onpointermove=e=>{if(drag){control('rotate',(e.clientX-drag[0])*.012,(e.clientY-drag[1])*.012);drag=[e.clientX,e.clientY]}};
@@ -163,4 +183,4 @@ c.onkeydown=e=>{
   const v={ArrowUp:[0,-.15],ArrowDown:[0,.15],ArrowLeft:[-.15,0],ArrowRight:[.15,0]}[e.key];
   if(v){e.preventDefault();control('rotate',...v)}
 };
-build();requestAnimationFrame(frame);
+build();invalidate();

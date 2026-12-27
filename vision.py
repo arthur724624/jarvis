@@ -53,6 +53,9 @@ def ocr(raw,lang):
         data=json.loads(result.stdout.decode('utf-8-sig'))
     except (OSError,ValueError,subprocess.SubprocessError) as exc:
         raise ValueError('本机文字识别不可用，请检查 Windows OCR 语言包。') from exc
+    if not isinstance(data,dict) or not isinstance(data.get('lines'),list):
+        raise ValueError('文字识别未返回有效结果。')
+    data['lines']=[r for r in data['lines'] if isinstance(r,dict) and isinstance(r.get('text'),str)]
     for row in data['lines']:
         row['error']=bool(ERROR.search(row['text']))
     return data
@@ -102,8 +105,10 @@ def detect(image,cv,np):
 def visible(lines,width,height):
     seen=set()
     for row in lines:
+        if not isinstance(row,dict) or not isinstance(row.get('text'),str):
+            continue
         box=row.get('box',[])
-        if len(box)!=4 or not all(type(v) in (int,float) for v in box):
+        if not isinstance(box,(list,tuple)) or len(box)!=4 or not all(type(v) in (int,float) for v in box):
             continue
         x,y,r,b=box
         text=row['text'].strip()

@@ -168,6 +168,11 @@ def friday_call(text):
     return bool(re.fullmatch(r'\s*(?:hey[,\s]+friday|(?:嘿[，,\s]*)?[弗芙]莱[迪蒂])[，。!！?？,.\s]*',text,re.I))
 
 
+def audio_route():
+    # Only compare device IDs in memory. Never log or retain device labels.
+    return tuple(sd.default.device)
+
+
 def run(wake,stt,vad,emit,lift,wake_score,dual=False):
     identity=Identity() if PROFILE.is_file() else None
     capture=queue.Queue(120)
@@ -218,9 +223,20 @@ def run(wake,stt,vad,emit,lift,wake_score,dual=False):
     gap=0
     with ThreadPoolExecutor(max_workers=1) as decoder, sd.Stream(samplerate=16000,channels=1,dtype='int16',blocksize=N,callback=callback) as device:
         echo.delay=max(0,min(500,round(sum(device.latency)*1000)))
+        route=audio_route()
+        next_check=time.monotonic()+1
         emit(ready=True)
         while True:
-            block=frames.get(timeout=6)
+            try:
+                block=frames.get(timeout=2)
+                if time.monotonic()>=next_check:
+                    next_check=time.monotonic()+1
+                    if not device.active or audio_route()!=route:
+                        raise ValueError('Audio device changed')
+            except (queue.Empty,ValueError,sd.PortAudioError):
+                player.clear()
+                emit(cancel=True,serial=-1)
+                raise
             if player.failed:
                 raise ValueError('TTS failed')
             now=time.monotonic()

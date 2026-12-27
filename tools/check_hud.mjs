@@ -9,29 +9,43 @@ try{
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+ const began=Date.now();
  await page.goto(url);page.setDefaultTimeout(4500);
  await page.waitForSelector('#settings');
+ await page.waitForFunction(()=>typeof document.getElementById('displayMode').onchange==='function');
+ console.log('navigation to controls ms',Date.now()-began);
  if(process.argv.includes('--profile')){
    const cdp=await page.context().newCDPSession(page);
    await cdp.send('Performance.enable');
    const read=async()=>Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m=>[m.name,m.value]));
-   for(const mode of ['standard','eco']){
+   const sets={standard:[],eco:[]};
+   for(const mode of ['standard','eco','standard','eco']){
      await page.selectOption('#displayMode',mode);
-     await page.waitForTimeout(12500);
+     await page.waitForTimeout(4000);
      let prev=await read();const task=[],heap=[];
      for(let i=0;i<10;i++){
        await page.waitForTimeout(1000);
        const cur=await read();
-       task.push(Math.round((cur.TaskDuration-prev.TaskDuration)*1000));
+       task.push(Math.round((cur.TaskDuration-prev.TaskDuration)*1000/(cur.Timestamp-prev.Timestamp)));
        heap.push(Math.round(cur.JSHeapUsedSize/1048576*10)/10);
        prev=cur;
      }
-     const stats=a=>{a.sort((a,b)=>a-b);return [(a[4]+a[5])/2,a[9]]};
-     console.log(mode,'p50/p95 task ms per second',stats(task),'heap MiB',stats(heap));
+     sets[mode].push(...task);
+     console.log(mode,task.join(','),'peak heap MiB',Math.max(...heap));
+   }
+   for(const [mode,a] of Object.entries(sets)){
+     a.sort((x,y)=>x-y);console.log(mode,'n=20 p50/p95/max ms/s',(a[9]+a[10])/2,a[18],a[19]);
    }
  }
  if(!before){
    await page.emulateMedia({reducedMotion:'reduce'});
+   await page.waitForTimeout(300);
+   const pixels=()=>page.locator('#core').evaluate(e=>e.toDataURL());
+   const frame=await pixels();
+   await page.waitForTimeout(540);
+   assert.equal((await pixels())===frame,true,'reduced motion should settle');
+   assert(await page.locator('#phase').getAttribute('role')==='status');
+   assert(await page.locator('#core').getAttribute('aria-label'));
    await page.locator('#agentHub').focus();
    await page.keyboard.press('Enter');
    await page.locator('#modal[open]').waitFor();
@@ -51,13 +65,17 @@ try{
    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
    console.log(width,height,zoom,'overflow',overflow);
    if(!before)assert(overflow<=1);
-   await page.screenshot({path:join(out,'hud-'+(before?'before':'after')+'-'+width+'-'+zoom+'.png')});
+   await page.screenshot({path:join(out,'r3-'+(process.argv.includes('--baseline')?'before':'after')+'-'+width+'-'+zoom+'.png')});
  }
  if(!before){
    await page.selectOption('#displayMode','eco');
    await page.waitForTimeout(550);
    assert(await page.evaluate(()=>document.documentElement.dataset.display==='eco'));
    await page.selectOption('#displayMode','standard');
+   await page.keyboard.press('Alt+j');
+   await page.locator('#modal[open]').waitFor();
+   await page.keyboard.press('Escape');
+   await page.locator('#modal').waitFor({state:'hidden'});
    assert(await page.locator('#agentHub').isVisible());
    const demo=await browser.newPage();
    const posts=[];

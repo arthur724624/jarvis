@@ -228,7 +228,9 @@ class Companion:
         def respond(text,serial):
             try:
                 stream=(lambda part:send(dict(text=part,partial=True),serial)) if (ROOT/'.local-ai/voice-models/campplus.onnx').exists() else None
-                reply=session.reply(text,serial,stream)
+                import pulse
+                with pulse.cancellable(lambda:child is not self.listener or not session.current(serial)):
+                    reply=session.reply(text,serial,stream)
             except Exception:
                 reply=dict(text='这次处理没有完成，请再试一次。')
             send(reply,serial)

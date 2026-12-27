@@ -79,10 +79,20 @@ def _save(path,raw,backup=False):
         if backup:
             copy=Path(str(path)+'.pre-encryption.dpapi')
             if not copy.exists():
-                with copy.open('xb') as f:
-                    f.write(saved)
-                    f.flush()
-                    os.fsync(f.fileno())
+                # Publish only the verified, flushed file. A full disk cannot
+                # leave a truncated file at the permanent recovery path.
+                with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+                    candidate=Path(folder)/'backup'
+                    with candidate.open('xb') as f:
+                        f.write(saved)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    if candidate.read_bytes()!=saved:
+                        raise ValueError('备份校验失败，未替换原文件。')
+                    if os.name=='nt':
+                        os.rename(candidate,copy)  # Windows refuses an existing target.
+                    else:
+                        os.link(candidate,copy)
             previous=copy.read_bytes()
             if not previous.startswith(HEADER) or _dpapi(previous[len(HEADER):],False)!=raw:
                 raise ValueError('已有备份与当前数据不同，请先另外保管旧备份。原数据库已保留。')

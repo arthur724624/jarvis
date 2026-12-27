@@ -1,6 +1,7 @@
 """Process-local, content-free latency samples and bounded inference admission."""
 from collections import deque
-from contextlib import contextmanager
+from contextlib import contextmanager,ExitStack
+from contextvars import ContextVar
 import threading
 import time
 import local_ai
@@ -27,32 +28,106 @@ def diagnostic():
                     latency=[{k:r.get(k) for k in ('first','elapsed','queue')} for r in samples])
 
 
+class Cancelled(ValueError):
+    pass
+
+
+class ResourceLimit(ValueError):
+    pass
+
+
+_stop=ContextVar('stop',default=None)
+_active=ContextVar('slot',default=None)
+reservations={}
+failures={}
+
+
 @contextmanager
-def slot(model,voice=False):
-    lane='fast' if local_ai.runtime()['dual'] and model==local_ai.MODEL else 'main'
+def cancellable(predicate):
+    token=_stop.set(predicate)
+    try:
+        yield
+    finally:
+        _stop.reset(token)
+
+
+def check():
+    if local_ai.stopping():
+        raise Cancelled('服务已停止。')
+    predicate=_stop.get()
+    if predicate and predicate():
+        raise Cancelled('推理已停止。')
+
+
+@contextmanager
+def slot(model,voice=False,*,lane=None,timeout=120):
+    lane=lane or ('fast' if local_ai.runtime()['dual'] and model==local_ai.MODEL else 'main')
     start=time.monotonic()
-    ticket=(lane,start,voice)
+    ticket=(lane,start,voice,object())
     with gate:
         waiting.append(ticket)
         try:
             while True:
+                check()
                 now=time.monotonic()
                 first=min((t for t in waiting if t[0]==lane),key=lambda t:t[1]-(8 if t[2] else 0))
+                if now-start>=timeout:
+                    raise ValueError('本地推理排队超时，请稍后再试。')
                 if first is ticket and lane not in running:
                     running.add(lane)
                     break
-                if now-start>=120:
-                    raise ValueError('本地推理排队超时，请稍后再试。')
-                gate.wait(120-(now-start))
+                gate.wait(min(.15,timeout-(now-start)))
         finally:
             waiting.remove(ticket)
             gate.notify_all()
     try:
-        yield round((now-start)*1000)
+        with ExitStack() as stack:
+            token=_active.set(dict(stack=stack,lane=lane,voice=voice,start=start,extra=0))
+            stack.callback(_active.reset,token)
+            yield round((now-start)*1000)
     finally:
         with gate:
+            reservations.pop(lane,None)
             running.remove(lane)
             gate.notify_all()
+
+
+def claim_main():
+    check()
+    state=_active.get()
+    if state and state['lane']=='fast':
+        with gate:
+            reservations.pop('fast',None)
+        remaining=120-(time.monotonic()-state['start'])
+        state['extra']=state['stack'].enter_context(slot(None,state['voice'],lane='main',timeout=remaining))
+        _active.get()['extra']=state['extra']
+
+
+def reserve(amount,available):
+    with gate:
+        state=_active.get()
+        if state:
+            lane=state['lane']
+            if available-sum(v for k,v in reservations.items() if k!=lane)<amount:
+                raise ResourceLimit('在途任务已占用内存预算，请等待或选择较小模型。')
+            reservations[lane]=amount
+
+
+def ready(model):
+    check()
+    with gate:
+        if failures.get(model,(0,0))[1]>time.monotonic():
+            raise ValueError('模型连续失败，暂缓请求，请稍后再试。')
+
+
+def outcome(model,ok):
+    with gate:
+        if ok:
+            failures.pop(model,None)
+        else:
+            count=failures.get(model,(0,0))[0]+1
+            failures[model]=(count,time.monotonic()+(0 if count==1 else min(60,2**min(count,6))))
+            fault('MODEL')
 
 
 def track(body,source,voice=False):
@@ -60,10 +135,11 @@ def track(body,source,voice=False):
         start=time.monotonic()
         first=None
         for part in source(body):
+            check()
             if part.get('text') and first is None:
                 first=round((time.monotonic()-start)*1000)
             if part.get('done'):
-                row=dict(model=body['model'],voice=voice,queue=delay,first=first,
+                row=dict(model=body['model'],voice=voice,queue=delay+_active.get()['extra'],first=first,
                          elapsed=round((time.monotonic()-start)*1000),**part.pop('_timing',{}))
                 with gate:
                     samples.append(row)

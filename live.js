@@ -16,7 +16,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
   badge.onclick=live;
   function live(){
     const body=dialog('手机直连 · 本次浏览器会话');
-    if(current){body.append(current.box);return}
+    if(current){body.append(node('small','一次仅允许一台手机。更换设备前请先断开并撤销当前配对。'),current.box);return}
     const box=node('div','','agentForm'),list=node('details'),choices=[];
     list.append(node('summary','选择共享待办（默认不共享，最多 40 项）'));
     for(const r of entries().filter(r=>r.kind==='task')){
@@ -28,16 +28,17 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
       const ids=choices.filter(([,c])=>c.checked).map(([id])=>id);
       if(ids.length>40)throw Error('每次最多 40 项。');
       start.disabled=true;
-      try{await pair(box,ids)}catch(e){disconnect();throw e}finally{start.disabled=false}
+      try{await pair(box,ids)}catch(e){if(current?.box===box)disconnect();throw e}finally{start.disabled=false}
     },'primary');
     box.append(start);body.append(box);
   }
   async function pair(box,ids){
+    if(current||!box.isConnected)throw Error('请先结束现有配对。');
     if(!window.RTCPeerConnection)throw Error('当前浏览器不支持 WebRTC。');
     const peer=new RTCPeerConnection({iceServers:[]}),channel=peer.createDataChannel('jarvis');
     const s=current={peer,box,aborter:new AbortController(),lastSeen:0};
     const valid=()=>current===s&&Date.now()<s.expires;
-    const setLimit=ms=>{s.expires=Date.now()+ms;clearTimeout(s.limit);s.limit=setTimeout(disconnect,ms)};
+    const setLimit=ms=>{s.expires=Date.now()+ms;clearTimeout(s.limit);s.limit=setTimeout(()=>{if(current===s)disconnect()},ms)};
     setLimit(300000);
     const status=node('p','正在准备配对信息…'),panel=node('div','','agentForm'),pending=node('div','','agentForm');
     const label=t=>{badge.textContent=t+' · 管理';badge.hidden=false};
@@ -65,9 +66,9 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
          typeof d.done!=='boolean'||!(d.due===null||Number.isSafeInteger(d.due)&&d.due>0&&d.due<4102444800))
         return send({type:'notice',text:'变更无效或已有待审核事项。'});
       const row=rows.find(r=>r.id===d.id);
-      const base=row?[row.title,row.due,row.done]:null;
+      const base=row?[row.title,row.due,row.done,row.revision]:null;
       if((d.id!==null&&!row)||(!row&&(ids.length>=40||d.base!==null))||
-         (row&&(!Array.isArray(d.base)||d.base.length!==3)))
+         (row&&(!Array.isArray(d.base)||d.base.length!==4||!Number.isSafeInteger(d.base[3]))))
         return send({type:'notice',text:'原记录已变化或已达上限，请刷新核对。'});
       review=true;label('手机变更待审核');toast('手机有待办变更，请在手机连接中核对。');
       const cid=d.cid;
@@ -85,7 +86,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
           select.setAttribute('aria-label',label.textContent);
           select.add(new Option('电脑 · '+format(key,row[key]),'pc'));
           select.add(new Option('手机 · '+format(key,proposed),'phone'));
-          const stale=d.base[i]!==row[key];
+          const stale=d.base[i]!==row[key]||d.base[3]!==row.revision;
           if(stale)label.append(node('small','版本冲突，默认保留电脑值。'));
           select.value=stale?'pc':'phone';
           select.onchange=()=>{item[key]=select.value==='pc'?row[key]:proposed};
@@ -140,6 +141,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
     if(!valid())return;
     if(!peer.localDescription.sdp.includes('a=candidate:'))throw Error('未获取直连地址，请检查浏览器网络权限。');
     const template=await api('portable',{op:'live-template'},s.aborter.signal);
+    if(!valid())return;
     const offer=btoa(JSON.stringify(peer.localDescription.toJSON()));
     const html=template.html.replace('__OFFER__',offer);
     status.textContent='5 分钟内完成配对。请用手机浏览器打开下载的 HTML，点「生成回执」，将回执文件传回此处。';
@@ -149,11 +151,14 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
       node('small','仅选择你自己手机刚生成的回执'),file,
       button('读取配对回执',async()=>{
         const f=file.files[0];if(!f||f.size>32000)throw Error('请选择回执文件。');
+        if(!valid()||approved||peer.signalingState!=='have-local-offer')throw Error('配对已失效或已使用。');
         const d=JSON.parse(await f.text());
+        if(!valid()||approved||peer.signalingState!=='have-local-offer')return;
         const fp=typeof d.sdp==='string'&&d.sdp.match(/a=fingerprint:sha-256 ([0-9A-F:]{95})/i);
         if(!fp||d.type!=='answer'||/^m=(audio|video)/m.test(d.sdp))throw Error('不是有效的数据通道回执。');
-        answerCode=fp[1].replaceAll(':','').slice(-10);
         await peer.setRemoteDescription({type:'answer',sdp:d.sdp});
+        if(!valid())return;
+        answerCode=fp[1].replaceAll(':','').slice(-10);
         if(!approved&&channel.readyState!=='open')status.textContent='正在建立点对点连接…';
       },'secondary'));
   }

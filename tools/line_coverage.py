@@ -56,6 +56,8 @@ def measure():
         count+=n
         total+=len(source)
         print(name,n,len(source))
+        if '--missing' in sys.argv:
+            print('Uncovered',name,','.join(map(str,sorted(source-covered[name]))))
     print('Approx. monitored lines:',count,'/',total,round(count*100/total,2),'%')
     if not voice:
         old=count-len(covered['availability']&totals['availability'])

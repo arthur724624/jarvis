@@ -12,7 +12,6 @@ from datetime import datetime
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-import mimetypes
 import os
 from pathlib import Path
 import re
@@ -89,8 +88,8 @@ def setup():
             id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL,
             title TEXT NOT NULL, due INTEGER, done INTEGER DEFAULT 0,
             alerted INTEGER DEFAULT 0)''')
-        dispatch.setup(db)
         agents.setup(db)
+        dispatch.setup(db)
         flight.setup(db)
         personal.setup(db)
         semantic.setup(db)
@@ -101,7 +100,8 @@ def setup():
 def entries():
     with closing(connect()) as db:
         return [dict(row) for row in db.execute(
-            'SELECT * FROM entries ORDER BY done, due IS NULL, due, id DESC')]
+            '''SELECT entries.*,EXISTS(SELECT 1 FROM previous_memory p WHERE p.id=entries.id) AS canUndo
+               FROM entries ORDER BY done, due IS NULL, due, id DESC''')]
 
 
 def label(value, maximum=240):
@@ -113,11 +113,22 @@ def label(value, maximum=240):
 def modify(data):
     op = data['op']
     with closing(connect()) as db, db:
-        if op in ('edit','delete'):
+        if op in ('edit','delete','undo','toggle'):
             db.execute('BEGIN IMMEDIATE')
-            row=db.execute("SELECT revision FROM entries WHERE kind='memory' AND id=?",(int(data['id']),)).fetchone()
+            row=db.execute("SELECT revision FROM entries WHERE id=?",(int(data['id']),)).fetchone()
             if row and data.get('revision',row[0])!=row[0]:
-                raise ValueError('该记忆已被修订，请重新打开最新版本。')
+                raise ValueError('记录已被修订，请重新打开最新版本。')
+            if op=='undo':
+                prior=db.execute('SELECT * FROM previous_memory WHERE id=?',(int(data['id']),)).fetchone()
+                if not row or not prior or data.get('revision')!=row[0]:
+                    raise ValueError('没有可撤销的修订。')
+                data=dict(prior)
+                op='edit'
+            if op=='edit':
+                db.execute('DELETE FROM previous_memory WHERE id=?',(int(data['id']),))
+                if data.get('keepPrevious') is True:
+                    db.execute("""INSERT INTO previous_memory SELECT id,title,category,owner,project FROM entries
+                                  WHERE kind='memory' AND id=?""",(int(data['id']),))
         if op == 'add':
             rows = data['items']
             if not 1 <= len(rows) <= 200:
@@ -187,7 +198,7 @@ def reminders(stop):
             if titles:
                 notify('\n'.join(titles),'到期提醒')
             if background and not stop.is_set():
-                alerts=background.check(metrics(),int(time.time()))
+                alerts=background.check(metrics(include_gpu=False),int(time.time()))
                 if alerts:
                     notify('\n'.join(alerts),'主动提醒')
                 background.tick()
@@ -218,7 +229,7 @@ metrics_lock = threading.Lock()
 cpu = None
 
 
-def metrics():
+def metrics(include_gpu=True):
     global last, cpu
     disk = shutil.disk_usage(ROOT)
     result = dict(disk=round(100 * disk.used / disk.total), free=round(disk.free / 2**30, 1))
@@ -236,7 +247,8 @@ def metrics():
             result.update(ram=mem.load, total=round(mem.total / 2**30, 1))
         if ct.windll.kernel32.GetSystemPowerStatus(ct.byref(bat)) and bat.percent <= 100 and not bat.flags & 128:
             result.update(battery=bat.percent, plugged=bat.ac == 1)
-        result.update(vision.gpu())
+        if include_gpu:
+            result.update(vision.gpu())
     return result
 
 
@@ -251,7 +263,10 @@ class LocalServer(ThreadingHTTPServer):
     def server_bind(self):
         if os.name == 'nt':
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # The service is bound to a numeric loopback address. No reverse DNS.
+        from socketserver import TCPServer
+        TCPServer.server_bind(self)
+        self.server_name,self.server_port=self.server_address[:2]
 
 
 def health():
@@ -456,6 +471,8 @@ def local_chat(data):
     prefs=learning.advice(connect,lead,text) if not data.get('isolated') else {}
     deep=deep or (mode=='auto' and prefs.get('deepen'))
     model = (local_ai.DEEP_MODEL if data.get('attachment') else local_ai.choose()) if deep else local_ai.MODEL
+    if not model:
+        raise ValueError('本地模型或资源暂不可用，请检查安装、释放内存或选择快速模式。')
     if mode=='auto' and model==local_ai.EXPERT_MODEL and pulse.constrained(model):
         if local_ai.DEEP_MODEL in (local_ai.installed() or set()):
             model=local_ai.DEEP_MODEL
@@ -542,7 +559,10 @@ def local_chat(data):
         return
     draft = ''
     last = time.monotonic()
-    for candidate in dict.fromkeys([model,*([local_ai.DEEP_MODEL] if model==local_ai.EXPERT_MODEL else []),local_ai.MODEL]):
+    candidates=[model]
+    if model!=local_ai.MODEL and not data.get('attachment') and not data.get('_queueOwned'):
+        candidates.append(local_ai.DEEP_MODEL if model==local_ai.EXPERT_MODEL else local_ai.MODEL)
+    for candidate in candidates:
         body['model']=candidate
         try:
             for part in generate(body):
@@ -551,8 +571,13 @@ def local_chat(data):
                     yield dict(phase=phase)
                     last=time.monotonic()
             break
+        except (pulse.Cancelled,local_ai.AccessDenied):
+            raise
         except ValueError:
-            if draft or candidate==local_ai.MODEL or data.get('attachment'):
+            pulse.check()
+            if draft:
+                yield dict(text=draft,interrupted=True)
+            if draft or candidate==candidates[-1]:
                 raise
             yield dict(phase='模型未返回内容，尝试较小模型')
     size=body['model'].split(':')[-1].upper()
@@ -605,15 +630,7 @@ def local_chat(data):
 
 
 def open_model(body):
-    # A model swap can briefly leave the manifest unavailable. Retry only before streaming.
-    for attempt in range(3):
-        try:
-            return local_ai.infer(body,timeout=240)
-        except HTTPError as exc:
-            if attempt==2 or exc.code not in (500,503):
-                raise
-            exc.close()
-            time.sleep(.6 * (attempt+1))
+    return local_ai.infer(body,timeout=110)
 
 
 def generate(body):
@@ -622,33 +639,46 @@ def generate(body):
 
 def scene_text(body,client):
     import select
-    def checked(request):
-        # A closed HTTP connection must not start a queued inference.
-        def check():
-            if select.select([client],[],[],0)[0]:
-                raise ConnectionAbortedError()
-        check()
-        with closing(_generate(request)) as parts:
-            for part in parts:
-                check()
-                yield part
-    return ''.join(part.get('text','') for part in pulse.track(body,checked))
+    def disconnected():
+        if select.select([client],[],[],0)[0]:
+            raise ConnectionAbortedError()
+    with pulse.cancellable(disconnected):
+        return ''.join(part.get('text','') for part in pulse.track(body,_generate))
 
 
 def _generate(body):
+    pulse.ready(body['model'])
+    try:
+        yield from _stream_model(body)
+    except (pulse.Cancelled,pulse.ResourceLimit):
+        raise
+    except (OSError,ValueError):
+        pulse.outcome(body['model'],False)
+        raise
+    else:
+        pulse.outcome(body['model'],True)
+
+
+def _stream_model(body):
     try:
         local_ai.start()
         with open_model(body) as res:
             for line in res:
                 if not line.strip():
                     continue
+                pulse.check()
                 item = json.loads(line)
+                if not isinstance(item,dict) or item.get('model',body['model'])!=body['model']:
+                    raise ValueError('本机模型响应来源或格式不正确。')
                 if item.get('error'):
                     raise ValueError('本地模型返回错误，请缩短问题或关闭占用内存的应用后重试。')
-                token = item.get('message', {}).get('content')
+                message=item.get('message',{})
+                if not isinstance(message,dict) or not isinstance(message.get('content',''),str):
+                    raise ValueError('本机模型响应内容格式不正确。')
+                token = message.get('content')
                 if token:
                     yield dict(text=token)
-                if item.get('done'):
+                if item.get('done') is True:
                     if item.get('done_reason') == 'length':
                         yield dict(text='\n（达到本轮长度限制，可说「请继续」。）')
                     duration=item.get('eval_duration') or 0
@@ -659,11 +689,12 @@ def _generate(body):
     except HTTPError as e:
         e.close()
         if e.code == 404:
-            option = ' --deep' if body['model']==local_ai.DEEP_MODEL else ''
-            raise ValueError('缺少 Qwen 模型，请运行 python local_ai.py --pull'+option+'。') from e
+            raise ValueError('所选模型暂时无法找到，请先检查本机清单、权限及安装状态。') from e
         raise ValueError(f'本地 AI 请求失败（{e.code}），请检查内存和输入大小。') from e
     except OSError as e:
+        pulse.check()
         raise ValueError('本地 AI 暂时无法连接。请重新启动 JARVIS。') from e
+    pulse.check()
     raise ValueError('本地 AI 回复中断，请重试。')
 
 
@@ -807,7 +838,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local() or file not in STATIC:
             self.send({}, 404)
             return
-        mime = 'text/javascript' if file.endswith('.js') else mimetypes.guess_type(file)[0]
+        mime = {'.js':'text/javascript','.html':'text/html','.css':'text/css','.txt':'text/plain',
+                '.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf'}.get(Path(file).suffix,'application/octet-stream')
         self.send((ROOT / file).read_bytes(), mime=mime or 'text/plain')
 
     def do_POST(self):
@@ -841,12 +873,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(dict(ticket=permits.issue(d.get('route'),d.get('payload'))))
             if self.path=='/action' or (self.path=='/desktop' and d.get('op')=='execute') or (
                     self.path=='/home' and d.get('op') in ('turn_on','turn_off')):
-                handlers={'home':home.handle,'desktop':desktop.handle,'action':lambda x:dict(message=action(x['name']))}
+                def shortcut(x):
+                    name=x['name']
+                    if name.startswith('light:'):
+                        _,device,mode=name.split(':')
+                        if device not in DEVICES or mode not in ('turn_on','turn_off'):
+                            raise ValueError('灯具未授权')
+                        verified=home.handle(dict(device=device,op=mode,confirmed=True))['verified']
+                        return dict(verified=verified,message='已读回目标灯光状态。' if verified else '结果未知，请核对设备。')
+                    return dict(message=action(name))
+                handlers={'home':home.handle,'desktop':desktop.handle,'action':shortcut}
                 route=self.path[1:]
                 return self.send(dispatch.execute(connect,permits,route,d,handlers[route]))
             if self.path=='/speech':
                 return self.send(speech_bridge.request(d))
             if self.path=='/flight':
+                if d.get('op') in ('design','review'):
+                    import select
+                    with pulse.cancellable(lambda:bool(select.select([self.connection],[],[],0)[0])):
+                        return self.send(flight.handle(connect,d))
                 return self.send(flight.handle(connect,d))
             if self.path=='/deadline':
                 if d.get('op')=='preview':
@@ -856,6 +901,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(fn(label(d.get('id'),80)))
                 raise ValueError('未知安排操作。')
             if self.path=='/pulse':
+                if d.get('op')=='unresolved':
+                    return self.send(dispatch.review(connect,d))
                 if d.get('op')=='diagnostic':
                     return self.send(pulse.diagnostic())
                 if d.get('op')=='health':
@@ -867,12 +914,18 @@ class Handler(BaseHTTPRequestHandler):
                     report['top']=awareness.top_memory()
                 return self.send(report)
             if self.path=='/intent':
-                return self.send(planner.screen(label(d.get('text'),4000)))
+                text=label(d.get('text'),4000)
+                intent=planner.screen(text)
+                if intent['code']=='R' and (preview:=planner.word_reminder(text,datetime.now())):
+                    intent['preview']=preview
+                return self.send(intent)
             if self.path=='/agents':
                 return self.send(workers.handle(d))
             if self.path=='/learning':
                 return self.send(learning.handle(connect,d))
             if self.path=='/home':
+                if d.get('op')=='apply-study':
+                    return self.send(home.study(d,lambda body,expiry,fn:dispatch.study_write(connect,body,expiry,fn)))
                 return self.send(home.handle(d))
             if self.path=='/portable':
                 if d.get('op')=='live-template':
@@ -887,7 +940,9 @@ class Handler(BaseHTTPRequestHandler):
                               messages=[dict(role='system',content=f'You are {role}. Answer in the user language. '
                                   'Text only. You have no access to devices, files, actions, memory or network.'),
                                   dict(role='user',content=question)])
-                    reply=''.join(chunk.get('text','') for chunk in generate(body))
+                    import select
+                    with pulse.cancellable(lambda:bool(select.select([self.connection],[],[],0)[0])):
+                        reply=''.join(chunk.get('text','') for chunk in generate(body))
                     return self.send(dict(text=reply[:2200] or '暂无回答。'))
                 if d.get('op')=='template':
                     template=(ROOT/'portable.html').read_text(encoding='utf8')
@@ -935,9 +990,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/state':
                 names = local_ai.installed()
                 def availability(model):
-                    if names is None:
-                        return 'offline'
-                    return 'ready' if model in names else 'missing'
+                    return local_ai.availability(names,model)
                 return self.send(dict(entries=entries(), ai=bool(KEY), devices=DEVICES,
                                       local=availability(local_ai.MODEL), deep=availability(local_ai.DEEP_MODEL),expert=availability(local_ai.EXPERT_MODEL),
                                       embedding=availability(local_ai.EMBED_MODEL),metrics=metrics()))
@@ -981,8 +1034,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/chat':
                 streaming = True
                 self.send(None, mime='application/x-ndjson')
-                for chunk in chat(d):
-                    self.wfile.write(encode(chunk) + b'\n')
+                import select
+                with pulse.cancellable(lambda:bool(select.select([self.connection],[],[],0)[0])):
+                    for chunk in chat(d):
+                        self.wfile.write(encode(chunk) + b'\n')
                 return
             return self.send({}, 404)
         except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError):
@@ -1026,7 +1081,7 @@ if __name__ == '__main__':
     setup()
     workers=agents.Queues(chat,advisor.report,collect_step,connect)
     local_ai.schedule()
-    if local_ai.EXE.is_file():
+    def start_ai():
         try:
             local_ai.start()
         except (OSError, ValueError) as exc:
@@ -1036,6 +1091,8 @@ if __name__ == '__main__':
                                   lambda:flight.brief(connect),deadlines),advisor.advise)
     watch=sentinel.Watch(connect,security_notice)
     services=[threading.Thread(target=trips.loop,args=(watch.stop,notify),daemon=True)]
+    if local_ai.EXE.is_file():
+        services.append(threading.Thread(target=start_ai,daemon=True))
     if sentinel.AVAILABLE:
         services.append(threading.Thread(target=watch.run,daemon=True))
     for worker in services:
@@ -1050,6 +1107,7 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         pass
     finally:
+        local_ai.request_stop()
         watch.stop.set()
         watch.wake.set()
         timer.join(timeout=3)

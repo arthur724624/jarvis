@@ -108,11 +108,11 @@ async function port(){
 }
 const env={...process.env,NEXT_TELEMETRY_DISABLED:'1',BROWSER:'none',CI:'1'};
 for(const key of Object.keys(env))if(/TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY|JARVIS_/i.test(key))delete env[key];
-export async function browserCheck(root,tool,report,label,routes,probe=null){
+export async function browserCheck(root,tool,report,label,routes,probe=null,production=false){
   const p=String(await port()),url='http://127.0.0.1:'+p;
   const target=join(root,'node_modules',tool==='next'?'next/dist/bin/next':tool==='vite'?'vite/bin/vite.js':
     tool==='vue'?'@vue/cli-service/bin/vue-cli-service.js':'react-scripts/bin/react-scripts.js');
-  const args=tool==='next'?['dev','-H','127.0.0.1','-p',p]:tool==='react'?['start']:
+  const args=tool==='next'?[production?'start':'dev','-H','127.0.0.1','-p',p]:tool==='react'?['start']:
     [tool==='vue'?'serve':'--strictPort','--host','127.0.0.1','--port',p];
   if(!existsSync(target))throw Error('项目缺少依赖，请在可信项目中先完成安装。');
   const run=flags=>spawn(process.execPath,[target,...flags],{cwd:root,env:{...env,HOST:'127.0.0.1',PORT:p},windowsHide:true,stdio:['ignore','pipe','pipe']});
@@ -123,7 +123,7 @@ export async function browserCheck(root,tool,report,label,routes,probe=null){
     child.on('error',e=>read(e.message));
     return ()=>log;
   }
-  const build=run(['build']),buildLog=track(build);
+  const build=run(tool==='next'&&production?['build','--webpack']:['build']),buildLog=track(build);
   const result=await new Promise(ok=>{
     const timer=setTimeout(()=>{build.kill();ok(-1)},150000);
     build.once('close',code=>{clearTimeout(timer);ok(code)});

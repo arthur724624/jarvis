@@ -54,8 +54,9 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
     }catch(e){if(id===waveId)endWave();throw e}
   }
 
-  let weatherTimer;
+  let weatherTimer,weatherGeneration=0;
   function showWeather(w){
+    weatherGeneration++;
     $('forecast').textContent=w.location+' · '+Math.round(w.now.temp_c)+'°C';
     $('weatherTile').title='体感 '+w.now.feels_like_c+'°C · 湿度 '+w.now.humidity_pct+'% · 点击刷新';
     clearTimeout(weatherTimer);
@@ -63,12 +64,22 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
   }
   async function updateWeather(){
     if(document.body.classList.contains('sleep'))return;
+    const id=++weatherGeneration,requested=city();
+    clearTimeout(weatherTimer);
     $('forecast').textContent='查询中…';
     try{
-      const w=await getWeather(city(),AbortSignal.timeout(12000));
+      const w=await getWeather(requested,AbortSignal.timeout(12000));
+      if(id!==weatherGeneration)return;
+      if(city()!==requested||document.body.classList.contains('sleep')){
+        $('forecast').textContent='点击刷新';return;
+      }
       if(w.error)throw Error('找不到城市，请检查设置。');
       showWeather(w);
-    }catch(e){$('forecast').textContent='点击重试';toast('天气暂不可用，请检查城市或网络。')}
+    }catch(e){
+      if(id!==weatherGeneration)return;
+      $('forecast').textContent='点击重试';$('weatherTile').title='未取得最新天气';
+      toast('天气暂不可用，请检查城市或网络。');
+    }
   }
   $('weatherTile').onclick=updateWeather;
   $('shieldTile').onclick=()=>securityDialog().catch(failure);
@@ -110,6 +121,7 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
     };
   }
   setInterval(()=>{
+    if(document.hidden&&!floating)return;
     const state=phase();
     if($('phase').textContent!==state)$('phase').textContent=state;
     const error=String(state==='操作未完成');

@@ -13,12 +13,18 @@ child=None
 timer=None
 
 
-def stop():
-    global child
+def stop(expected=None):
+    global child,timer
     with lock:
+        if expected is not None and timer is not expected:
+            return
+        if timer:
+            timer.cancel()
+            timer=None
         if child:
-            child.kill()
-            child.wait()
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=4)
             child.stdin.close()
             child.stdout.close()
             child=None
@@ -50,14 +56,15 @@ def request(data):
             child.stdin.flush()
             threading.Thread(target=lambda out=child.stdout:result.put(out.readline()),daemon=True).start()
             reply=json.loads(result.get(timeout=38))
-            if 'text' not in reply:
+            if not isinstance(reply,dict) or not isinstance(reply.get('text'),str):
                 raise ValueError
             return dict(text=reply['text'],ms=round((time.monotonic()-start)*1000))
         except (ValueError,OSError,queue.Empty) as exc:
             child.kill()
             raise ValueError('离线识别超时或启动失败，请检查语音安装。') from exc
         finally:
-            timer=threading.Timer(150,stop)
+            idle=threading.Timer(150,lambda:stop(idle))
+            timer=idle
             timer.daemon=True
             timer.start()
 

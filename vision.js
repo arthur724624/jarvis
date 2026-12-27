@@ -160,7 +160,7 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
       },'primary'));
     if(mode)read('ocr',mode==='debug'?'en':'zh');
   }
-  function live(mode){
+  function live(mode,authorized=()=>!document.hidden){
     stop();
     const watch=mode==='watch',scene=mode==='scene',controller=job=new AbortController();
     const state=scene?'理解共享画面中':watch?'监测报错中':'识别物体中';
@@ -196,7 +196,7 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
       }
     };
     async function sample(){
-      if(job!==controller||paused||pending)return;
+      if(job!==controller||paused||pending||!authorized())return;
       pending=true;
       const current=round;
       request=new AbortController();
@@ -214,7 +214,7 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
             delay=2000;
             label.textContent='本机分析中…';
             const r=await api('scene',{image:capture(video,1280),prior,confirmed:true},request.signal);
-            if(job!==controller||paused||current!==round)return;
+            if(job!==controller||paused||current!==round||!authorized())return;
             previous=pixels;prior=r.text;
             timeline.unshift(node('span',new Date().toLocaleTimeString()+' · '+prior));
             timeline.splice(3);caption.replaceChildren(...timeline);caption.scrollTop=0;
@@ -226,7 +226,7 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
           }
         }
         const result=await inspect(watch?'ocr':'detect',capture(video,watch?1920:640),'en',request.signal);
-        if(job!==controller||paused||current!==round)return;
+        if(job!==controller||paused||current!==round||!authorized())return;
         if(watch){
           if(!result.lines.length){
             canvas.width=0;label.textContent=$('eyeState').textContent='看不清文字，请检查缩放或遮挡。';return;

@@ -14,6 +14,8 @@ py=[sys.executable,'-B']
 commands=[py+['-m','unittest','discover','-p','test_*.py'],['node','test_commands.mjs'],
           py+['check_routing.py'],py+['independent_eval.py','--seed',str(args.seed)],py+['tools/acceptance.py']]
 if args.integration:
+    commands.append(py+['tools/scenarios.py'])
+    commands.append(py+['tools/check_ui.py','--smoke'])
     commands.extend([py+['tools/'+name+'.py'] for name in ('lifecycle','check_ui','check_flight')])
     commands.append(['node','tools/project/test.mjs'])
     commands.append(py+['tools/check_ui.py','--round2'])

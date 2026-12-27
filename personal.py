@@ -67,11 +67,12 @@ def merge(connect,data):
                 created.append(cur.lastrowid)
             elif type(item['id']) is int:
                 base=item['base']
-                if not (isinstance(base,list) and len(base)==3 and type(base[2]) is bool
+                if not (isinstance(base,list) and len(base) in (3,4) and type(base[2]) is bool
+                        and (len(base)==3 or type(base[3]) is int)
                         and (base[1] is None or type(base[1]) is int)):
                     raise ValueError('手机记录版本格式无效。')
-                row=db.execute("SELECT title,due,done FROM entries WHERE kind='task' AND id=?",(item['id'],)).fetchone()
-                if not row or item['base']!=[row[0],row[1],bool(row[2])]:
+                row=db.execute("SELECT title,due,done,revision FROM entries WHERE kind='task' AND id=?",(item['id'],)).fetchone()
+                if not row or base!=[row[0],row[1],bool(row[2]),row[3]][:len(base)]:
                     raise ValueError('电脑端待办已经变化，本批未写入。请重新导出核对。')
                 db.execute('UPDATE entries SET title=?,alerted=CASE WHEN due IS ? AND done=? THEN alerted ELSE 0 END,'
                            'due=?,done=? WHERE id=?',(title.strip(),due,done,due,done,item['id']))
@@ -86,8 +87,8 @@ def snapshot(connect,ids,progress=False):
     if not ids:
         return []
     with closing(connect()) as db:
-        return [dict(id=r[0],title=r[1],due=r[2],done=bool(r[3]),**({'progress':r[4]} if progress else {})) for r in db.execute(
-            "SELECT id,title,due,done,progress FROM entries WHERE kind='task' AND id IN ("+','.join('?' for _ in ids)+')',ids)]
+        return [dict(id=r[0],title=r[1],due=r[2],done=bool(r[3]),**({'progress':r[4],'revision':r[5]} if progress else {})) for r in db.execute(
+            "SELECT id,title,due,done,progress,revision FROM entries WHERE kind='task' AND id IN ("+','.join('?' for _ in ids)+')',ids)]
 
 
 class NoRedirect(http.HTTPRedirectHandler):
@@ -124,7 +125,7 @@ class Home:
                     unit=str(attrs.get('unit_of_measurement',''))[:15],
                     level=round(b/2.55) if type(b) in (int,float) else None)
 
-    def study(self,data):
+    def study(self,data,write=None):
         with self.study_lock:
             if data['op']=='study':
                 self.plan=None
@@ -158,7 +159,8 @@ class Home:
                 if self.state(device)['state']!=item['before']:
                     item['result']='changed'
                     continue
-                if item['before']=='on' or self.handle(dict(device=device,op='turn_on',confirmed=True))['verified']:
+                body=dict(device=device,op='turn_on',confirmed=True)
+                if item['before']=='on' or (write(body,expiry,self.handle) if write else self.handle(body))['verified']:
                     item['result']='verified'
             except (ValueError,OSError):
                 continue

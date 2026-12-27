@@ -115,6 +115,9 @@ class Session:
                     return dict(text='请说明上午或下午，再说一次时间和提醒内容。')
                 when=planner.explicit_time(q,datetime.now())
                 title=re.search(r'(?:提醒我|叫我|通知我|remind me in \d+ \w+ to |ingatkan saya dalam \d+ \w+ untuk )(.{1,140})$',text,re.I)
+                if preview:=planner.word_reminder(text,datetime.now()):
+                    when=preview['due']
+                    title=(None,preview['title'])
                 if not when or not title:
                     return dict(text='请重新说出明确的时间和提醒内容，例如十分钟后提醒我喝水。')
                 task=dict(kind='task',due=when,title=title[1])

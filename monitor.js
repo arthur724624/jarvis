@@ -26,6 +26,21 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
       return;
     }
     const box=dialog('响应诊断'),panel=node('div','','agentForm');box.append(panel);
+    const unresolved=node('div','','agentForm');
+    async function review(ack){
+      const {items}=await api('pulse',ack?{op:'unresolved',ack,confirmed:true}:{op:'unresolved'});
+      if(!unresolved.isConnected)return;
+      unresolved.replaceChildren(node('p',items.length?'先检查实际待办、设备或窗口。人工结束不重发指令，也不代表成功。':'当前没有待核对的操作。'));
+      for(const item of items){
+        const kind=({reminder:'提醒',deadline:'倒排提醒',desktop:'电脑操作',home:'家居',action:'快捷操作'})[item.route]||'本机操作';
+        unresolved.append(node('strong',kind+' · '+item.created+' · '+item.id.slice(0,8)),
+          node('small',item.due?'待办 #'+item.entry+' · '+item.due:'请核对该时刻的目标状态。'),
+          button('已核对，结束旧记录',async()=>{
+            if(confirm('确认已人工核对 '+kind+' '+item.id.slice(0,8)+'？本次只结束记录。'))await review(item.id);
+          },'secondary'));
+      }
+    }
+    panel.append(button('核对未确认结果',()=>review(),'secondary'),unresolved);
     const report=node('div','','agentForm');
     panel.append(button('只读自检',async()=>{
       report.textContent='检查中…';
@@ -63,24 +78,29 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
       const progress=node('p','每轮按一次测试，然后说 Hey Jarvis 或 Hey Friday。测试时不会执行指令。');
       const stats=new Map(),scenario=document.createElement('select');
       scenario.setAttribute('aria-label','真人测量场景');
-      for(const label of ['Hey Jarvis','Hey Friday','中英马混说','轻声','播放中改口','回声 · 不应唤醒','双人交谈 · 不应唤醒'])scenario.add(new Option(label,label));
+      for(const label of ['Hey Jarvis','Hey Friday','中英马混说','轻声','蓝牙切换后重新唤醒','后台交接后重新唤醒','播放中改口','回声 · 不应唤醒','双人交谈 · 不应唤醒'])scenario.add(new Option(label,label));
       const trial=button('测试一次唤醒',()=>{
         if(!isListening())return toast('请先开启麦克风。');
         const name=scenario.value,negative=name.includes('不应');
-        const sample=stats.get(name)||{hits:0,total:0};
+        const started=performance.now(),sample=stats.get(name)||{hits:0,total:0,times:[],timeouts:0};
         trial.disabled=scenario.disabled=true;
         progress.textContent=negative?'8 秒内保持背景声，不说唤醒词。':'请说 '+name+'，等待最多 8 秒。';
-        const finish=(hit,role,expired=false)=>{
-          if(negative&&!hit&&!expired)return;
+        const finish=(hit,role,expired=false,aborted=false)=>{
+          if(negative&&!hit&&!expired&&!aborted)return;
           if(name.startsWith('Hey '))hit=hit&&name.toLowerCase().endsWith(role);
           clearTimeout(timeout);
           if(measure.trial!==finish)return;
           delete measure.trial;
           if(!trial.isConnected)return;
+          if(aborted){progress.textContent='设备或连接变化，本轮中止。重新开启后再测。';return}
+          if(hit)sample.times.push(Math.round(performance.now()-started));
+          if(expired&&!negative)sample.timeouts++;
           sample.hits+=Number(hit);sample.total++;
           stats.set(name,sample);
           trial.disabled=scenario.disabled=false;
-          progress.textContent=name+' · '+(negative?'误唤醒 ':'命中 ')+sample.hits+' / '+sample.total+' 轮 · 仅统计识别';
+          const sorted=sample.times.slice().sort((a,b)=>a-b);
+          progress.textContent=name+' · '+(negative?'误唤醒 ':'命中 ')+sample.hits+' / '+sample.total+' 轮 · 超时 '+sample.timeouts+
+            (sorted.length?' · 按键至识别命中 p95 '+sorted[Math.ceil(sorted.length*.95)-1]+' ms':'');
         };
         const timeout=setTimeout(()=>finish(false,null,true),8000);
         measure.trial=finish;

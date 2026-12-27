@@ -29,12 +29,16 @@ export function addDetails({$,node},kind,e){
   }else{
     const type=add('category','记忆类型',categories);
     add('owner','供哪位本机助理检索',owners);
-    const project=add('project','项目名');
+    const project=add('project','项目名或已有完整编号');
+    const unique=node('input'),label=node('label','','inline');
+    unique.type='checkbox';unique.checked=!e.project;
+    label.append(unique,'创建独立项目编号，隔离同名项目。续写请在工作台选择原项目。');
+    project.parentElement.append(label);fields.newProject=unique;
     type.onchange=()=>{project.parentElement.hidden=type.value!=='project';project.required=!project.parentElement.hidden};
     type.onchange();
   }
   $('editor').insertBefore(box,$('edits'));
-  return ()=>Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,task?Number(f.value):f.value]));
+  return ()=>Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,f.type==='checkbox'?f.checked:task?Number(f.value):f.value]));
 }
 
 export function makeWorkspace(ui){

@@ -46,7 +46,10 @@ def checkpoint(job,key,label,fn,save,ttl=None):
     stop()
     data=job.setdefault('checks',{})
     cached=data.get(key)
-    scope=digest(json.dumps([job.get(k) for k in ('text','source','project','share','role','projectVersion')],ensure_ascii=True))
+    spec=job.get('graph',{}).get(key,{})
+    parents=[(p,data.get(p,{}).get('scope'),data.get(p,{}).get('value')) for p in spec.get('depends',[])]
+    inputs=[job.get(k) for k in ('text','source','project','share','role','projectVersion')]
+    scope=digest(json.dumps([inputs,spec.get('input'),spec.get('risk'),parents],sort_keys=True))
     compatible=cached and (cached.get('scope')==scope or ('scope' not in cached and job.get('kind')!='workflow'))
     if compatible and (ttl is None or 0<=time.time()-cached['at']<ttl):
         return cached['value']

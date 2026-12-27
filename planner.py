@@ -5,6 +5,7 @@ import re
 import unicodedata
 
 import local_ai
+import pulse
 
 
 TOOLS = {
@@ -168,7 +169,7 @@ def legacy_propose(text, allowed):
               messages=messages)
     try:
         local_ai.start()
-        with local_ai.endpoint('/api/chat',body,timeout=90) as res:
+        with pulse.slot(body['model']),local_ai.infer(body,timeout=90) as res:
             proposal=json.loads(json.load(res)['message']['content'])
         if isinstance(proposal,dict) and proposal.get('tool')=='reminder':
             proposal.update(minutes=0,when='')
@@ -203,7 +204,7 @@ def native_calls(text,now,timeout=100,model=None):
               options=dict(temperature=0,num_ctx=2048,num_predict=300),
               messages=[dict(role='system',content=system),dict(role='user',content=text)])
     local_ai.start()
-    with local_ai.infer(body,timeout=timeout) as res:
+    with pulse.slot(body['model']),local_ai.infer(body,timeout=timeout) as res:
         data=json.load(res)
     if data.get('done_reason')=='length':
         raise ValueError('工具计划未完成')
@@ -295,8 +296,54 @@ def _join_date_clock(text):
     return re.sub(r'([周天日号月]|(?:周|星期|礼拜)[一二三四五六1-7])\s*[,，]\s*(?=[上下午晚早凌夜0-9一二三四五六七八九十])',r'\1',text)
 
 
+def spoken_hours(text):
+    s=' '.join(text.casefold().strip('，,。！!?？. ').split())
+    prefix=re.fullmatch(r'(?:please )?(?:remind me in |ingatkan (?:saya|aku) dalam )(.+?)(?: (?:to|untuk) (.+))?',s)
+    front=re.fullmatch(r'(?:in|dalam) (.+?)(?:[,，]? (?:remind me(?: to)?|ingatkan (?:saya|aku)|提醒我) (.+))?',s)
+    match=prefix or front
+    if not match or re.search(r'\b(?:actually|instead|cancel|jangan|rather|not)\b|改成|取消',s):
+        return None
+    duration=match[1]
+    words='zero one two three four five six seven eight nine ten eleven twelve'.split()
+    values=dict(zip(words,range(len(words))))
+    values.update(zip('satu dua tiga empat lima enam tujuh lapan sembilan sepuluh'.split(),range(1,11)))
+    values.update(a=1,an=1,sejam=1)
+    fractions={'a quarter':15,'one quarter':15,'suku':15,'a half':30,'half':30,'setengah':30,'three quarters':45}
+    fraction=re.fullmatch(r'(.+?) (?:of )?an hour',duration)
+    if fraction and fraction[1] in fractions:
+        return fractions[fraction[1]]
+    parts=re.fullmatch(r'(\d{1,4}|[a-z]+)(?: and (a half|a quarter|three quarters))? (?:hours?|jam)(?: (?:and |dan )?(.+))?',duration)
+    if not parts or parts[2] and parts[3]:
+        return None
+    n=int(parts[1]) if parts[1].isdigit() else values.get(parts[1])
+    extra=parts[2] or parts[3]
+    if n and (not extra or extra in fractions):
+        return n*60+fractions.get(extra,0)
+
+
+def word_reminder(text,now):
+    """Non-executing preview after reminder-only policy checks."""
+    if screen(text)['code']!='R':
+        return None
+    if spoken_hours(text):
+        title=re.search(r'(?:\bto |\buntuk |提醒我\s*)(.{1,150})$',text,re.I)
+        if title and (value:=title[1].strip(' 。.')):
+            return dict(tool='reminder',title=value,due=explicit_time(text,now))
+    relative=re.fullmatch(rf'(?:请|帮我)?提醒我(?:再过|过)\s*({NUM}个?(?:半小时|小时|分钟|秒钟?|刻钟))'
+                          r'(?:之后|后)?[，,\s]*(.{1,140})',text.strip())
+    if relative:
+        value=relative[2].strip(' 。.')
+        if value and not re.search(r'^(?:半|之后|后|[零一二三四五六七八九十两\d])|改成|改为|或者|还是|左右|大概|再过',value):
+            due=explicit_time(relative[1],now)
+            if due:
+                return dict(tool='reminder',title=value,due=due)
+
+
 def explicit_time(text,now,title=''):
     """Parse one complete time expression. None means the user must supply a time."""
+    minutes=spoken_hours(text)
+    if minutes and minutes<=366*1440:
+        return int((now+timedelta(minutes=minutes)).timestamp())
     text=re.sub(r'\b(satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh)\b(?=\s+(?:minit|jam|saat)\b)',
                 lambda m:str('satu dua tiga empat lima enam tujuh lapan sembilan sepuluh'.split().index(m[1].lower())+1),text,flags=re.I)
     s=re.sub(r'\s+','',_join_date_clock(text)).strip('，,。！!?？')
@@ -445,6 +492,8 @@ def propose(text,allowed):
     if allowed=={'reminder'} and len(ordered_requests(text))==1:
         explicit=re.fullmatch(r'(?:请|帮我)?(.{0,55}?)提醒我(.{1,160})',text.strip())
         malay=re.fullmatch(r'(?:tolong )?ingatkan (?:saya|aku) dalam \d+ (?:minit|jam|saat) untuk (.{1,150})',text.strip(),re.I)
+        if preview:=word_reminder(text,now):
+            return preview
         if malay or (explicit and '不要忘记' in explicit[2]):
             return dict(tool='reminder',title=malay[1] if malay else explicit[2],due=explicit_time(text,now))
     try:
@@ -452,6 +501,8 @@ def propose(text,allowed):
             calls=native_calls(text,now,model=local_ai.DEEP_MODEL,timeout=180)
         else:
             calls=native_calls(text,now)
+    except (pulse.Cancelled,local_ai.AccessDenied):
+        raise
     except (ValueError,KeyError,TypeError,OSError):
         # Older local runtimes can still propose a single, confirmed action.
         if len(allowed)>1 or len(ordered_requests(text))>1:
