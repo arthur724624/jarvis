@@ -25,6 +25,18 @@ class VoiceTest(unittest.TestCase):
         self.assertLess(duplex.end_pause('完成了。'),.48)
         self.assertEqual(duplex.end_pause('Thailand'),.48)
 
+    def test_interrupt_flush(self):
+        import duplex
+        with patch.object(duplex.threading,'Thread'):
+            player=duplex.Player()
+        for _ in range(30):
+            player.speak('please stop.')
+            player.clear()
+            self.assertTrue(player.events.empty())
+            self.assertFalse(player.busy())
+        player.speak('https://example.org/abc')
+        self.assertTrue(player.events.empty())
+
     def test_render_queue(self):
         import duplex,numpy as np
         with patch.object(duplex.threading,'Thread'):

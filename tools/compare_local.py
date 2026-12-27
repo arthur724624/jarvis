@@ -177,6 +177,96 @@ def sample(model,role,query,detail=None,cancel=None,timeout=55):
         return result(failure(exc,detail))
 
 
+def profile_extraction(child, model, windows=3):
+    """One to three measured windows after warm-up. Fixed prompts, no actions."""
+    from math import ceil
+    wrong=0
+    for window in range(windows):
+        latencies=[]
+        memory=[]
+        errors=0
+        begin=time.monotonic()
+        for i in range(12):
+            # Never send catch-up bursts if the model cannot sustain this pace.
+            due=begin+5*i
+            if time.monotonic()>due+5: continue
+            time.sleep(max(0,due-time.monotonic()))
+            query,expected=cases[i%len(cases)]
+            with pulse.slot(model,lane='main'):
+                value,first,_=sample(model,'Planner.' if i%2==0 else 'Independent verifier.',query)
+            if type(value)!=int or first is None:
+                print('profile interrupted',window+1,i+1,value,flush=True)
+                return 2 if value=='RESOURCE_BLOCKED' else 1
+            errors+=int(value!=expected)
+            latencies.append(first)
+            memory.append(ai.resources()[0])
+            if memory[-1]<1536:
+                print('profile blocked, low remaining memory',memory[-1],flush=True)
+                return 2
+        time.sleep(max(0,begin+60-time.monotonic()))
+        if not latencies:
+            print('profile blocked, no samples',flush=True)
+            return 2
+        latencies.sort()
+        wrong+=errors
+        print('profile',window+1,'seconds',round(time.monotonic()-begin,2),'n',len(latencies),
+              'first_ms_p50_p95',[round(latencies[ceil(len(latencies)*q)-1]*1000) for q in (.5,.95)],
+              'wrong',errors,'min_free_MiB',min(memory),snapshot(child),flush=True)
+    return int(wrong>0)
+
+
+def course_probe(child,model,home):
+    """Exercise the real source, planning and review path. No tools or publication."""
+    import base64, sqlite3, flight, knowledge
+    from contextlib import closing
+    from unittest.mock import patch
+    def connect():
+        db=sqlite3.connect(home/'sample-course.sqlite')
+        db.row_factory=sqlite3.Row
+        return db
+    def require_child():
+        # Never let flight.design start a second service if our disposable one dies.
+        if child.poll() is not None or model not in (ai.installed() or set()):
+            raise ValueError('probe unavailable')
+    with closing(connect()) as db, db:
+        knowledge.setup(db)
+    rubric='UTAR 虚构评分表。实验演示占 70 分。原文引用占 30 分，必须列出来源和页码。'
+    raw=base64.b64encode(rubric.encode()).decode()
+    sid=knowledge.manage(connect,dict(op='add',name='sample.txt',data=raw))[0]['id']
+    source=flight.handle(connect,dict(op='source',source=sid))
+    if not any('页码' in q['body'] and q['location'] for q in source['quotes']):
+        return 1
+    args=dict(confirmed=True,mode='fast',goal='按照评分表准备课程实验汇报',source=sid,version=source['version'])
+    try:
+        with patch.object(ai,'start',require_child):
+            plan=flight.handle(connect,dict(op='design',**args))
+            print('course design',json.dumps(plan,ensure_ascii=False),flush=True)
+            review=flight.handle(connect,dict(op='review',steps=plan['steps'],**args))
+            print('course review',json.dumps(review,ensure_ascii=False),flush=True)
+            # An intentionally incomplete plan, separate from the actual proposed steps.
+            missing=[dict(title='准备实验',minutes=10,check='整理实验程序',after=[]),
+                     dict(title='现场演示',minutes=15,check='演示无报错',after=[0])]
+            audit=flight.handle(connect,dict(op='review',steps=missing,**args))
+            print('course omission check',json.dumps(audit,ensure_ascii=False),flush=True)
+            text=json.dumps(plan['steps'],ensure_ascii=False)
+            criteria=[all(r['model']==model for r in (plan,review,audit)),
+                      '实验' in text, '引用' in text, '页码' in text,
+                      3<=len(plan['steps'])<=6, '验收' in plan['steps'][-1]['title'],
+                      plan['steps'][-1]['after']==list(range(len(plan['steps'])-1)),
+                      any(term in audit['risk'] for term in ('引用','页码','来源')),
+                      all(r['basis']['body'] in rubric for r in (review,audit)),
+                      '引用' in audit['basis']['body']]
+            print('course checks: model, experiment, citation, page, step count, final check, dependencies, detection, exact sources, missing clause',criteria,flush=True)
+            return int(not all(criteria))
+    except (ValueError,OSError) as exc:
+        import traceback
+        reason=exc.__cause__ or exc
+        where=[(frame.name,frame.lineno) for frame in traceback.extract_tb(reason.__traceback__)
+               if Path(frame.filename).name=='flight.py']
+        print('course failed',type(reason).__name__,where,flush=True)
+        return 2 if isinstance(exc,pulse.ResourceLimit) else 1
+
+
 def experiment(child,args,events,service_home=None):
     failures=completed=blocked=0
     counts=dict(extract=0,wrong=0,errors=0,agreed_correct=0,disagreed=0,common_wrong=0,status_errors=0,unload_errors=0)
@@ -213,6 +303,11 @@ def experiment(child,args,events,service_home=None):
             print('BLOCKED',model,ram,need,flush=True)
             blocked+=1
             continue
+        if getattr(args,'course',False):
+            code=course_probe(child,model,service_home)
+            released=unload(model)
+            print('unload',released,flush=True)
+            return code if released=='OK' else 1
         if args.warm:
             try:
                 with ai.endpoint('/api/generate',dict(model=model,options=dict(num_ctx=2048)),55) as res:
@@ -220,7 +315,10 @@ def experiment(child,args,events,service_home=None):
             except Exception as exc:
                 print('warm failed',failure(exc,{}))
                 return 1
-        for query,expected in cases:
+        first_case=getattr(args,'from_case',1)
+        if first_case>1:
+            print('Partial probe, starting case',first_case,flush=True)
+        for query,expected in cases[first_case-1:]:
             found=[]
             for role in (['Planner.'] if args.single else ['Planner.','Independent verifier.']):
                 index+=1
@@ -257,6 +355,10 @@ def experiment(child,args,events,service_home=None):
         print('status',status,flush=True)
         failures+=int('probe' in status)
         counts['status_errors']+=int('probe' in status)
+        if getattr(args,'profile',False) and not (counts['errors'] or blocked or 'probe' in status):
+            result=profile_extraction(child,model,args.windows)
+            blocked+=int(result==2)
+            failures+=int(result==1)
         if not args.keep:
             detail={}
             result=unload(model,detail)
@@ -278,7 +380,21 @@ def run():
         choice.add_argument('--'+key,dest='model',action='store_const',const=model)
     for flag in ('diagnostic','warm','single','keep','managed','rules'):
         parser.add_argument('--'+flag,action='store_true')
+    parser.add_argument('--profile',action='store_true',help='After the normal cases run 3 x 60 s CPU samples, requires --fast --managed')
+    parser.add_argument('--windows',type=int,choices=(1,2,3),help='Number of 60 second profile windows, default 3')
+    parser.add_argument('--from-case',type=int,choices=range(1,len(cases)+1),default=1,
+                        help='Resume the fixed extraction set at a blocked case (one-based). Partial results only.')
+    parser.add_argument('--course',action='store_true',help='Local 2B sample rubric only, requires --fast --managed')
     args=parser.parse_args()
+    if args.course and (not args.managed or args.model!=ai.MODEL or args.rules or args.profile or args.keep or args.from_case!=1):
+        parser.error('--course requires --fast --managed, no other experiment')
+    if args.from_case!=1 and (not args.managed or args.profile or args.rules):
+        parser.error('--from-case requires --managed, without --profile or --rules')
+    if args.windows and not args.profile:
+        parser.error('--windows requires --profile')
+    args.windows=args.windows or 3
+    if args.profile and (not args.managed or args.model!=ai.MODEL or args.rules or args.single or args.keep):
+        parser.error('profiling requires --fast --managed without --rules, --single or --keep')
     if args.rules:
         answers=[deterministic(q) for q,_ in cases]
         print('Deterministic rules only',answers)

@@ -354,3 +354,36 @@ html[data-display=still] *{transition:none!important;animation:none!important}
 .stepLine [data-step=running]{background:currentColor}
 @media(max-width:580px){#operationRail{order:-1}#wideHud{top:36px}[data-display=command] #model{display:none}}
 
+
+:root{--hud-gap:clamp(10px,1vw,18px);--hud-label:clamp(13px,.82vw,16px);--hud-light:#73dcff24;--hud-edge:#32617c;--hud-ok:#77e6c5}
+:root[data-assistant=friday]{--hud-light:#ffa14926;--hud-edge:#824e35;--hud-ok:#fbe6a6;--ice:#ffb475;--muted:#d6b8a1}
+[data-display=command] #lanes{display:none}
+[data-display=command] aside h2{letter-spacing:.07em;border-color:var(--hud-edge)}
+[data-display=command] .reading{font-size:var(--hud-label);flex-wrap:wrap;gap:4px}
+[data-display=command] .composer{border-color:var(--hud-edge);box-shadow:0 10px 42px var(--hud-light)}
+[data-display=command] .composer:focus-within{border-color:var(--ice)}
+#message{resize:none;flex:1;field-sizing:content;min-height:40px;max-height:104px;line-height:1.5;background:transparent}
+#intro{position:absolute;inset:0 auto auto 45%;z-index:2;color:var(--ice)}
+#resumeDraft{color:var(--ice)}
+@media(prefers-reduced-motion:no-preference){
+ .arriving #core{animation:awaken 700ms ease-out}
+ @keyframes awaken{from{opacity:.2;transform:scale(.88)}}
+}
+article:has(#response .long) .stage{flex:0 0 110px;min-height:110px}
+article:has(#response .long) #response{flex:1;min-height:110px;max-height:none;text-align:left;scrollbar-gutter:stable}
+article:has(#response .long) #core{width:80px;left:calc(50% - 40px)}
+@media(min-width:1000px){
+ [data-display=command] article{min-height:560px;padding-bottom:var(--hud-gap)}
+ [data-display=command] #response:has(h1){padding:5px 8px;min-height:74px;margin-bottom:5px}
+}
+
+#handoff{color:var(--ice);font-size:12px;max-width:145px}
+#handoff::before,#handoff::after{content:"";display:inline-block;border:2px dotted #8dedff;border-radius:50%;width:19px;height:19px;box-shadow:inset 0 0 12px #68ceff7a;margin:4px}
+#handoff::after{border-color:#ffb57c;box-shadow:inset 0 0 12px #ff85397a}
+@media(prefers-reduced-motion:no-preference){
+ #handoff::before,#handoff::after{animation:exchange 1.9s ease-in-out alternate infinite}
+ #handoff::after{animation-direction:alternate-reverse}
+ @keyframes exchange{to{transform:translateX(11px) rotate(150deg)}}
+}
+
+#response .toLatest{display:block;position:sticky;bottom:0;z-index:1;margin:6px auto 0;padding:7px 14px;border:1px solid var(--line);border-radius:18px;background:var(--ink);color:var(--ice);font-size:14px;box-shadow:0 3px 12px #01091388}

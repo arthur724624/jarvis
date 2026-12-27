@@ -1,6 +1,9 @@
 from pathlib import Path
 import sys,tempfile,subprocess,threading
 
+if '--help' in sys.argv:
+    print('check_flight.py [--hud [--profile] | --genesis [--reading] | --measure [--space | --collab | --eco | --background [--headed] [--restore-only]] [--smoke]]')
+    raise SystemExit
 root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 import server as s
@@ -19,7 +22,9 @@ with tempfile.TemporaryDirectory() as tmp:
         dest.mkdir(exist_ok=True,parents=True)
         try:
             script='check_hud.mjs' if '--hud' in sys.argv else 'check_flight.mjs'
-            subprocess.run(['node',str(Path(__file__).with_name(script)),url,str(dest),*sys.argv[1:]],cwd=tmp,check=True,timeout=155 if '--profile' in sys.argv else 100)
+            if '--genesis' in sys.argv:script='check_genesis.mjs'
+            if '--measure' in sys.argv:script='profile_genesis.mjs'
+            subprocess.run(['node',str(Path(__file__).with_name(script)),url,str(dest),*sys.argv[1:]],cwd=tmp,check=True,timeout=1200 if '--measure' in sys.argv else 155 if '--profile' in sys.argv else 100)
         finally:
             srv.shutdown()
             thread.join()

@@ -46,7 +46,7 @@ export function offline({$,api,hud,prefs,ready,result,fail,status,idle,heard,mea
     if(signal.aborted)return;
     if(busy>=2){status('转写繁忙，请稍后再说。');return}
     busy++;
-    const serial=++sequence;
+    const serial=++sequence,ended=Date.now()-pause;
     try{
       status('本机转写中…');
       const bytes=new Uint8Array(samples.buffer);
@@ -55,12 +55,13 @@ export function offline({$,api,hud,prefs,ready,result,fail,status,idle,heard,mea
       await loading;
       if(signal.aborted)return;
       const started=performance.now();
-      const {text}=await api('speech',{op:'decode',pcm:btoa(raw),lang:prefs.offlineLang||'auto'},signal);
+      const {text}=await api('speech',{op:'decode',pcm:btoa(raw),lang:prefs.offlineLang||'auto'},AbortSignal.any([signal,AbortSignal.timeout(20000)]));
       if(signal.aborted)return;
       if(serial!==sequence||serial<=delivered)return;
       delivered=serial;
       measure.stt=Math.round(performance.now()-started);measure.pause=pause;
       if(!text)return status('没有听清，请再说一次。');
+      measure.ended=ended;measure.sample('定稿',Date.now()-ended);
       result(text,speechInput(text,prefs.assistant));
     }catch(e){if(!signal.aborted)fail(e.message)}
     finally{busy--}

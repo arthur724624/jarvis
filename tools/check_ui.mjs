@@ -284,6 +284,13 @@ phone.setDefaultTimeout(6000);phone.on('pageerror',e=>errors.push(e.message));
  const voice=async text=>p.evaluate(t=>sayTest(t),text);
  await p.click('#mic');await p.waitForFunction(()=>voiceTest.starts===1&&document.getElementById('micLevel').value>0);
  assert(await p.evaluate(()=>voiceTest.track.kind==='audio'&&voiceTest.track!==voiceTest.source));
+ const unchanged=await p.innerText('#response');
+ await p.evaluate(()=>{
+   const row=[{transcript:'Hey Jarvis, 系统状态',confidence:.1}];row.isFinal=true;
+   voiceTest.engine.onresult({resultIndex:0,results:[row]});
+ });
+ await p.locator('#listenState').getByText(/没听清/).waitFor();
+ assert.equal(await p.innerText('#response'),unchanged);
  await voice('没有唤醒');await p.locator('#listenState').getByText(/请先说/).waitFor();
  await p.click('#settings');await btn('响应诊断').click();await btn('只读自检').click();
  await p.getByText(/快速模型 MODEL_MISSING/).waitFor();
@@ -330,6 +337,10 @@ phone.setDefaultTimeout(6000);phone.on('pageerror',e=>errors.push(e.message));
  assert(await p.evaluate(()=>voiceTest.track.readyState==='ended'&&voiceTest.source.readyState==='ended'));
  await p.evaluate(()=>voiceTest.ctx.close());
  console.log('synthetic mic track, silence, final-only, wake, follow-up, confirmation, interruption and shutdown ok');
+ await p.click('#once');await p.waitForFunction(()=>voiceTest.source.readyState==='live'&&document.querySelector('#mic.active'));
+ await voice('系统状态');await p.waitForFunction(()=>!document.querySelector('#mic.active'));
+ assert(await p.evaluate(()=>voiceTest.source.readyState==='ended'));
+ await p.evaluate(()=>voiceTest.ctx.close());
  await p.click('#settings');await p.selectOption('#voiceEngine','offline');await btn('保存设置').click();
  let decoded=false;
  await p.route('**/speech',async route=>{

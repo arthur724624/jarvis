@@ -52,11 +52,19 @@ export function listen({$,hud,prefs,ready,result,fail,status,idle,heard,measure}
       heard();hearing=true;speechAt=Date.now();say('听到声音，正在识别…');
     };
     engine.onnomatch=()=>{if(valid()){say('听到声音，没听清内容，请再说一次。');lastChange=Date.now()}};
+    let lastFinal='',lastIndex=-1;
     engine.onresult=e=>{
       if(!valid())return;
       for(let i=e.resultIndex;i<e.results.length;i++){
         const row=e.results[i],text=row[0].transcript.trim();
         if(!text)continue;
+        if(row.isFinal){
+          if(i===lastIndex&&text===lastFinal)continue;
+          lastFinal=text;lastIndex=i;
+          if(row[0].confidence>0&&row[0].confidence<.45){say('没听清，请再说一次。');continue}
+          measure.ended=lastLoud&&Date.now()-lastLoud<8000?lastLoud:null;
+          if(measure.ended)measure.sample('定稿',Date.now()-measure.ended);
+        }
         heard();
         lastChange=lastText=Date.now();failures=0;
         clearTimeout(finish);

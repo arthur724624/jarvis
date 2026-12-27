@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="font.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="flight.css">
+<link rel="stylesheet" href="space.css">
 </head>
 <body>
 <div id="launchHelp"><h1>启动 J.A.R.V.I.S.</h1><p>请双击同一文件夹里的 <b>Start-Jarvis.cmd</b>。本地服务启动后会自动打开控制台。</p><p>如果服务已经启动，请访问 <a href="http://127.0.0.1:8765/">本机控制台</a>。</p></div>
@@ -39,7 +40,7 @@
       <div class="scale"><span>60 秒前</span><span>现在</span></div>
       <div class="reading">内存<small id="total"></small><strong id="ram">—</strong></div><div class="track"><b id="ramBar"></b></div>
       <div class="reading" id="gpuRow">GPU<small id="vram">显存</small><strong id="gpu">—</strong></div><div class="track"><b id="gpuBar"></b></div>
-      <div class="reading">磁盘<small id="free"></small><strong id="disk">—</strong></div><div class="track"><b id="diskBar"></b></div>
+      <div class="reading">磁盘已用<small id="free"></small><strong id="disk">—</strong></div><div class="track"><b id="diskBar"></b></div>
     </section>
     <section class="quickTools"><h2 id="toolsTitle"><button id="quickTab" aria-pressed="true" aria-controls="shortcuts">快捷操作</button><button id="toolsTab" aria-pressed="false" aria-controls="fridayTools">专业工具</button><button id="all" class="more">全部</button></h2>
       <div id="shortcuts"></div>
@@ -50,10 +51,10 @@
   <article>
     <div class="stage">
       <canvas id="core" tabindex="0" aria-label="三维模型，拖动旋转，滚轮缩放，方向键旋转"></canvas>
-      <div id="activity">
+      <button id="intro" hidden>跳过并关闭开场</button><div id="activity">
         <canvas id="scope" width="172" height="46" hidden></canvas>
         <span id="phase" role="status">待命</span>
-        <div id="lanes" aria-label="双助理队列"><span id="jarvisLane">J · —</span><span id="fridayLane">F · —</span></div>
+        <div id="handoff" hidden></div><div id="lanes" aria-label="双助理队列"><span id="jarvisLane">J · —</span><span id="fridayLane">F · —</span></div>
       </div>
       <button id="floatCore" title="悬浮核心" aria-label="悬浮核心" hidden>悬浮</button>
       <button id="wideHud" class="station" aria-pressed="false">全屏</button>
@@ -88,8 +89,9 @@
       <div id="listenInfo" hidden><meter id="micLevel" min="0" max="1" value="0" aria-label="语音输入电平"></meter><span id="listenState" role="status"></span></div>
       <div id="attachment" hidden><img id="preview" alt="将要发送的画面"><span id="filename"></span><button id="analyzeFrame" hidden>本机视觉分析</button><button id="detach" data-icon="close" aria-label="移除附件"></button></div>
       <form id="chat">
+        <button type="button" id="once" title="单次说话，不需要唤醒词" aria-label="单次说话">单次</button>
         <button type="button" id="mic" data-icon="mic" aria-label="语音控制" title="语音控制"></button>
-        <input type="text" id="message" aria-label="指令" maxlength="4000" autocomplete="off" placeholder="问问 JARVIS，或输入指令…">
+        <textarea rows="1" id="message" aria-label="指令" maxlength="4000" autocomplete="off" placeholder="问问 JARVIS，或输入指令…"></textarea>
         <button type="button" id="stop" data-icon="stop" title="停止回复 (Esc)" aria-label="停止回复" hidden></button>
         <button id="send" data-icon="send" title="发送" aria-label="发送"></button>
       </form>
@@ -103,8 +105,9 @@
   <aside class="station" id="operationRail">
     <h2><i data-icon="grid"></i>任务追踪 <button id="taskStation" class="more">工作台</button></h2>
     <div id="agentStates"></div>
+    <button id="spaceOpen" class="secondary">空间工作台</button>
     <div id="jobFeed" aria-label="近期任务"></div>
-    <button class="secondary" id="planStation">打开任务指挥舱</button>
+    <button class="secondary" id="planStation">新建计划</button><button id="resumeDraft" hidden>继续草稿</button>
   </aside>
   <aside class="right">
     <section id="statusPanel">

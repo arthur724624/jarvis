@@ -172,7 +172,8 @@ def report(stats,jobs):
     last=rows[-1] if rows else {}
     tips=[]
     for model,seconds,reason in cooling:
-        tips.append(f"{model} · {'清单访问被拒' if reason=='access' else '请求失败'}，约 {seconds} 秒后可重新尝试。")
+        label={'access':'清单访问被拒','timeout':'请求超时','http500':'服务 HTTP 500'}.get(reason,'请求失败')
+        tips.append(f"{model} · {label}，约 {seconds} 秒后可重新尝试。")
     if stats.get('ram',0)>=85:
         tips.append('内存紧张，先暂停大型构建或关闭闲置应用。')
     if stats.get('cpu',0)>=85:

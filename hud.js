@@ -28,18 +28,22 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
       audio.createMediaStreamSource(media).connect(boost).connect(limiter).connect(analyzer).connect(output);
       const signal=new Uint8Array(analyzer.fftSize);
       const samples=new Float32Array(analyzer.fftSize);
-      let last=0;
+      let last=0,painted=0;
       const scope=$('scope'),ctx=scope.getContext('2d');
       scope.hidden=false;
       function draw(){
         if(id!==waveId)return;
-        analyzer.getByteTimeDomainData(signal);ctx.clearRect(0,0,172,46);
-        if(performance.now()-last>60){
-          last=performance.now();analyzer.getFloatTimeDomainData(samples);
+        const now=performance.now();
+        if(now-last>60){
+          last=now;analyzer.getFloatTimeDomainData(samples);
           let sum=0;
           for(const v of samples)sum+=v*v;
           level(Math.sqrt(sum/samples.length));
         }
+        if(id!==waveId)return;
+        if(now-painted<32){frame=requestAnimationFrame(draw);return}
+        painted=now;
+        analyzer.getByteTimeDomainData(signal);ctx.clearRect(0,0,172,46);
         ctx.fillStyle=getComputedStyle(scope).color;
         for(let k=0;k<43;k++){
           let peak=0;
@@ -115,7 +119,7 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
           if(c.width!==core.width||c.height!==core.height){c.width=core.width;c.height=core.height}
           ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(core,0,0);
           p.textContent=document.documentElement.dataset.assistant.toUpperCase()+' · '+phase()+'  /  返回控制台';
-        },80);
+        },220);
         win.addEventListener('pagehide',()=>win.clearInterval(refresh),{once:true});
       }catch{toast('浏览器未允许悬浮窗口。')}
     };
@@ -127,7 +131,7 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
     const error=String(state==='操作未完成');
     if($('phase').dataset.error!==error)$('phase').dataset.error=error;
     document.body.classList.toggle('speaking',state.endsWith('回答中'));
-    document.body.classList.toggle('listening',state==='聆听中');
+    document.body.classList.toggle('listening',['聆听','聆听中','转写'].includes(state));
     if(document.body.classList.contains('sleep'))floating?.close();
   },200);
 

@@ -88,6 +88,7 @@ assert.deepEqual(commands('Jarvis, open YouTube Music and open the UTAR Portal.'
 assert.deepEqual(commands('open the vs code'),['vscode']);
 const now=new Date(2026,11,1,14,0);
 assert.equal(reminder('明天下午3点提醒我交报告',now).due,+new Date(2026,11,2,15,0)/1000);
+assert.equal(reminder('remind me in an hour and a quarter to study',now).due,Math.ceil(+now/1000)+4500);
 assert.equal(reminder('5分钟后提醒我休息',now).due,+now/1000+300);
 assert.equal(reminder('remind me in 2 hours to study',now).due,+now/1000+7200);
 assert.equal(calendar('BEGIN:VEVENT\r\nDTSTART:20990101T090000Z\r\nSUMMARY:Lecture\r\nEND:VEVENT').items.length,1);
@@ -131,3 +132,16 @@ const second=trackObjects(first,[{label:'杯子',box:[2,4,30,38]},{label:'杯子
   {label:'书',box:[2,4,30,38]}],()=>++nextId);
 assert.deepEqual(second.map(t=>t.id),[1,2,3]);
 console.log('Command checks passed.');
+
+import {layoutFor,handFilter} from './space.js';
+assert.deepEqual(layoutFor([[500,-4,24,200]])[0],[76,0,24,100]);
+assert.equal(layoutFor([[NaN,0,0,0]])[0],null);
+const gesture=handFilter();
+const frame=(x,pinch=true,score=.95)=>({x,y:.5,pinch,score});
+for(let t=0;t<800;t+=80)assert.equal(gesture(frame(.5+.003*Math.sin(t)),t),undefined);
+assert(gesture(frame(.56),800).move);
+assert.equal(gesture(null,850),undefined);
+assert.equal(gesture(frame(.6),910),undefined);
+for(let t=1000;t<1450;t+=80)assert.equal(gesture(frame(.3,false),t),undefined);
+assert.equal(gesture(frame(.7,false),1480).step,1);
+assert(!gesture(frame(.1,true,.2),1500));

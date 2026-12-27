@@ -1,13 +1,15 @@
 // Runs inside an opaque-origin sandbox. Receives downsampled frames only in gesture mode.
 (async()=>{
-  const send=(label,op='',x=0,y=0,ready=false)=>parent.postMessage({label,op,x,y,ready},'*');
+  let point=null;
+  const send=(label,op='',x=0,y=0,ready=false)=>parent.postMessage({label,op,x,y,ready,point},'*');
   const cdn='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const analyze=h=>{
     const size=distance(h[0],h[9])||.001;
     const fist=[8,12,16,20].every(i=>distance(h[i],h[0])/size<1.25);
     const pinch=!fist&&distance(h[4],h[8])/size<.4;
-    return {pinch,fist,x:1-h[8].x,y:h[8].y};
+    const palm=!pinch&&[8,12,16,20].every(i=>distance(h[i],h[0])/size>1.52);
+    return {pinch,fist,palm,x:1-h[8].x,y:h[8].y};
   };
   try{
     const {FilesetResolver,HandLandmarker}=await import(cdn+'/vision_bundle.mjs');
@@ -19,8 +21,10 @@
     let start=0,grab=null,zoom=0;
     window.onmessage=e=>{
       if(e.source!==parent||!(e.data instanceof ImageBitmap))return;
+      point=null;
       try{
-        const now=performance.now(),hands=detector.detectForVideo(e.data,now).landmarks.map(analyze);
+        const now=performance.now(),result=detector.detectForVideo(e.data,now),hands=result.landmarks.map(analyze);
+        if(hands.length===1)point={...hands[0],score:result.handedness?.[0]?.[0]?.score||0};
         const fingers=hands.filter(h=>h.pinch);
         if(fingers.length!==1)grab=null;
         if(fingers.length!==2)zoom=0;

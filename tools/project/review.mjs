@@ -133,7 +133,7 @@ export async function browserCheck(root,tool,report,label,routes,probe=null,prod
     const timer=setTimeout(()=>{build.kill();ok(-1)},150000);
     build.once('close',code=>{clearTimeout(timer);ok(code)});
   });
-  if(result!==0)throw Error('构建未通过\n'+buildLog());
+  if(result!==0)throw Error('构建未通过，以下路由均未验证：'+routes.join('、')+'\n'+buildLog());
   const child=run(args),logs=track(child);
   let browser;
   try{

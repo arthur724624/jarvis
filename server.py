@@ -49,7 +49,7 @@ sys.path.insert(0, str(ROOT / '.local-ai' / 'libs'))
 DB = ROOT / 'jarvis.db'
 STATIC = {'index.html', 'style.css', 'font.css', 'OFL.txt', 'app.js', 'core.js',
           'offline.js','capture.js','monitor.js',
-          'flight.js','flight.css','focus.js',
+          'flight.js','flight.css','focus.js','space.js','space.css',
           'showcase.html','showcase.js',
           'gestures.html', 'gestures.js', 'commands.js', 'desktop.js', 'assistants.js','vision.js','hud.js',
           'workspace.js','project.js','companion_ui.js','transfer.js','live.js','listening.js'}
@@ -546,11 +546,16 @@ def local_chat(data):
                 messages=[dict(role='system', content=system), *prior, current])
     title = specialty or '分析问题'
     phase = f'{lead.upper()} · {title}'
-    if deep or specialty:
+    if deep and model==local_ai.MODEL:
+        yield dict(phase='受当前资源、模型安装或退避限制，使用 2B',routeNote='资源、模型安装或退避限制')
+    if deep or specialty or data.get('document'):
         yield dict(lead=lead, phase=phase, method=size+(' 深度 · 本机容量选型' if deep else ' 快速'))
     spoken=data.get('voice') is True and (not deep or data.get('review') is False)
     if spoken:
         body['options']['num_predict']=260
+        if not deep and not prior and not refs and not data.get('share') and not data.get('attachment') and len(text)<180:
+            body['options']['num_ctx']=2048
+            body['keep_alive']='45s'
         body['messages'][0]['content']+='\nFor voice, lead with a short spoken answer. Avoid markdown.'
         yield dict(spoken=True,lead=lead)
     if not deep:
@@ -581,7 +586,8 @@ def local_chat(data):
                 yield dict(text=draft,interrupted=True)
             if draft or candidate==candidates[-1]:
                 raise
-            yield dict(phase='模型未返回内容，尝试较小模型')
+            fallback=candidates[-1].split(':')[-1].upper()
+            yield dict(phase='模型未返回内容，尝试 '+fallback,method=fallback+' 降级',routeNote='上一模型未返回内容')
     size=body['model'].split(':')[-1].upper()
     if not draft.strip():
         raise ValueError('本地模型未生成答案，请缩短问题。')
@@ -661,8 +667,10 @@ def _generate(body):
     except local_ai.AccessDenied:
         pulse.outcome(body['model'],False,'access')
         raise
-    except (OSError,ValueError):
-        pulse.outcome(body['model'],False)
+    except (OSError,ValueError) as exc:
+        cause=exc.__cause__ or exc
+        reason=('timeout' if isinstance(cause,TimeoutError) else 'http500' if isinstance(cause,HTTPError) and cause.code==500 else 'request')
+        pulse.outcome(body['model'],False,reason)
         raise
     else:
         pulse.outcome(body['model'],True)
@@ -708,6 +716,9 @@ def _stream_model(body):
         if e.code == 404:
             raise ValueError('所选模型暂时无法找到，请先检查本机清单、权限及安装状态。') from e
         raise ValueError(f'本地 AI 请求失败（{e.code}），请检查内存和输入大小。') from e
+    except TimeoutError as e:
+        pulse.check()
+        raise ValueError('本地 AI 请求超时，请稍后重试。') from e
     except OSError as e:
         pulse.check()
         raise ValueError('本地 AI 暂时无法连接。请重新启动 JARVIS。') from e

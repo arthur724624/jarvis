@@ -59,6 +59,11 @@ try{
   assert.equal(inspect(name,fixed).next,fixed);
   await assert.rejects(apply(root,[{name,source:fixed,next:fixed+'\ninvalid'}],async()=>{throw Error('second failed')}),/second failed/);
   assert.equal(await fs.readFile(path,'utf8'),fixed);
+  if(!next){
+    await fs.writeFile(path,'export default function ( {');
+    await assert.rejects(run('broken'),/构建未通过.*未验证.*reports/);
+    console.log('failed build reports unverified routes OK');
+  }
   console.log(framework,'export, interaction, repeated edit and rollback OK');
 }finally{
   if(dirname(root)===temp&&root.startsWith(join(temp,'jarvis-framework-')))

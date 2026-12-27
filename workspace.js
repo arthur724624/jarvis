@@ -43,7 +43,7 @@ export function addDetails({$,node},kind,e){
 
 export function makeWorkspace(ui){
   const {$,api,node,button,dialog,toast,failure,edit,role,entries}=ui;
-  let activeProject='',panel=null,listing=null,last='',polling=false;
+  let activeProject='',includeProjects=false,panel=null,listing=null,last='',polling=false;
   const project=()=>activeProject;
   const audit=projectDesk({...ui,discuss:goal=>open(goal,false)});
   const {home,mobile}=extras(ui);
@@ -137,7 +137,7 @@ export function makeWorkspace(ui){
     box.append(label,run,button('返回工作台',()=>open(),'secondary'));
   }
   function chooseProject(name){
-    if(name!==activeProject){activeProject=name;ui.reset()}
+    if(name!==activeProject){activeProject=name;last='';listing?.replaceChildren();ui.reset();send({op:'list'}).catch(failure)}
   }
   function lanes(roles={}){
     for(const role of ['jarvis','friday']){
@@ -147,7 +147,11 @@ export function makeWorkspace(ui){
       lane.title=role.toUpperCase()+' 工作队列';
     }
   }
+  let latest=0;
   function draw(data){
+    if(data.revision&&data.revision<=latest)return;
+    latest=data.revision||latest;
+    delete data.revision;delete data.at;
     lanes(Object.fromEntries(['jarvis','friday'].map(role=>[role,data.jobs.find(j=>j.role===role&&['running','waiting'].includes(j.status))?.status||'idle'])));
     const count=data.jobs.filter(j=>['waiting','running'].includes(j.status)).length;
     $('queueCount').textContent=count?' · '+count:'';
@@ -155,11 +159,11 @@ export function makeWorkspace(ui){
     last=JSON.stringify(data);listing.replaceChildren();
     $('runtimePolicy').textContent=data.runtime?.policy||'按需调度';
     for(const agent of ['jarvis','friday']){
-      const jobs=data.jobs.filter(j=>j.role===agent);
+      const jobs=data.jobs.filter(j=>j.role===agent&&(includeProjects||(j.project||'')===activeProject));
       const section=node('section','','agentColumn'),header=node('div','','row');
       header.append(node('strong',owners[agent]),node('small',data.turns[agent]+' 轮工作记忆'),
         button('清空',async()=>{
-          if(confirm('清空该助理的队列和工作记忆？未完成任务将取消。'))await send({op:'clear',role:agent});
+          if(confirm('清空该助理在所有项目的队列和工作记忆？未完成任务将取消。'))await send({op:'clear',role:agent});
         },'more'));
       section.append(header);
       if(!jobs.length)section.append(node('p',agent==='jarvis'?'安排生活、日程和优先级':'分析技术问题、系统和项目'));
@@ -172,6 +176,19 @@ export function makeWorkspace(ui){
           '书目信息一致 '+job.bibliography.verified+' / '+job.bibliography.total+' · 结论需读原文核实':'没有可回查的匹配书目'));
         if(job.handoff){
           const h=job.handoff;
+          if(job.opinions){
+            const other=agent==='jarvis'?'friday':'jarvis',models=job.models||{};
+            const same=models.jarvis&&models.jarvis===models.friday;
+            item.append(node('small',same?'共享模型档位 · '+models.jarvis:
+              'JARVIS '+(models.jarvis||'未报告')+' · FRIDAY '+(models.friday||'未报告')));
+            for(const [label,value] of [
+              ['方案 · '+owners[agent],job.opinions[agent]],['复核意见 · '+owners[other],job.opinions[other]],
+              ['分歧',job.review==='分歧'?job.verdict:job.review],['最终建议',job.verdict],
+              ['依据',job.opinions.sample||'仅依据本次输入，未采样。\n'+job.text]]){
+              const fold=node('details');
+              fold.append(node('summary',label),node('div',value||'缺失 · 请核对后恢复','log'));item.append(fold);
+            }
+          }
           item.append(node('p','JARVIS · '+h.jarvis+'　FRIDAY · '+h.friday+'　复核 · '+h.review));
           if(job.missing?.length)item.append(node('small','恢复时仅补缺项，已过期的资源采样与相关意见会重新获取。'));
         }
@@ -268,38 +285,53 @@ export function makeWorkspace(ui){
     const keep=node('label','','inline');keep.append(persist,'将任务和结果保留在本机数据库，重启后手动恢复');
     const runtime=node('small');runtime.id='runtimePolicy';
     const options=()=>({role:who.value,project:activeProject,text:text.value.trim(),persist:persist.checked,auto:mode.value==='auto',deep:mode.value==='deep'});
+    const drafts=new Map();
+    let editVersion=0;
+    function changed(){
+      editVersion++;
+      preview.replaceChildren();
+    }
+    function submitted(version){
+      if(editVersion!==version||!text.isConnected)return;
+      text.value='';evidence.checked=false;changed();
+    }
     const team=button('双助理联合复核',async()=>{
       if(!text.value.trim())return text.focus();
       const resources=evidence.checked;
       if(!confirm('两位助理将共享这次输入并独立分析，再由所选助理核对分歧。不会读取私人记忆或操作电脑。'+
         (resources?'将读取 CPU、内存、磁盘和占用靠前的程序名称。若开启保留任务，采样也会随结果保存。':'')))return;
+      const version=editVersion;
       team.disabled=true;
-      try{await send({op:'add',...options(),kind:'team',resources,confirmed:true});text.value='';evidence.checked=false;preview.replaceChildren()}finally{team.disabled=false}
+      try{await send({op:'add',...options(),kind:'team',resources,confirmed:true});submitted(version)}finally{team.disabled=false}
     },'secondary');
     const submit=button('加入队列',async()=>{
       if(!text.value.trim())return text.focus();
+      const version=editVersion;
       submit.disabled=true;
-      try{await send({op:'add',...options(),share:share.checked});text.value='';preview.replaceChildren()}
+      try{await send({op:'add',...options(),share:share.checked});submitted(version)}
       finally{submit.disabled=false}
     },'primary');
     const preview=node('div','','agentForm');
     const plan=button('生成多步计划',async()=>{
+      changed();
+      const version=editVersion;
       const job={op:'add',kind:'workflow',...options(),share:share.checked,confirmed:true};
       const result=await api('agents',{...job,op:'plan'});
+      if(version!==editVersion||!preview.isConnected)return;
       if(result.kind==='timetable')return special('timetable',job.text,'',job.role,job.persist);
       preview.replaceChildren(node('small',owners[job.role]+' · 只读执行'),node('div',job.text,'jobline'));
       result.steps.forEach((step,i)=>preview.append(node('div',(i+1)+'  '+step)));
       const run=button('确认并加入队列',async()=>{
         run.disabled=true;
-        try{await send(job);preview.replaceChildren();text.value=''}finally{run.disabled=false}
+        try{await send(job);submitted(version)}finally{run.disabled=false}
       },'primary');
       preview.append(run,button('取消计划',()=>preview.replaceChildren(),'secondary'));
     },'secondary');
-    for(const field of [who,mode,text,share,persist])field.addEventListener('input',()=>preview.replaceChildren());
+    for(const field of [who,mode,text,share,persist])field.addEventListener('input',changed);
     header.append(submit);
     const shortcuts=node('div','','row');
-    shortcuts.append(button('规划待办',()=>send({op:'add',role:'jarvis',kind:'schedule',text:'倒推任务与出发时间'}),'secondary'),
-      button('检查资源',()=>send({op:'add',role:'friday',kind:'health',text:'分析进程与磁盘空间'}),'secondary'),
+    shortcuts.append(button('规划待办',()=>send({op:'add',project:activeProject,role:'jarvis',kind:'schedule',text:'倒推任务与出发时间'}),'secondary'),
+      button('检查资源',()=>send({op:'add',project:activeProject,role:'friday',kind:'health',text:'分析进程与磁盘空间'}),'secondary'),
       button('检查网页项目',()=>audit('检查网页布局'),'secondary'));
     const tools=node('div','','row');
     tools.append(button('生成课表',()=>special('timetable','','',who.value,persist.checked),'secondary'),
@@ -316,11 +348,24 @@ export function makeWorkspace(ui){
     const scope=node('select');scope.setAttribute('aria-label','当前项目');
     scope.add(new Option('不引用项目记忆',''));
     for(const name of new Set(entries().filter(e=>e.category==='project').map(e=>e.project)))scope.add(new Option(name,name));
-    scope.value=activeProject;scope.onchange=()=>{preview.replaceChildren();chooseProject(scope.value)};
+    includeProjects=false;
+    const all=node('input'),history=node('label','','inline');
+    all.type='checkbox';history.hidden=!!activeProject;
+    history.append(all,'同时查看其他项目的任务记录');
+    all.onchange=()=>{
+      includeProjects=!activeProject&&all.checked;
+      last='';listing.replaceChildren();send({op:'list'}).catch(failure);
+    };
+    scope.value=activeProject;scope.onchange=()=>{
+      drafts.set(activeProject,text.value);
+      text.value=drafts.get(scope.value)||'';
+      share.checked=persist.checked=evidence.checked=all.checked=includeProjects=false;
+      history.hidden=!!scope.value;changed();chooseProject(scope.value);
+    };
     const wrap=node('label','本页项目范围');wrap.append(scope);
     const save=button('新增项目记忆',()=>edit('memory',{category:'project',owner:'shared',project:activeProject}),'secondary');
     listing=node('div','','agentLists');
-    panel.append(form,wrap,save,listing);
+    panel.append(form,wrap,history,save,listing);
     learning=(await api('learning')).enabled;
     await send({op:'list'});
     if(goal&&autoPlan&&preview.isConnected)plan.click();
@@ -427,13 +472,13 @@ export function makeWorkspace(ui){
     try{
       const [d,jobs]=await Promise.all([api('insight'),api('agents',{op:'count',roles:true})]);
       $('queueCount').textContent=jobs.active?' · '+jobs.active:'';
-      lanes(jobs.roles);
+      if(!inStation())lanes(jobs.roles);
       $('contextState').textContent=d.context.state|| (d.schedule.length?d.schedule.length+' 条日程建议':'查看建议');
     }catch{lanes();$('queueCount').textContent=' · —'}finally{polling=false}
   }
   $('agentHub').onclick=()=>open().catch(failure);
   $('taskStation').onclick=$('agentHub').onclick;
-  let loadingStation=false,shown='';
+  let loadingStation=false,shown='',stationRevision=0;
   const inStation=()=>document.documentElement.dataset.display==='command'&&!document.hidden&&$('sleeping').hidden;
   async function station(){
     if(!inStation()||loadingStation)return;
@@ -441,11 +486,22 @@ export function makeWorkspace(ui){
     try{
       const report=await api('agents',{op:'station'});
       if(!inStation())return;
+      if(report.revision&&report.revision<=stationRevision)return;
+      stationRevision=report.revision||stationRevision;
+      delete report.revision;delete report.at;
       const snapshot=JSON.stringify(report);
-      if(snapshot===shown)return;
+      if(snapshot===shown&&document.body.dataset.inference)return;
       shown=snapshot;
       const {items,roles,inference}=report;
+      document.body.dataset.inference=inference.active||inference.queued?'busy':'idle';
       lanes(roles);
+      const joint=items.find(j=>j.kind==='team'&&j.status==='running');
+      document.body.dataset.joint=joint?'on':'off';
+      const current=items.find(j=>j.status==='running');
+      const completed=current?.steps.filter(s=>s==='verified'||s==='done').length;
+      document.body.dataset.progress=current?(current.steps.length?String(completed/current.steps.length):'unknown'):'';
+      $('handoff').hidden=!joint;
+      if(joint)$('handoff').textContent='JARVIS  ⇄  FRIDAY · '+(joint.phase||'联合复核')+(inference.queued?' · 推理排队中':'');
       $('agentStates').replaceChildren(...['jarvis','friday'].map(r=>{
         const line=node('div','','reading');
         line.append(node('span',owners[r]),node('strong',states[roles[r]]||'空闲'));
@@ -454,7 +510,7 @@ export function makeWorkspace(ui){
       const names={workflow:'分步检查',team:'联合复核',builder:'应用开发',analysis:'本机分析',research:'研究报告',timetable:'排课',schedule:'日程',health:'资源检查'};
       const feed=$('jobFeed');
       feed.replaceChildren();
-      if(!items.length)feed.append(node('p','暂无任务。打开工作台，添加分析或联合复核。'));
+      if(!items.length)feed.hidden=true;else feed.hidden=false;
       for(const j of items){
         const entry=node('div','','stationEntry');
         entry.dataset.status=j.status;
@@ -465,13 +521,15 @@ export function makeWorkspace(ui){
           for(const state of j.steps){
             const part=node('i');part.dataset.step=state;bar.append(part);
           }
-          entry.append(bar);
+          const current=j.steps.findIndex(s=>!['verified','done'].includes(s));
+          entry.append(bar,node('small',current<0?'全部步骤已通过':'第 '+(current+1)+' 步 · '+(states[j.steps[current]]||j.steps[current])));
+          if(j.steps.some(s=>['blocked','failed'].includes(s)))entry.append(button('检查阻塞',()=>open().catch(failure),'more'));
         }
         if(j.missing||j.review)entry.append(node('small',j.missing?j.missing+' 项待补充':j.review));
         feed.append(entry);
       }
       const all=inference.recent,r=all.at(-1),ms=v=>Number.isFinite(v)?v+' ms':'—';
-      $('engineModel').textContent=r?'最近使用 · '+r.model:'还没有本机生成记录';
+      $('engineModel').textContent=r?'最近使用 · '+r.model:'暂无采样';
       const max=Math.max(1,...all.map(v=>v.elapsed||0));
       $('engineChart').replaceChildren(...all.map(v=>{
         const bar=node('i');bar.title='总耗时 '+ms(v.elapsed);
@@ -481,7 +539,8 @@ export function makeWorkspace(ui){
         '推理中 '+inference.active+' · 排队 '+inference.queued;
     }catch{
       if(!inStation())return;
-      shown='';lanes();
+      shown='';lanes();delete document.body.dataset.inference;delete document.body.dataset.joint;
+      delete document.body.dataset.progress;$('handoff').hidden=true;
       for(const id of ['engineChart','engineStats','agentStates','jobFeed'])$(id).replaceChildren();
       $('engineModel').textContent='暂时无法读取本机状态';
     }finally{loadingStation=false}

@@ -204,12 +204,21 @@ def collaborate(job,chat,save=lambda j:None,report=None):
     lead=job['role']
     peer='friday' if lead=='jarvis' else 'jarvis'
     focus={'jarvis':'目标、使用体验、业务逻辑与优先级','friday':'技术依据、性能、故障与验证步骤'}
+    fingerprint=missions.digest(json.dumps([goal,job.get('project'),job.get('resources'),lead]))
+    if job.get('reviewScope')!=fingerprint:
+        for key in (*ROLES,'sample'):
+            job.get('checks',{}).pop(key,None)
+        job['models']={}
+    job['reviewScope']=fingerprint
+    job.pop('verdict',None)
     def ask(role,prompt,mode):
         answer=''
         for chunk in chat(dict(assistant=role,provider='local',team=False,review=False,history=[],
                                share=False,tools=False,mode=mode,document=True,text=prompt)):
             if job['status']=='cancelled':
                 return ''
+            if chunk.get('method') and job.get('phase')!='交叉复核' and re.match(r'^\d+B\b',chunk['method']):
+                job.setdefault('models',{})[role]=chunk['method'].split(' ')[0]
             answer+=chunk.get('text','')
             if len(answer)>2400:
                 return answer[:2400]
@@ -264,6 +273,7 @@ def collaborate(job,chat,save=lambda j:None,report=None):
     verification=reasoning.solve(goal)
     if verification:
         method,answer=verification
+        job['verdict']=answer
         job['review']='本机验算'
         handoff['review']=job['review']
         job['log']=[*job['log'],method]
@@ -286,6 +296,7 @@ def collaborate(job,chat,save=lambda j:None,report=None):
     job['log']=[*job['log'],'复核 · '+job['review']]
     if job['review']!='一致':
         final='仍需人工核对，两份独立意见均已保留。\n'+final
+    job['verdict']=final[:2300]
     return final[:2300]+source+'\n\n'+evidence[:4900]
 
 
@@ -350,6 +361,17 @@ class Queues:
                 raise missions.Paused()
             self.save(job)
 
+    @staticmethod
+    def public(job):
+        fields={k:v for k,v in job.items() if k not in ('checks','reviewScope')}
+        checks=job.get('checks',{})
+        fields['completed']=list(checks)
+        if job['kind']=='team' and job['status'] in ('partial','done'):
+            fields['opinions']={r:checks[r]['value'] for r in (*ROLES,'sample') if r in checks}
+        if job['status'] not in ('done','partial'):
+            fields.pop('verdict',None)
+        return fields
+
     def handle(self,data):
         op=data.get('op','list')
         role=data.get('role')
@@ -364,13 +386,14 @@ class Queues:
             return project_bundle.bundle(html,plan)
         with self.lock:
             active=sum(j['status'] in ('waiting','running') for j in self.jobs)
+            stamp=dict(revision=time.monotonic_ns()//1000,at=int(time.time()*1000))
             if op=='station':
                 # A bounded HUD projection, never include prompts, results or source data.
                 order={'running':0,'waiting':1,'paused':2,'partial':2}
                 recent=sorted(reversed(self.jobs),key=lambda j:order.get(j['status'],3))
-                return dict(active=active,roles={r:next((j['status'] for j in recent if j['role']==r
+                return dict(**stamp,active=active,roles={r:next((j['status'] for j in recent if j['role']==r
                             and j['status'] in ('waiting','running')),'idle') for r in ROLES},
-                            items=[dict(role=j['role'],kind=j['kind'],status=j['status'],
+                            items=[dict(id=j.get('id'),turn=j.get('turn',1),phase=j.get('phase',''),role=j['role'],kind=j['kind'],status=j['status'],
                                         steps=[s['state'] for s in j.get('graph',{}).values()],
                                         missing=len(j.get('missing',[])),review=j.get('review')) for j in recent[:6]])
             if op=='count':
@@ -469,7 +492,7 @@ class Queues:
                     raise ValueError('请核对待恢复的任务。')
                 if job['kind']=='research' and data.get('online') is not True:
                     raise ValueError('请重新同意联网。')
-                job.update(status='waiting',pause=False,missing=[],phase='',result='',log=[*job['log'],'从检查点恢复'][-20:])
+                job.update(turn=job.get('turn',1)+1,status='waiting',pause=False,missing=[],phase='',result='',log=[*job['log'],'从检查点恢复'][-20:])
                 job.pop('lesson',None)
                 self.launch(job)
             elif op=='cancel':
@@ -486,7 +509,7 @@ class Queues:
                 self.jobs=[j for j in self.jobs if j['role']!=role]
             elif op!='list':
                 raise ValueError('未知任务或助理。')
-            return dict(jobs=[dict({k:v for k,v in j.items() if k!='checks'},completed=list(j.get('checks',{}))) for j in reversed(self.jobs)],runtime=local_ai.runtime(),
+            return dict(**stamp,jobs=[self.public(j) for j in reversed(self.jobs)],runtime=local_ai.runtime(),
                         turns={r:len(self.memory[r])//2 for r in ROLES})
 
     def record_outcome(self,job):

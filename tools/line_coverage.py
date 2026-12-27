@@ -4,6 +4,9 @@ Includes module initialization, child threads and definitions but not subprocess
 import os, sys, unittest, types, dis
 from pathlib import Path
 
+if '--help' in sys.argv:
+    print('line_coverage.py [--voice] [--missing]')
+    raise SystemExit
 ROOT=Path(__file__).resolve().parents[1]
 for key in list(os.environ):
     if key.startswith(('JARVIS_', 'ANTHROPIC_', 'OLLAMA_', 'GOOGLE_ROUTES_')):

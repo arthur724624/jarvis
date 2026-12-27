@@ -97,7 +97,7 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     help?.abort();help=null;
     version++;clearTimeout(timer);request?.abort();request=null;
   }
-  $('modal').addEventListener('close',()=>{if(!alive())cancel()});
+  $('modal').addEventListener('close',()=>{if(!alive()){cancel();$('resumeDraft').hidden=!draft?.dirty}});
   function tick(){
     const running=items.find(f=>active(f,now()));
     if(activeTimer&&activeTimer<=now()&&$('sleeping').hidden)toast('专注计时结束，请核对完成标准。');
@@ -136,7 +136,8 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     return f.plan.goal+'。'+(timer?'正在专注':'下一步')+'「'+f.records[i].title+'」，'+
       (timer?'剩余 '+mins(Math.ceil((f.clock.until-n)/60)):'预计 '+mins(f.plan.steps[i].minutes))+'。验收要求是'+f.plan.steps[i].check+'。';
   }
-  async function open(goal,rapid=false){
+  let gantt=false;
+  async function open(goal,rapid=false,entry='',ref=null){
     if(writing)return;
     const explicit=rapid?sprint(goal):null;
     if(!rapid&&goal&&goal.length>160)throw Error('目标请控制在 160 字内。');
@@ -150,6 +151,13 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     frame.append(sidebar,pane);pane.textContent='读取本机计划…';
     await read();
     if(frame!==root||!alive())return;
+    if(scope&&!entry&&!goal&&!draft){draft=newPlan(0);chosen=''}
+    if(entry==='source'){
+      if(draft?.dirty&&!confirm('替换当前未发布草稿？')){draw();return}
+      draft=newPlan(0);draft.reference=ref;draft.dirty=true;choose('');return;
+    }
+    if(entry==='new'){reset(0);if(!pane.querySelector('.flightHead'))draw();return}
+    if(entry==='resume'){choose('');return}
     if(explicit){
       if(!draft?.dirty||confirm('用新步骤替换未发布的草稿？')){
         draft=newPlan(3,explicit[0].title+(explicit.length>1?'等 '+explicit.length+' 项':''));
@@ -251,10 +259,24 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     const chart=node('div','','flightChart');chart.id='flightChart';
     const editor=node('div','','flightEdit');editor.id='flightEdit';
     const bottom=node('div','','flightFooter');bottom.id='flightFooter';
-    pane.append(status,review,chart,editor,bottom);
+    pane.append(status,review);
+    if(!f&&d.reference){
+      const ref=d.reference,details=node('details');
+      details.append(node('summary',ref.title+' · v'+ref.version.slice(0,8)+' · 节选 '+ref.quotes.length+'/'+ref.total+' 段，每段最多 320 字'));
+      for(const q of ref.quotes)details.append(node('p',q.location),node('div',q.body,'log'));
+      details.append(btn('解除引用',()=>{delete d.reference;delete d.review;draw()}));
+      pane.append(details);
+    }
+    pane.append(chart,editor,bottom);
     if(f){present(d);inspect(d);actions(d);if(immersed)tick()}
     else{
-      if(d.review){review.hidden=false;review.textContent='FRIDAY · '+d.review.model+'　'+d.review.risk+'　验收建议 · '+d.review.test}
+      if(d.review){
+        const opinion=d.review;
+        review.hidden=false;
+        review.append(node('strong','FRIDAY · '+opinion.model),
+          node('div','复核意见 · '+opinion.risk),node('div','验收建议 · '+opinion.test));
+        if(opinion.basis)review.append(node('small','模型可能补充原文未要求的条件。请以评分表原文为准。'));
+      }
       inspect(d);preview();
     }
   }
@@ -283,6 +305,17 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     draft.plan.steps.forEach((x,i)=>list.append(btn(x.title||'步骤 '+(i+1),()=>{index=i;inspect(draft)})));
     $('flightChart').append(list);
   }
+  function citation(){
+    const ref=draft?.reference;
+    return ref?{source:ref.source,version:ref.version}:{};
+  }
+  function invalidateSource(){
+    for(const other of scopes.values())if(other?.reference){delete other.reference;delete other.review}
+    if(draft?.reference){
+      delete draft.reference;delete draft.review;
+      if(alive()&&!saved()){cancel();draw();toast('知识库已变化，请重新核对资料。')}
+    }
+  }
   async function generate(review,initial=false){
     if(request||writing)return;
     if(!draft.plan.goal.trim())return $('missionGoal')?.focus();
@@ -295,12 +328,12 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     $('flightNote').append(stop);
     const timeout=setTimeout(()=>controller.abort(),120000);
     try{
-      const r=await get(review?'review':'design',{mode:draft.mode||'auto',goal:draft.plan.goal,steps:review?draft.plan.steps:undefined,confirmed:true},controller.signal);
-      if(!alive()||v!==version)return;
+      const r=await get(review?'review':'design',{...citation(),mode:draft.mode||'auto',goal:draft.plan.goal,steps:review?draft.plan.steps:undefined,confirmed:true},controller.signal);
+      if(!alive()||v!==version||controller.signal.aborted)return;
       if(r.reason)r.model+=' · '+r.reason+' · 首段 '+r.firstMs+' ms';
       if(review)draft.review=r;
       else{
-        draft.plan.steps=r.steps;draft.source='JARVIS · '+r.model;draft.dirty=true;
+        delete draft.adjustments;draft.plan.steps=r.steps;draft.source='JARVIS · '+r.model;draft.dirty=true;
         delete draft.review;delete draft.beforeBuffer;index=0;
       }
       draw();
@@ -314,6 +347,50 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     }
   }
 
+  function timeline(d,span){
+    const table=node('div','','timeline');
+    const p=d.plan;
+    for(const s of d.layout.slots){
+      const i=s.index,x=p.steps[i],row=node('div','','timeRow');
+      const label=btn(x.title,()=>{index=i;inspect(d);present(d);actions(d);$('flightChart').querySelector('.timeRow [aria-pressed=true]')?.focus()});
+      label.setAttribute('aria-pressed',String(i===index));
+      const track=node('div','','timeLane'),block=node('span','', 'timeBlock');
+      const ratio=6000/span;
+      block.style.left=(s.start-p.start)*100/span+'%';
+      block.style.width=x.minutes*ratio+'%';
+      track.append(block);
+      const duration=node('output',x.minutes+' 分');
+      row.append(label,track,duration);table.append(row);
+      label.title=stamp(s.start)+' – '+stamp(s.end)+' · '+x.title;
+      if(saved())continue;
+      const handle=node('input');
+      Object.assign(handle,{type:'range',min:1,max:240,value:x.minutes});
+      handle.setAttribute('aria-label',x.title+' 工时（分钟）');
+      // Align the range thumb with the end of the scheduled slot.
+      handle.style.width='calc('+(239*ratio)+'% + 16px)';
+      handle.style.left='calc('+((s.start-p.start+60)*100/span)+'% - 8px)';
+      track.append(handle);
+      const revert=()=>{handle.value=x.minutes;duration.textContent=x.minutes+' 分';block.style.width=x.minutes*ratio+'%'};
+      handle.oninput=()=>{duration.textContent=handle.value+' 分';block.style.width=handle.valueAsNumber*ratio+'%'};
+      let dragging=false,discard=false;
+      handle.onpointerdown=()=>{dragging=true;discard=false};
+      handle.onpointerup=()=>{dragging=false;if(discard)revert()};
+      handle.onpointercancel=()=>{dragging=false;discard=true;revert()};
+      handle.onkeydown=e=>{
+        if(e.key==='Escape'&&dragging){e.preventDefault();e.stopPropagation();discard=true;revert()}
+        else if(e.key!=='Escape')discard=false;
+      };
+      handle.onchange=()=>{
+        if(discard){revert();return}
+        if(!alive()||writing||d!==draft||!d.layout||x.minutes===handle.valueAsNumber)return;
+        (d.adjustments??=[]).push([i,x.minutes]);index=i;
+        x.minutes=handle.valueAsNumber;delete d.beforeBuffer;
+        touch();inspect(d);
+        d.refocus=i;
+      };
+    }
+    return table;
+  }
   function present(d){
     const f=saved(),p=d.plan,l=d.layout,chart=$('flightChart');
     const pos=chart.querySelector('.flightMap')?.scrollLeft||0;
@@ -388,12 +465,23 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
       b.append(node('b',x.title),small(stamp(s.start)+' · '+state));
       layer.append(b);
     }
-    map.append(layer);chart.append(map);map.scrollLeft=pos;
+    const toggle=btn(gantt?'依赖图':'甘特时间轴',()=>{gantt=!gantt;present(d);$('chartMode').focus()});
+    toggle.id='chartMode';
+    const controls=line(toggle);
+    if(!f&&d.adjustments?.length){
+      controls.append(btn('撤销工时',()=>{
+        const [i,value]=d.adjustments.pop();p.steps[i].minutes=value;index=i;
+        touch();inspect(d);
+      }));
+    }
+    chart.append(controls);
+    map.append(gantt?timeline(d,span):layer);chart.append(map);map.scrollLeft=pos;
+    if(gantt&&d.refocus!=null){map.querySelectorAll('input')[l.slots.findIndex(s=>s.index===d.refocus)]?.focus({preventScroll:true});delete d.refocus}
     const target=map.querySelector('[aria-pressed=true]');
     if(target&&(target.offsetLeft-82<map.scrollLeft||target.offsetLeft+82>map.scrollLeft+map.clientWidth))
       map.scrollLeft=target.offsetLeft-map.clientWidth/2;
     const legend=node('div','','flightLegend');
-    legend.append(small('连线表示前置关系 · 点步骤查看详情'),small('斜纹为已有安排 · 每次专注一项'));
+    legend.append(small(gantt?(f?'点步骤查看详情':'拖动圆点或按方向键调整工时 · Esc 取消拖动'):'连线表示前置关系 · 点步骤查看详情'),small('斜纹为已有安排 · 每次专注一项'));
     chart.append(legend);
     if(!f){
       const stress=d.stress,test=node('div','','flightStress');
@@ -465,7 +553,7 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
       const [name,t]=field('步骤名称','text',x.title,{maxLength:60});
       const [duration,m]=field('工时（分钟）','number',x.minutes,{min:1,max:240});
       const [criteria,c]=field('完成标准','text',x.check,{maxLength:100});
-      t.oninput=()=>{x.title=t.value;touch()};m.oninput=()=>{delete d.beforeBuffer;x.minutes=m.valueAsNumber;touch()};
+      t.oninput=()=>{x.title=t.value;touch()};m.oninput=()=>{delete d.adjustments;delete d.beforeBuffer;x.minutes=m.valueAsNumber;touch()};
       c.oninput=()=>{x.check=c.value;touch()};
       grid.append(name,duration,criteria);
       const deps=node('div','','flightDeps');deps.append(small('先完成'));
@@ -484,6 +572,7 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
         index=n;touch();inspect(d);panel.querySelector('input').select();
       });add.disabled=p.steps.length>=8;
       const remove=btn('移除本步',()=>{
+        delete d.adjustments;
         if(!confirm('移除「'+x.title+'」以及指向它的依赖？'))return;
         delete d.beforeBuffer;
         p.steps.splice(index,1);
@@ -547,7 +636,7 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     const publish=btn('预览并写入待办',()=>{
       if(writing||!d.layout)return;
       const lines=l.slots.map(s=>date(s.end)+'　'+p.steps[s.index].title);
-      if(confirm('确认写入 '+lines.length+' 条本机待办？每一步的结束时间为提醒时间。目标和步骤会随计划保留在本机。\n\n'+lines.join('\n')))return write('publish',{plan:p,layout:l});
+      if(confirm('确认写入 '+lines.length+' 条本机待办？每一步的结束时间为提醒时间。目标和步骤会随计划保留在本机。\n\n'+lines.join('\n')))return write('publish',{...citation(),plan:p,layout:l});
     },'primary ts-button');
     publish.disabled=l.slack<0||p.start<=now();bar.append(publish);
   }
@@ -560,7 +649,7 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
       await get(op,{id,confirmed:true,revision:f?.revision,index,title:f?.records[index]?.title,...args});
       if(op==='note')pendingNotes.delete(id+'-'+index);
       if(op==='forget'||op==='undo')for(const k of pendingNotes.keys())if(k.startsWith(id+'-'))pendingNotes.delete(k);
-      if(op==='publish'){draft=newPlan(3);chosen=id}
+      if(op==='publish'){publishedScope.set(id,scope);draft=newPlan(3);chosen=id}
       if(op==='undo'||op==='forget')chosen='';
       await Promise.all([read(),refresh()]);
       if(!alive())return;
@@ -575,5 +664,17 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
   }
   // Restore the timer only, without opening a dialog or starting any sensors.
   read().catch(()=>{});
-  return {open,brief};
+  const scopes=new Map(),publishedScope=new Map();
+  let scope='';
+  function changeScope(name){
+    if(scope===name)return;
+    cancel();
+    scopes.set(scope,draft);scope=name;chosen='';draft=scopes.get(name);index=0;
+    $('resumeDraft').hidden=!draft?.dirty;
+  }
+  function snapshot(){
+    const d=saved()?(publishedScope.get(chosen)===scope||!scope&&!publishedScope.has(chosen)?saved():null):draft;
+    return d?structuredClone({plan:d.plan,reference:d.reference,layout:d.layout,review:d.review,index}):null;
+  }
+  return {open,brief,invalidateSource,snapshot,changeScope};
 }

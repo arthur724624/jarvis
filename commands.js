@@ -80,6 +80,8 @@ function localClock(s,now){
 }
 
 export function reminder(text,now=new Date()){
+  const quarter=text.trim().match(/^remind me in an hour and a quarter to (.+)$/i);
+  if(quarter&&!/\b(?:cancel|instead|actually|rather)\b/i.test(text))return {title:quarter[1],due:Math.ceil(+now/1000)+4500};
   const english=text.match(/^remind me in (\d{1,4}) (seconds?|minutes?|hours?|days?) (?:to )?(.+)$/i);
   if(english){
     const unit=/second/i.test(english[2])?1:/minute/i.test(english[2])?60:/hour/i.test(english[2])?3600:86400;

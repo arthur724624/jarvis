@@ -131,3 +131,13 @@
  .flightHead .secondary{white-space:nowrap}
 }
 @media(max-width:440px){.toolbar button{font-size:12px}.toolbar button svg.icon{display:none}.flightSchedule{grid-template-columns:1fr 89px}.flightSchedule input{font-size:12px;padding:4px}}
+
+.timeline{min-width:510px}
+.timeRow{display:grid;grid-template-columns:138px 1fr 68px;gap:10px;align-items:center}
+.timeRow button{display:block;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.timeLane{position:relative;height:30px;overflow:hidden;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--line) calc(10% - 1px) 10%)}
+.timeBlock{position:absolute;inset-block:10px;background:var(--ice);opacity:.65;border-radius:3px}
+.flightDeck .timeLane input{position:absolute;top:3px;height:24px;margin:0;padding:0;border:none;max-width:none;appearance:none;background:transparent}
+.timeLane input::-webkit-slider-thumb{appearance:none;width:16px;height:16px;background:var(--ice);border:2px solid var(--ink);border-radius:50%;cursor:ew-resize}
+.timeLane:focus-within{outline:1px solid var(--ice);outline-offset:1px}
+.timeRow output{color:var(--ice);text-align:right;font-variant-numeric:tabular-nums}

@@ -121,22 +121,28 @@ class Player:
             self.generation+=1
             self.pending=0
             self.samples.clear()
+            while True:
+                try:
+                    self.events.get_nowait()
+                except queue.Empty:
+                    break
 
     def speak(self,text):
         with self.lock:
+            text=re.sub(r'```[\s\S]*?(?:```|$)|https?://\S+','',text)
             for phrase in re.findall(r'[^。！？!?；\n]{1,72}[。！？!?；\n]?',text):
                 self.pending+=1
-                self.events.put((self.generation,phrase))
+                self.events.put((self.generation,phrase,self.role))
 
     def render(self):
         pythoncom.CoInitialize()
         try:
             speaker=win32com.client.Dispatch('SAPI.SpVoice')
             while True:
-                token,text=self.events.get()
+                token,text,role=self.events.get()
                 if token!=self.generation:
                     continue
-                data=synth(speaker,text,self.role)
+                data=synth(speaker,text,role)
                 chunks=[data[i:i+N] for i in range(0,len(data),N)]
                 with self.lock:
                     if token==self.generation:

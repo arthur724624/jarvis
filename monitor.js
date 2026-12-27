@@ -1,4 +1,13 @@
 export const measure={
+  sample(name,ms){
+    if(!Number.isFinite(ms)||ms<0)return;
+    const values=((this.timings??={})[name]??=[]);
+    values.push(ms);if(values.length>100)values.shift();
+  },
+  latency(name){
+    const v=[...(this.timings?.[name]||[])].sort((a,b)=>a-b);
+    return v.length?'n='+v.length+' · '+[.5,.95].map(q=>v[Math.ceil(q*v.length)-1]).join(' / ')+' ms':'n=0';
+  },
   level(rms){
     this.peak=Math.max(this.peak||0,rms);
     this.rms=rms;
@@ -19,7 +28,8 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
     const state='CPU '+percent(s.cpu)+' · GPU '+percent(s.gpu)+' · 内存 '+percent(s.ram)+' · 磁盘 '+percent(s.disk);
     const detail=pc?(top?.length?'内存工作集较大的应用有 '+top.map(x=>x.app+' '+x.mb+' MB').join('、')+'。':'未读取到应用工作集。'):
       (r?'最近 '+r.model+' 首字等待 '+ms(r.first)+'，排队 '+ms(r.queue)+'。':'还没有本地模型计时样本。');
-    const advice=tips.join(' ')||'这次采样未发现明确瓶颈，建议在卡顿发生时再测一次。';
+    const advice=(tips.join(' ')||'这次采样未发现明确瓶颈，建议在卡顿发生时再测一次。')+
+      (pc?' 单次采样无法判断持续卡顿或磁盘读写延迟，工作集可能含共享内存。没有结束任何进程。':'');
     if(say){
       answer('FRIDAY · '+state+'\n'+detail+'\nJARVIS · '+advice);
       document.getElementById('response').append(button('查看计时',()=>show(),'evidence'));
@@ -62,6 +72,8 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
     }),report);
     panel.append(node('strong',state),node('small',data.runtime.policy+' · 推理中 '+data.active+' · 排队 '+data.queued+' · 活跃任务 '+data.jobs));
     for(const [title,value] of [
+      ['估计停声至定稿 p50 / p95',measure.latency('定稿')],
+      ['估计停声至模型首字 p50 / p95',measure.latency('首字')],
       ['麦克风峰值 · 当前',db(measure.peak)+' · '+db(measure.rms)],
       ['离线引擎准备 · 断句 · 转写', [measure.load,measure.pause,measure.stt].map(ms).join(' / ')],
       ['网页识别开始至定稿',ms(measure.asr)],
@@ -74,6 +86,9 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
       const line=node('div','','reading');line.append(node('span',title),node('strong',value));panel.append(line);
     }
     panel.append(node('p',advice),node('small','分别显示各阶段最近一次样本。未采样显示 —。定稿包含追问，无法统计没收到的语音。只在内存保存计时。'));
+    const guide=node('details');
+    guide.append(node('summary','真人语音验收步骤'),node('p','耳机和外放分组，先在安静处说 Hey Jarvis，播报中唤醒 Friday 改问时间。检查无回声触发，再说 Hey Friday，检查 memory 使用率。断开蓝牙后应停听。最后关闭麦克风。定稿和模型首字以最后有声帧估算，保留最近 100 次。首段可听声音和打断至静音需外部同步计时，未实测。'));
+    panel.append(guide);
     if(isListening()){
       const progress=node('p','每轮按一次测试，然后说 Hey Jarvis 或 Hey Friday。测试时不会执行指令。');
       const stats=new Map(),scenario=document.createElement('select');
