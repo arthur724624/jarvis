@@ -69,9 +69,14 @@ export function inspect(name,source){
 }
 
 export function routesFor(route){
-  if(!route||route==='/')return ['/'];
-  if(!/^\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*\/?$/i.test(route)||route.length>180)throw Error('请输入站内路径，例如 /reports');
-  return ['/',route];
+  const paths=new Set(['/']);
+  for(const raw of (route||'').trim().split(/[,，\s]+/)){
+    if(!raw||raw==='/')continue;
+    if(!/^\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*\/?$/i.test(raw)||raw.length>180)throw Error('请输入站内路径，例如 /reports');
+    paths.add(raw.replace(/\/$/,''));
+    if(paths.size>6)throw Error('一次最多五个附加页面。');
+  }
+  return [...paths];
 }
 export const excluded=name=>/(?:^|[._-])(?:secrets?|credentials?|private|tokens?|passwords?|apikey|keystore|id_rsa)(?:[._-]|$)|\.(?:key|pem|jks|db|sqlite3?|pfx|log|dpapi|bak)(?:-.+)?$/i.test(name);
 async function scan(root){
@@ -155,9 +160,17 @@ export async function browserCheck(root,tool,report,label,routes,probe=null,prod
       const row=await page.evaluate(()=>{
         const doc=document.documentElement;
         const visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
-        const controls=[...document.querySelectorAll('a,button,input,textarea,select')].filter(visible).length;
-        return {width:innerWidth,overflow:Math.max(0,doc.scrollWidth-innerWidth),controls,content:document.body.innerText.trim().length};
+        const elements=[...document.querySelectorAll('a,button,input,textarea,select,[role=button]')].filter(visible);
+        const actions=elements.map(e=>JSON.stringify([e.localName,e.type,e.name,e.matches(':disabled,[aria-disabled=true]'),
+          e.getAttribute('href'),e.getAttribute('aria-label')||e.innerText.trim().slice(0,120)||e.getAttribute('placeholder')]));
+        const clipped=elements.filter(e=>{
+          const b=e.getBoundingClientRect();
+          return b.left< -1||b.right>doc.clientWidth+1||b.width<1||b.height<1;
+        }).length;
+        return {width:innerWidth,overflow:Math.max(0,doc.scrollWidth-innerWidth),controls:elements.length,actions,clipped,content:document.body.innerText.trim().length};
       });
+      // Keep only local fingerprints, never print form labels or link parameters.
+      row.actions=row.actions.map(s=>createHash('sha256').update(s).digest('hex'));
       if(!row.content&&!row.controls)throw Error('空白页面，无法核对。');
       rows.push({...row,path,focused:await page.evaluate(()=>document.activeElement!==document.body)});
       await page.screenshot({path:join(report,label+'-'+index+'-'+width+'.png'),animations:'disabled'});
@@ -175,8 +188,17 @@ export async function browserCheck(root,tool,report,label,routes,probe=null,prod
 }
 
 export function improves(a,b){
+  function retained(before,after){
+    const counts=new Map();
+    for(const key of after.actions||[])counts.set(key,(counts.get(key)||0)+1);
+    for(const key of before.actions||[]){
+      if(!counts.get(key))return false;
+      counts.set(key,counts.get(key)-1);
+    }
+    return (after.clipped??0)<=(before.clipped??0);
+  }
   return a.length===b.length&&a.some((r,i)=>r.overflow>b[i].overflow)&&a.every((r,i)=>
-    b[i].path===r.path&&(!r.focused||b[i].focused)&&b[i].width===r.width&&b[i].overflow<=r.overflow&&b[i].controls>=r.controls&&b[i].content>=r.content);
+    retained(r,b[i])&&b[i].path===r.path&&(!r.focused||b[i].focused)&&b[i].width===r.width&&b[i].overflow<=r.overflow&&b[i].controls>=r.controls&&b[i].content>=r.content);
 }
 async function checked(file,expected,value){
   if((await fs.lstat(file)).isSymbolicLink()||await fs.realpath(file)!==file||decoder.decode(await fs.readFile(file))!==expected)
@@ -231,7 +253,7 @@ async function review(){
       c.next.split('\n').forEach((s,i)=>{if(old[i]!==s)console.log(i+1,s.slice(0,240))});
     }
     if(!tool)return;
-    const routes=routesFor((await io.question('附加只读页面路径，例如 /reports，回车仅首页 > ')).trim());
+    const routes=routesFor((await io.question('最多五个只读路径，逗号分隔，例如 /reports,/settings，回车仅首页 > ')).trim());
     console.log('将以 Node 运行本机依赖',tool,'build 及开发服务',tool==='next'?'dev':tool==='vite'?'--strictPort':tool==='vue'?'serve':'start',routes,'。依赖目录共享，构建可联网，不是安全沙箱。');
     if(await io.question('构建和开发服务会以当前 Windows 权限运行项目代码。仅限可信项目，输入 TEST 在本机副本测试 > ')!=='TEST')return;
     const report=join(rootDir,'.local-ai/project-runs',randomUUID()),trial=join(report,'trial');
@@ -253,13 +275,13 @@ async function review(){
     await fs.writeFile(join(report,'dependencies.json'),JSON.stringify(graph,null,2));
     try{
       const before=await browserCheck(trial,tool,report,'before',routes);
-      console.table(before);
+      console.table(before.map(({actions,...summary})=>summary));
       if(!before.some(r=>r.overflow)||!changes.length)return console.log('没有可验证的修复，未写入原项目。');
       let after;
       await apply(await fs.realpath(trial),changes,async()=>{
         after=await browserCheck(trial,tool,report,'after',routes);
-        console.table(after);
-        if(!improves(before,after))throw Error('未显著改善或控件、内容减少。');
+        console.table(after.map(({actions,...summary})=>summary));
+        if(!improves(before,after))throw Error('未改善或出现控件替换、裁切、焦点或内容回退。');
       });
       const gallery=routes.flatMap((route,i)=>widths.map(w=>'<h2>'+route+' · '+w+' px</h2><div><img src="before-'+i+'-'+w+'.png"><img src="after-'+i+'-'+w+'.png"></div>')).join('');
       await fs.writeFile(join(report,'compare.html'),'<!doctype html><meta charset="utf-8"><title>FRIDAY</title><style>body{font:16px system-ui;background:#111;color:white}div{display:flex;gap:1%}img{width:49%;object-fit:contain;object-position:top}</style><h1>原页面 / 修复预览</h1>'+gallery);

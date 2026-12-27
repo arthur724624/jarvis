@@ -43,13 +43,97 @@ function build(){
 function arc(r,a,b,color,w=1){
   g.beginPath();g.arc(0,0,r,a,b);g.strokeStyle=color;g.lineWidth=w;g.stroke();
 }
+// Tick geometry is static across rotation, role changes and model selection.
+const ticks=Array.from({length:3},()=>new Path2D());
+for(let i=0;i<180;i++){
+  const a=i*tau/180,x=Math.cos(a),y=Math.sin(a);
+  const tick=ticks[i%15===0?0:i%5===0?1:2];
+  const r=i%15===0?.936:i%5===0?.957:.977;
+  tick.moveTo(x*r,y*r);tick.lineTo(x,y);
+}
+// Full and command views batch the rotating cloud in one draw. Rings, labels
+// and picture-in-picture keep using the same final 2D surface.
+let cloud,cloudReady=false;
+// Draw the first frame with Canvas so driver startup cannot hold up the controls.
+function enableCloud(){
+  cloudReady=true;
+  if(['standard','command'].includes(document.documentElement.dataset.display))invalidate();
+}
+window.addEventListener('load',()=>setTimeout(()=>{
+  if('requestIdleCallback' in window)requestIdleCallback(enableCloud,{timeout:1200});
+  else enableCloud();
+},1200),{once:true});
+function pointCloud(){
+  const layer=document.createElement('canvas');
+  const gl=layer.getContext('webgl',{alpha:true,antialias:false,depth:false,powerPreference:'low-power'});
+  if(!gl)return null;
+  layer.addEventListener('webglcontextlost',e=>{e.preventDefault();cloud=null;invalidate()});
+  layer.addEventListener('webglcontextrestored',()=>{cloud=undefined;invalidate()});
+  const program=gl.createProgram();
+  function shader(kind,code){
+    const s=gl.createShader(kind);
+    gl.shaderSource(s,code);gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error('shader');
+    gl.attachShader(program,s);gl.deleteShader(s);
+  }
+  shader(gl.VERTEX_SHADER,`
+    attribute vec4 pos;
+    uniform vec4 rotation,scale;
+    uniform vec2 audio;
+    varying lowp float intensity;
+    void main(){
+      vec2 xz=mat2(rotation.x,rotation.y,-rotation.y,rotation.x)*pos.xz;
+      vec2 yz=mat2(rotation.z,rotation.w,-rotation.w,rotation.z)*vec2(pos.y,xz.y);
+      float depth=clamp(yz.y,-1.0,1.0);
+      float wave=1.0+audio.x*0.095*(1.0+cos(pos.y*8.0+audio.y));
+      gl_Position=vec4(vec2(xz.x,-yz.x)*scale.xy*wave/(1.06-0.2*depth),0.0,1.0);
+      gl_PointSize=scale.z*(1.85+pos.w*1.05)*(1.0+0.38*depth);
+      intensity=clamp(0.44+depth*0.44+pos.w*0.22,0.09,1.0);
+    }`);
+  shader(gl.FRAGMENT_SHADER,`
+    precision mediump float;
+    varying lowp float intensity;
+    uniform vec3 tint;
+    void main(){
+      float a=intensity*(1.0-smoothstep(0.18,0.5,length(gl_PointCoord-0.5)));
+      gl_FragColor=vec4(tint*a,a);
+    }`);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null;
+  gl.useProgram(program);
+  const attr=gl.getAttribLocation(program,'pos');
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.enableVertexAttribArray(attr);
+  gl.vertexAttribPointer(attr,4,gl.FLOAT,false,0,0);
+  const uniform=name=>gl.getUniformLocation(program,name);
+  const spin=uniform('rotation'),dim=uniform('scale'),mic=uniform('audio'),tint=uniform('tint');
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+  let current;
+  return (size,R,p,scale,busy,friday)=>{
+    if(gl.isContextLost())return false;
+    if(current!==points){
+      const packed=new Float32Array(points.length*4);
+      points.forEach(([x,y,z,lit],i)=>{packed.set([x,y,z,lit?1:0],4*i)});
+      gl.bufferData(gl.ARRAY_BUFFER,packed,gl.STATIC_DRAW);current=points;
+    }
+    const side=Math.min(1536,Math.max(2,Math.round(2*R*p)));
+    if(layer.width!==side||layer.height!==side){layer.width=layer.height=side;gl.viewport(0,0,side,side)}
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform4f(spin,Math.cos(angle),Math.sin(angle),Math.cos(pitch),Math.sin(pitch));
+    gl.uniform4f(dim,size/R,size/R,scale*side/(2*R),0);
+    gl.uniform2f(mic,level,phase*19);
+    gl.uniform3fv(tint,busy?[1,.8,.47]:friday?[1,.36,.13]:[.27,.79,1]);
+    gl.drawArrays(gl.POINTS,0,points.length);
+    g.drawImage(layer,-R,-R,2*R,2*R);
+    return true;
+  };
+}
 function frame(now){
   raf=0;
   if(document.hidden||document.body.classList.contains('sleep'))return;
   renderCore(now);
   const mode=document.documentElement.dataset.display;
-  if(!drag&&(mode==='still'||reduced))return;
-  const delay=drag?0:mode==='eco'?105:now-quietSince>1800?52:16;
+  if(!drag&&(mode==='still'||reduced||(!auto&&!document.body.matches('.busy,.listening,.speaking'))))return;
+  const delay=drag?0:mode==='eco'?105:now-quietSince>1800?52:mode==='command'?25:16;
   timer=setTimeout(()=>{timer=0;raf=requestAnimationFrame(frame)},delay);
 }
 function invalidate(){
@@ -86,11 +170,13 @@ export function renderCore(now){
     if(i*i+j*j<35||i*i+j*j>118)continue;
     g.fillRect(i*R*.124,j*R*.124,1,1);
   }
-  for(let i=0;i<180;i++){
-    let a=i*tau/180,co=Math.cos(a),si=Math.sin(a),r=R*(i%15===0?.936:i%5===0?.957:.977);
-    g.beginPath();g.moveTo(co*r,si*r);g.lineTo(co*R,si*R);
-    g.strokeStyle=i%15===0?(friday?'#ffc583':'#99eaff'):(friday?'#fc765480':'#5cabc27a');g.lineWidth=i%5===0?1.5:1;g.stroke();
-  }
+  if(R<=0)return;
+  g.save();g.scale(R,R);
+  ticks.forEach((path,i)=>{
+    g.strokeStyle=i===0?(friday?'#ffc583':'#99eaff'):(friday?'#fc765480':'#5cabc27a');
+    g.lineWidth=(i===2?1:1.5)/R;g.stroke(path);
+  });
+  g.restore();
   arc(R*.91,0,tau,friday?'#f357335c':'#409fbc5c');arc(R*1.046,0,tau,friday?'#ff9f6133':'#5caac533');
   for(let i=0;i<3;i++){
     let a=i*tau/3+phase*.5;
@@ -119,20 +205,29 @@ export function renderCore(now){
   g.globalCompositeOperation='lighter';
   const scale=Math.max(.72,R/194);
   g.fillStyle=busy?'#ffcd82':friday?'#ff642d':'#51d3ff';
-  const stride=eco&&points.length>4000?3:idle&&points.length>4000?2:1;
-  for(let k=0;k<points.length;k+=stride){
+  const stride=eco&&points.length>4000?(idle?5:3):idle&&points.length>4000?2:1;
+  let accelerated=false;
+  if(cloudReady&&(mode==='command'||mode==='standard')&&!still&&R>0){
+    try{
+      if(cloud===undefined)cloud=pointCloud();
+      accelerated=cloud?.(size,R,p,scale,busy,friday);
+    }catch{cloud=null}
+  }
+  const backend=accelerated?'webgl':'canvas';
+  if(c.dataset.renderer!==backend)c.dataset.renderer=backend;
+  if(!accelerated)for(let k=0;k<points.length;k+=stride){
     const [x,y,z,lit]=points[k];
     const x1=x*ca-z*sa,z1=x*sa+z*ca,y1=y*cp-z1*sp,z2=y*sp+z1*cp;
     const response=still||level<.001?1:1+level*.095*(1+Math.cos(y*8+phase*19));
-    const perspective=response*size/(1.06-.2*z2),s=scale*(lit?2.15:1.34)*(.94+z2*.35);
+    const perspective=response*size/(1.06-.2*z2),s=scale*(lit?2.15:stride===5?1.7:1.34)*(.94+z2*.35);
     g.globalAlpha=clamp(.49+.45*z2+(lit?.25:0),.1,1);
     g.fillRect(x1*perspective,y1*perspective,s,s);
   }
   g.globalAlpha=1;
   if(index===0){
-    for(let j=0;j<6;j++){
+    for(let j=0;j<6;j+=eco?2:1){
       g.beginPath();
-      for(let i=0;i<=220;i++){
+      for(let i=0;i<=220;i+=eco?2:1){
         const a=tau*i/220,r=size*(.91+.074*Math.sin(a*4+phase*2+j*.29));
         g.lineTo(Math.cos(a)*r,Math.sin(a)*r);
       }

@@ -108,9 +108,12 @@ def choose():
             # separate accelerator may remain active at dispatch time.
             ram-=pulse.reservations.get('fast',0)
             available=budget(ram,loaded,vram)
-            best=next((m for m in (EXPERT_MODEL,DEEP_MODEL,MODEL) if m in names and available>=REQUEST_BUDGET[m]),None)
+            now=time.monotonic()
+            eligible=[m for m in (EXPERT_MODEL,DEEP_MODEL,MODEL) if m in names and available>=REQUEST_BUDGET[m]
+                      and pulse.failures.get(m,(0,0))[1]<=now]
+            best=next(iter(eligible),None)
             old,stamp=_last_choice
-            if best and old in names and BUDGET[best]>BUDGET[old] and time.monotonic()-stamp<20:
+            if best and old in eligible and BUDGET[best]>BUDGET[old] and now-stamp<20:
                 return old
             if old!=best:
                 _last_choice=best,time.monotonic()
@@ -233,7 +236,7 @@ def _gpu_service():
 def infer(body,timeout):
     """Dispatch inference only. Never replay streamed tokens or actions."""
     global _policy,_retry_after
-    pulse.check()
+    pulse.ready(body['model'])
     if _scheduled and body['model']==MODEL and HOST.endswith(':11439'):
         try:
             url=_gpu_service()

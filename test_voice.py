@@ -6,6 +6,25 @@ from unittest.mock import Mock,patch
 
 @unittest.skipUnless(importlib.util.find_spec('livekit') and importlib.util.find_spec('sherpa_onnx'),'voice environment required')
 class VoiceTest(unittest.TestCase):
+    def test_room_and_interrupt(self):
+        import duplex,numpy as np
+        guard=duplex.RoomGate()
+        noise=np.full(1280,45,dtype=np.int16)
+        for _ in range(24):
+            guard.observe(noise)
+        voice=noise*4
+        self.assertFalse(guard.speech(.41,noise,False))
+        self.assertTrue(guard.speech(.41,voice,False))
+        self.assertFalse(guard.speech(.41,voice,True))
+        self.assertFalse(guard.interrupt(.98,voice))
+        self.assertTrue(guard.interrupt(.98,voice))
+        self.assertFalse(guard.interrupt(.0,noise))
+        for _ in range(4):
+            self.assertFalse(guard.interrupt(.92,noise))
+        self.assertGreater(duplex.end_pause('check this and'),.9)
+        self.assertLess(duplex.end_pause('完成了。'),.48)
+        self.assertEqual(duplex.end_pause('Thailand'),.48)
+
     def test_render_queue(self):
         import duplex,numpy as np
         with patch.object(duplex.threading,'Thread'):

@@ -173,6 +173,47 @@ def audio_route():
     return tuple(sd.default.device)
 
 
+class RoomGate:
+    """Estimate room level from idle 80 ms blocks. Retain no audio."""
+    def __init__(self):
+        self.levels=deque(maxlen=48)
+        self.floor=None
+        self.reset()
+
+    def reset(self):
+        self.strong=self.voiced=0
+
+    @staticmethod
+    def energy(block):
+        x=block.astype(np.float32)
+        return float(np.sqrt(np.mean(x*x)))
+
+    def observe(self,block):
+        self.levels.append(self.energy(block))
+        if len(self.levels)>=12:
+            self.floor=max(8,sorted(self.levels)[len(self.levels)//4])
+
+    def speech(self,score,block,playing):
+        if playing:
+            return score>.66
+        clear=self.floor is not None and self.energy(block)>2.6*self.floor
+        return score>(.39 if clear else .48)
+
+    def interrupt(self,score,block):
+        level=self.energy(block)
+        audible=self.floor is None or level>min(300,1.2*self.floor)
+        self.voiced=self.voiced+1 if audible and score>.66 else 0
+        strong=self.floor is not None and level>2.6*self.floor and score>.9
+        self.strong=self.strong+1 if strong else 0
+        return self.voiced>=3 or self.strong>=2
+
+
+def end_pause(draft):
+    if re.search(r'(还有|然后|以及|接着|还有一个|\b(?:and|then|because|dan|kemudian))[,，。.\s]*$',draft,re.I):
+        return 1.15
+    return .40 if draft.strip().endswith(('。','!','！','?','？')) else .48
+
+
 def run(wake,stt,vad,emit,lift,wake_score,dual=False):
     identity=Identity() if PROFILE.is_file() else None
     capture=queue.Queue(120)
@@ -180,6 +221,7 @@ def run(wake,stt,vad,emit,lift,wake_score,dual=False):
     replies=queue.Queue()
     player=Player()
     echo=Echo()
+    gate=RoomGate()
 
     def receiver():
         import os
@@ -241,6 +283,7 @@ def run(wake,stt,vad,emit,lift,wake_score,dual=False):
                 raise ValueError('TTS failed')
             now=time.monotonic()
             playing=bool(player.busy())
+            raw=block
             if not playing:
                 block=lift(block)
             threshold=.60 if playing else wake_score
@@ -263,8 +306,11 @@ def run(wake,stt,vad,emit,lift,wake_score,dual=False):
                 end=False
                 follow=12;deadline=now+follow
                 chunks=[];tail.clear();voiced=0;ignore=0;partial=None
+                gate.reset()
                 continue
             if state=='wake':
+                if not playing:
+                    gate.observe(raw)
                 # Optional local phrase spotter. Never treat a wake transcript as a command.
                 if dual and keyword is None:
                     probe.append(block)
@@ -308,7 +354,10 @@ def run(wake,stt,vad,emit,lift,wake_score,dual=False):
                 continue
             size=min(6,len(tail)//2*2)
             sample=np.concatenate(list(tail)[-size:]).astype(np.float32)/32768
-            talking=max(vad(sample)[-3:])>(.66 if playing else .48)
+            score=max(vad(sample)[-3:])
+            talking=gate.speech(score,raw,playing)
+            if not playing and score<.15 and not chunks:
+                gate.observe(raw)
             if acknowledge:
                 if talking:
                     acknowledge=0
@@ -320,13 +369,14 @@ def run(wake,stt,vad,emit,lift,wake_score,dual=False):
                     continue
             voiced=voiced+1 if talking else 0
             if state in ('waiting','speaking'):
-                if voiced<3:
+                if not gate.interrupt(score,raw):
                     continue
                 # An interruption revokes the previous pending confirmation.
                 if partial:
                     partial.cancel()
                     partial=None
                 player.clear()
+                gate.reset()
                 serial+=1
                 emit(cancel=True,serial=serial,interrupt=True)
                 state='listen';deadline=now+8
@@ -342,7 +392,7 @@ def run(wake,stt,vad,emit,lift,wake_score,dual=False):
             # Streaming hypotheses may extend the pause but cannot issue actions.
             if partial and partial.done():
                 draft=partial.result()
-                pause=1.15 if re.search(r'(还有|然后|以及|接着|还有一个|and|then|because|dan)[,，。.\s]*$',draft,re.I) else .48
+                pause=end_pause(draft)
                 partial=None
             if len(chunks)%36==0 and partial is None:
                 partial=decoder.submit(transcribe,stt,np.concatenate(chunks).astype(np.float32)/32768,True)
@@ -373,6 +423,7 @@ def run(wake,stt,vad,emit,lift,wake_score,dual=False):
                     state='wake'
                 continue
             spoken=''
+            gate.reset()
             emit(text=text[:500],serial=serial)
             state='waiting'
             deadline=time.monotonic()+110

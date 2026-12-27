@@ -9,17 +9,21 @@ input:not([type=checkbox]),textarea{width:100%;margin:8px 0}button{cursor:pointe
 article,header{display:flex;align-items:center;gap:8px;justify-content:space-between}article{padding:12px 0;border-bottom:1px solid #234558}
 article span{flex:1;overflow-wrap:anywhere}#history{max-height:36vh;overflow:auto;white-space:pre-wrap}summary{padding:14px 0}
 #status{color:#ffd995}input[type=checkbox]{height:20px;width:20px}button:disabled{opacity:.6}
+article{flex-wrap:wrap}article span{min-width:120px}article small{font-variant-numeric:tabular-nums}
+article button{font-size:15px;padding:10px 12px}
 </style></head><body><main><small>JARVIS　/　DIRECT</small>
 <header><h1>手机直连</h1><button id="end" hidden>断开</button></header>
 <p id="status" role="status">仅打开自己电脑生成的配对页。生成回执后传回电脑，核对两端编号。</p>
 <button id="pair" class="primary">生成回执</button><p id="code"></p>
 <section id="work" hidden>
+<section id="jobsPanel" hidden><h2>电脑工作状态</h2><div id="jobs" aria-live="polite"></div></section>
 <small>本机问答 · 不执行电脑指令</small>
 <p><label>助理 <select id="role"><option value="jarvis">JARVIS</option><option value="friday">FRIDAY</option></select></label></p><div id="history"></div>
 <form id="chat"><textarea rows="2" id="question" placeholder="发送到电脑的本机模型" required maxlength="600"></textarea><button id="ask" class="primary">发送问题</button></form>
 <h2>共享待办</h2><div id="items"></div>
 <details id="editor"><summary>新增或修改待办</summary>
 <form id="edit"><label>标题<input id="title" maxlength="240" required></label><label>提醒时间<input id="due" type="datetime-local"></label>
+<label>进度（%）<input id="progress" type="number" min="0" max="100" step="1" value="0" required></label>
 <p><label><input id="done" type="checkbox"> 已完成</label></p>
 <button class="primary">提交电脑审核</button> <button id="cancel" type="button">取消</button></form></details></section>
 <script>
@@ -31,6 +35,7 @@ function end(){
  clearInterval(watch);lastPing=0;
  const p=peer;peer=null;p.close();reset();$('work').hidden=true;$('end').hidden=true;
  $('history').replaceChildren();$('items').replaceChildren();$('question').value='';$('code').textContent='';
+ $('jobsPanel').hidden=true;$('jobs').replaceChildren();
  say('连接已结束。重新连接需在电脑生成新配对页。');
 }
 function tasks(items){
@@ -39,7 +44,7 @@ function tasks(items){
   const row=document.createElement('article'),name=document.createElement('span'),b=document.createElement('button');
   name.textContent=(r.done?'✓ ':'')+r.title+(r.due?' · '+new Date(r.due*1000).toLocaleString():'');
   b.textContent='编辑';b.onclick=()=>{
-   current=r;$('editor').open=true;$('title').value=r.title;$('done').checked=r.done;
+   current=r;$('editor').open=true;$('title').value=r.title;$('done').checked=r.done;$('progress').value=r.progress??0;
    const date=new Date(r.due*1000);$('due').value=r.due?new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,16):'';
   };
   row.append(name,b);
@@ -66,9 +71,11 @@ $('chat').onsubmit=e=>{
 };
 $('edit').onsubmit=e=>{
  e.preventDefault();const title=$('title').value.trim();if(!title)return;
- const base=current?[current.title,current.due,current.done,current.revision]:null;
+ const base=current?[current.title,current.due,current.done,current.revision,current.progress]:null;
  const cid=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
- channel.send(JSON.stringify({type:'change',cid,id:current?.id??null,base,title,done:$('done').checked,due:$('due').value?Date.parse($('due').value)/1000:null}));reset();
+ const due=$('due').value?Date.parse($('due').value)/1000:null;
+ const unchanged=current?.due&&due===Math.floor(current.due/60)*60;
+ channel.send(JSON.stringify({type:'change',cid,id:current?.id??null,base,title,done:$('done').checked,progress:$('progress').valueAsNumber,due:unchanged?current.due:due}));reset();
 };
 $('cancel').onclick=reset;$('end').onclick=end;window.onpagehide=end;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('work').hidden)end()});
@@ -87,6 +94,19 @@ $('pair').onclick=async()=>{
    if(d.type==='ping'){
     if(document.hidden||lastPing&&Date.now()-lastPing>18000){end();return}
     lastPing=Date.now();channel.send(JSON.stringify({type:'pong'}));return
+   }
+   if(d.type==='jobs'&&!$('work').hidden){
+     if(document.hidden){end();return}
+     const states={waiting:'排队',running:'执行中',done:'完成',failed:'失败',partial:'部分完成',paused:'暂停',cancelled:'取消'};
+     $('jobsPanel').hidden=false;$('jobs').replaceChildren();
+     for(const j of d.jobs){
+       const row=document.createElement('p');
+       row.textContent=(j.role==='friday'?'FRIDAY':'JARVIS')+' · '+(states[j.status]||'未知')+
+         (j.total?' · 通过 '+j.passed+'/'+j.total+' 步':'');
+       $('jobs').append(row);
+     }
+     if(!d.jobs.length)$('jobs').textContent='没有工作记录。';
+     return;
    }
    if(d.type==='tasks'){
     if(document.hidden){end();return}

@@ -25,6 +25,13 @@
 </header>
 <main>
   <aside class="left">
+    <section class="station" id="neural">
+      <h2><i data-icon="pulse"></i>推理记录</h2>
+      <div id="engineModel">暂未获取</div>
+      <div class="engineChart" id="engineChart" aria-hidden="true"></div>
+      <div id="engineStats"></div>
+      <button id="engineMore" class="more">查看响应诊断</button>
+    </section>
     <section>
       <h2><i data-icon="pulse"></i>系统监测<span id="battery"></span></h2>
       <div class="reading"><span>处理器</span><strong id="cpu">—</strong></div>
@@ -34,7 +41,7 @@
       <div class="reading" id="gpuRow">GPU<small id="vram">显存</small><strong id="gpu">—</strong></div><div class="track"><b id="gpuBar"></b></div>
       <div class="reading">磁盘<small id="free"></small><strong id="disk">—</strong></div><div class="track"><b id="diskBar"></b></div>
     </section>
-    <section><h2 id="toolsTitle"><button id="quickTab" aria-pressed="true" aria-controls="shortcuts">快捷操作</button><button id="toolsTab" aria-pressed="false" aria-controls="fridayTools">专业工具</button><button id="all" class="more">全部</button></h2>
+    <section class="quickTools"><h2 id="toolsTitle"><button id="quickTab" aria-pressed="true" aria-controls="shortcuts">快捷操作</button><button id="toolsTab" aria-pressed="false" aria-controls="fridayTools">专业工具</button><button id="all" class="more">全部</button></h2>
       <div id="shortcuts"></div>
       <div id="fridayTools" class="actions" hidden></div>
       <button class="secondary" id="desktop" data-icon="grid">电脑控制</button>
@@ -49,6 +56,7 @@
         <div id="lanes" aria-label="双助理队列"><span id="jarvisLane">J · —</span><span id="fridayLane">F · —</span></div>
       </div>
       <button id="floatCore" title="悬浮核心" aria-label="悬浮核心" hidden>悬浮</button>
+      <button id="wideHud" class="station" aria-pressed="false">全屏</button>
       <div class="modelTools">
         <button id="previous" data-icon="left" title="上一个模型" aria-label="上一个模型"></button>
         <span id="model"></span>
@@ -58,6 +66,7 @@
         <input type="file" hidden id="obj" accept=".obj">
         <select id="displayMode" aria-label="显示模式">
           <option value="standard">完整</option><option value="daily">简洁</option>
+          <option value="command">指挥</option>
           <option value="eco">低耗</option><option value="still">静态</option>
         </select>
         <button id="showPanels" hidden aria-expanded="false">面板</button>
@@ -91,6 +100,12 @@
       <input type="file" id="upload" hidden accept=".txt,.md,.json,.csv,.py,.html,.js,.css,.log,.jpeg,.jpg,.png,.pdf,.ics">
     </div>
   </article>
+  <aside class="station" id="operationRail">
+    <h2><i data-icon="grid"></i>任务追踪 <button id="taskStation" class="more">工作台</button></h2>
+    <div id="agentStates"></div>
+    <div id="jobFeed" aria-label="近期任务"></div>
+    <button class="secondary" id="planStation">打开任务指挥舱</button>
+  </aside>
   <aside class="right">
     <section id="statusPanel">
       <h2><i data-icon="pulse"></i>实时状态</h2>

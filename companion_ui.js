@@ -46,27 +46,51 @@ export function extras({$,node,button,dialog,api,refresh,entries,toast,close}){
     const {devices}=await api('home',{op:'list'});
     if(devices.some(d=>!d.startsWith('sensor.'))){
       const preview=node('div','','agentForm');
-      let ticket;
-      const revoke=()=>{if(ticket)api('home',{op:'cancel-study',ticket}).catch(()=>{});ticket=null};
+      let ticket,selected,sequence=0;
+      const choices=node('div','','row');
+      const revoke=()=>{
+        sequence++;
+        if(ticket)api('home',{op:'cancel-study',ticket,scene:selected}).catch(()=>{});
+        ticket=null;
+      };
       $('modal').addEventListener('close',revoke,{once:true});
-      box.append(button('预览学习模式',async()=>{
-        revoke();preview.textContent='正在读取白名单设备…';
-        const plan=await api('home',{op:'study'});
-        ticket=plan.ticket;
-        if(!preview.isConnected){revoke();return}
+      const scenes=[['study','学习模式','开启已授权的灯和风扇'],['night','睡前关灯','仅关闭已授权的灯，不改变风扇'],['away','离家模式','关闭已授权的灯和风扇']];
+      for(const [scene,title,hint] of scenes)choices.append(button('预览'+title,async()=>{
+        revoke();preview.textContent='正在读取白名单设备…';choices.inert=true;
+        const serial=sequence;
+        let plan;
+        try{plan=await api('home',{op:'study',scene})}
+        catch(e){preview.textContent='设备预览未完成，请检查连接。';throw e}
+        finally{choices.inert=false}
+        if(serial!==sequence||!preview.isConnected){
+          api('home',{op:'cancel-study',scene,ticket:plan.ticket}).catch(()=>{});return;
+        }
+        ticket=plan.ticket;selected=scene;
         const describe=x=>x.device+' · '+x.before+' → '+(x.target||'只读');
         preview.replaceChildren(...plan.items.map(x=>node('small',describe(x))));
-        preview.append(node('p','60 秒内确认开启以上可用灯和风扇。跳过状态未知或已变化的设备。'),
+        preview.append(node('p',hint+'。60 秒内确认，跳过状态未知或已变化的设备。'),
           button('取消预览',()=>{revoke();preview.replaceChildren()}),
-          button('确认学习模式',async()=>{
-            const key=ticket;ticket=null;
+          button('确认'+title,async()=>{
+            if(!ticket||serial!==sequence||!preview.isConnected)return;
+            const key=ticket;choices.inert=true;
             preview.textContent='正在逐项核实，若中断请逐个读取状态。';
-            const result=await api('home',{op:'apply-study',ticket:key,confirmed:true});
-            const states={verified:'已核实',unknown:'未知，请读回核实',changed:'已变化，未执行','read-only':'只读'};
-            preview.replaceChildren(...result.items.map(x=>node('p',describe(x)+' · '+states[x.result]+
-              (x.before==='off'&&x.result==='verified'?'。如需恢复请在下方核对后关闭。':''))));
+            const stop=button('停止后续设备',async()=>{
+              stop.disabled=true;
+              try{
+                await api('home',{op:'cancel-study',ticket:key,scene});
+                stop.textContent='已请求停止，正在执行的设备仍需核对';
+              }catch(e){stop.disabled=false;throw e}
+            },'secondary');
+            preview.append(stop);
+            let result;
+            try{result=await api('home',{op:'apply-study',ticket:key,scene,confirmed:true})}
+            catch(e){preview.textContent='未取得完整回执，请逐项核对设备，不要重复提交。';throw e}
+            finally{choices.inert=false;ticket=null}
+            const states={verified:'已核实',unknown:'未知，请读回核实',changed:'已变化，未执行','read-only':'只读',cancelled:'已停止，未发送'};
+            preview.replaceChildren(...result.items.map(x=>node('p',describe(x)+' · '+states[x.result])));
           },'primary'));
-      }),preview);
+      }));
+      box.append(choices,preview);
     }
     if(!devices.length)box.append(node('p','尚未配置设备。启动服务前设置 JARVIS_HA_URL、JARVIS_HA_TOKEN 和 JARVIS_HOME_ENTITIES。设备 ID 用英文逗号隔开，支持灯、风扇和只读传感器。'));
     for(const device of devices){

@@ -17,7 +17,7 @@ STEPS={'courses':'JARVIS · 解析课程与备选时段','candidate':'JARVIS · 
        'solution':'FRIDAY · 检查冲突，必要时回溯重排','build':'JARVIS · 生成离线课表应用',
        'verify':'FRIDAY · 检查数据、脚本语法与交付文件'}
 RESEARCH={'wiki':'检索 Wikipedia 摘要','crossref':'检索 Crossref 出版记录','papers':'阅读 Europe PMC 论文摘要',
-          'intro':'阅读首篇百科导言','record':'回查首个相关 DOI 的标题与出版年','compare':'比对来源与关键词'}
+          'intro':'阅读首篇百科导言','record':'逐篇回查相关 DOI 的标题与出版年（最多四篇）','compare':'比对来源与关键词'}
 class Paused(Exception): pass
 class Invalid(ValueError): pass
 
@@ -53,6 +53,13 @@ def checkpoint(job,key,label,fn,save,ttl=None):
     compatible=cached and (cached.get('scope')==scope or ('scope' not in cached and job.get('kind')!='workflow'))
     if compatible and (ttl is None or 0<=time.time()-cached['at']<ttl):
         return cached['value']
+    # Invalidate before recollection. A failed refresh cannot certify its descendants.
+    invalid={key}
+    for child,child_spec in job.get('graph',{}).items():
+        if invalid.intersection(child_spec['depends']):
+            invalid.add(child)
+    for stale in invalid:
+        data.pop(stale,None)
     job['phase']=label
     started=time.monotonic()
     result=fn()
@@ -60,11 +67,6 @@ def checkpoint(job,key,label,fn,save,ttl=None):
         raise Invalid('本步骤超时，已丢弃迟到结果。')
     if job['status']=='cancelled':
         raise Paused()
-    invalid={key}
-    for child,spec in job.get('graph',{}).items():
-        if invalid.intersection(spec['depends']):
-            invalid.add(child)
-            data.pop(child,None)
     data[key]=dict(value=result,at=int(time.time()),scope=scope)
     job['log']=[*job['log'],label+' ✓'][-32:]
     save(job)
@@ -217,7 +219,7 @@ def lesson(job):
     if job['kind']=='timetable':
         method='每门课选一个时段。初排重叠时优先安排备选少的科目，逐一回溯，按日排序复核后再生成。'
     elif job['kind']=='research':
-        method='按原始链接和 DOI 去重，复查首条相关书目，再对照百科摘要。关键词重合仍需阅读原文。'
+        method='按原始链接和 DOI 去重，复查相关书目，再对照百科摘要。关键词重合仍需阅读原文。'
     elif job.get('review') in ('分歧','待核实'):
         method='两份独立意见没有达成一致，先验证原始数据，再作决定。'
     else:

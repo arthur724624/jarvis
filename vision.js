@@ -29,6 +29,11 @@ export function trackObjects(previous,objects,nextId){
   });
 }
 
+export function errorChanges(previous,lines){
+  const active=new Set(lines.filter(l=>l.error).map(l=>l.text.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim()).filter(Boolean));
+  return {active,added:[...active].filter(k=>!previous.has(k)).length,absent:[...previous].filter(k=>!active.has(k)).length};
+}
+
 export function frameDelta(a,b){
   if(!a||a.length!==b.length)return true;
   let n=0;
@@ -79,7 +84,7 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
       ['debug','截屏排错','选中报错窗口，先识别文字和错误位置，再决定是否交给本机 FRIDAY 4B。',()=>screen('debug')],
       ['ocr','提取屏幕文字','选择窗口，使用 Windows OCR 识别文字，可切换中英文。',()=>screen('ocr')],
       ['screen','选择屏幕或窗口截图','只取一帧，预览后再发送。',()=>screen()],
-      ['watch','持续监测报错','每轮间隔 5 秒，在本机读取所选窗口的文字。只提示，不执行指令。请避开私人窗口。',()=>screen('watch')],
+      ['watch','持续监测报错','仅在窗口画面变化时识别文字。每轮间隔 2.5 至 8 秒。只提示新增报错，暂停会清空最近三次变化。请避开私人窗口。',()=>screen('watch')],
       ['scene','持续理解屏幕','只在所选画面明显变化时由本机模型生成摘要。保留最近三次变化，暂停或关闭清空。不执行画面指令，请避开敏感窗口。',()=>screen('scene')],
       ['detect','实时物体识别','开启摄像头，连续送往本机 YOLOX 画框，不保存视频。',()=>camera(false,true)],
       ['photo','打开摄像头预览','拍照后可以提取文字、识别物品或询问本机模型。',()=>camera(false)],
@@ -170,12 +175,12 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
     controller.signal.addEventListener('abort',()=>request?.abort(),{once:true});
     let previous=null,prior='',round=0,delay=2000;
     const timeline=[];
-    if(scene)$('camera').append(caption);
+    if(scene||watch)$('camera').append(caption);
     const canvas=$('overlay'),label=$('gesture');
     canvas.width=video.videoWidth;canvas.height=video.videoHeight;
     $('camera').classList.toggle('watching',watch||scene);canvas.hidden=false;
     label.textContent='正在加载本机识别…';$('eyeState').textContent=state;
-    let lastError='';
+    let recent=new Set();
     const pause=$('pauseFrame');
     pause.hidden=false;pause.textContent='暂停';
     let paused=false,pending=false;
@@ -187,7 +192,7 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
       canvas.hidden=paused;
       if(paused){
         request?.abort();thumb.width=160;canvas.width=0;tracking=[];next=0;
-        round++;previous=null;prior='';timeline.length=0;lastError='';delay=2000;
+        round++;previous=null;prior='';timeline.length=0;recent.clear();delay=2000;
         caption.textContent='已暂停，不再采集新画面。';
         clearTimeout(timer);label.textContent='采集已暂停';$('eyeState').textContent='已暂停';
       }else{
@@ -210,8 +215,8 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
             delay=Math.min(8000,delay+1500);return;
           }
           previous=pixels;
+          delay=watch?2500:2000;
           if(scene){
-            delay=2000;
             label.textContent='本机分析中…';
             const r=await api('scene',{image:capture(video,1280),prior,confirmed:true},request.signal);
             if(job!==controller||paused||current!==round||!authorized())return;
@@ -232,15 +237,20 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
             canvas.width=0;label.textContent=$('eyeState').textContent='看不清文字，请检查缩放或遮挡。';return;
           }
           const errors=result.lines.filter(l=>l.error);
-          const signature=errors.map(l=>l.text).join('\n');
+          const {active,added,absent}=errorChanges(recent,errors);
+          if(!timeline.length||added||absent){
+            const note='当前 '+active.size+' 类疑似报错'+(added?' · 新增 '+added:'')+(absent?' · 本帧未见 '+absent:'');
+            timeline.unshift(node('span',new Date().toLocaleTimeString()+' · '+note));
+            timeline.splice(3);caption.replaceChildren(...timeline);caption.scrollTop=0;
+          }
           draw(canvas,result,errors);
           label.textContent=errors.length?'疑似报错 '+errors.length+' 处 · 点击相机排错':'监测中 · 未发现报错关键词';
           $('capture').title=errors.length?'截屏并检查报错':'截取一帧';
-          if(signature&&signature!==lastError){
+          if(added){
             toast('发现疑似报错，需要 FRIDAY 帮你检查吗？点击相机按钮可停止监测并预览。');
             $('eyeState').textContent='发现疑似报错';
-          }else if(!signature)$('eyeState').textContent='监测报错中';
-          lastError=signature;
+          }else $('eyeState').textContent=active.size?'发现疑似报错':'监测报错中';
+          recent=active;
         }else{
           tracking=trackObjects(tracking,result.objects,()=>++next);
           draw(canvas,result,tracking,true);
@@ -250,7 +260,7 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
       }catch(e){if(job===controller&&!paused&&current===round){cameraOff();failure(e.name==='AbortError'?Error('本机视觉超时，已停止共享。'):e)}}finally{
         clearTimeout(timeout);
         pending=false;
-        if(job===controller&&!paused)timer=setTimeout(sample,current!==round?300:scene?delay:watch?5000:150);
+        if(job===controller&&!paused)timer=setTimeout(sample,current!==round?300:scene||watch?delay:150);
       }
     }
     sample();

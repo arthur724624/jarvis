@@ -458,10 +458,10 @@ def local_chat(data):
             yield dict(method=method, text=result)
             yield dict(done=True)
             return
-    lead, specialty = assign_role(data, text)
     # A second persona must not receive the first persona's scoped notes or draft.
     if data.get('share') or library=='memory':
         data={**data,'team':False}
+    lead, specialty = assign_role(data, text)
     if lead!=data.get('assistant','jarvis'):
         data={**data,'history':[]}
     joint = data.get('team', True) and re.search(
@@ -548,14 +548,13 @@ def local_chat(data):
     phase = f'{lead.upper()} · {title}'
     if deep or specialty:
         yield dict(lead=lead, phase=phase, method=size+(' 深度 · 本机容量选型' if deep else ' 快速'))
+    spoken=data.get('voice') is True and (not deep or data.get('review') is False)
+    if spoken:
+        body['options']['num_predict']=260
+        body['messages'][0]['content']+='\nFor voice, lead with a short spoken answer. Avoid markdown.'
+        yield dict(spoken=True,lead=lead)
     if not deep:
-        if data.get('voice') is True:
-            body['options']['num_predict']=260
-            body['messages'][0]['content']+='\nFor voice, lead with a short spoken answer. Avoid markdown.'
-            yield dict(spoken=True,lead=lead)
-            yield from pulse.track(body,_generate,True)
-        else:
-            yield from generate(body)
+        yield from pulse.track(body,_generate,True) if spoken else generate(body)
         return
     draft = ''
     last = time.monotonic()
@@ -565,8 +564,11 @@ def local_chat(data):
     for candidate in candidates:
         body['model']=candidate
         try:
-            for part in generate(body):
+            for part in (pulse.track(body,_generate,True) if spoken else generate(body)):
                 draft += part.get('text','')
+                if spoken:
+                    yield part
+                    continue
                 if time.monotonic()-last>2:
                     yield dict(phase=phase)
                     last=time.monotonic()
@@ -575,7 +577,7 @@ def local_chat(data):
             raise
         except ValueError:
             pulse.check()
-            if draft:
+            if draft and not spoken:
                 yield dict(text=draft,interrupted=True)
             if draft or candidate==candidates[-1]:
                 raise
@@ -583,6 +585,8 @@ def local_chat(data):
     size=body['model'].split(':')[-1].upper()
     if not draft.strip():
         raise ValueError('本地模型未生成答案，请缩短问题。')
+    if spoken:
+        return
     if not data.get('review', True):
         yield dict(method=size+' 深度',text=draft, done=True)
         return
@@ -613,6 +617,8 @@ def local_chat(data):
             if time.monotonic()-last>2:
                 yield dict(phase=phase)
                 last=time.monotonic()
+    except pulse.Cancelled:
+        raise
     except ValueError:
         yield dict(method=size+' · 复核未完成',text=draft,done=True)
         return
@@ -652,6 +658,9 @@ def _generate(body):
         yield from _stream_model(body)
     except (pulse.Cancelled,pulse.ResourceLimit):
         raise
+    except local_ai.AccessDenied:
+        pulse.outcome(body['model'],False,'access')
+        raise
     except (OSError,ValueError):
         pulse.outcome(body['model'],False)
         raise
@@ -663,6 +672,7 @@ def _stream_model(body):
     try:
         local_ai.start()
         with open_model(body) as res:
+            content=False
             for line in res:
                 if not line.strip():
                     continue
@@ -677,8 +687,15 @@ def _stream_model(body):
                     raise ValueError('本机模型响应内容格式不正确。')
                 token = message.get('content')
                 if token:
+                    content=content or bool(token.strip())
                     yield dict(text=token)
                 if item.get('done') is True:
+                    if not content:
+                        raise ValueError('模型未返回有效文本。')
+                    for field in ('eval_duration','load_duration','eval_count'):
+                        value=item.get(field,0)
+                        if type(value) is not int or not 0<=value<2**63:
+                            raise ValueError('本机模型计时数据无效。')
                     if item.get('done_reason') == 'length':
                         yield dict(text='\n（达到本轮长度限制，可说「请继续」。）')
                     duration=item.get('eval_duration') or 0
@@ -920,6 +937,8 @@ class Handler(BaseHTTPRequestHandler):
                     intent['preview']=preview
                 return self.send(intent)
             if self.path=='/agents':
+                if d.get('op')=='station':
+                    return self.send(dict(**workers.handle(d),inference=pulse.station()))
                 return self.send(workers.handle(d))
             if self.path=='/learning':
                 return self.send(learning.handle(connect,d))
@@ -1058,10 +1077,35 @@ class Handler(BaseHTTPRequestHandler):
             self.send(dict(error=msg), 400)
 
 
+def open_console(address,command=False):
+    if not command:
+        return webbrowser.open(address)
+    if not re.fullmatch(r'http://127\.0\.0\.1:\d{1,5}/',address):
+        raise ValueError('指挥窗口只允许本机地址。')
+    target=address+'#command'
+    # Use installed system browsers only. Do not install or alter any browser profile.
+    for relative in ('Microsoft/Edge/Application/msedge.exe','Google/Chrome/Application/chrome.exe'):
+        for key in ('ProgramFiles','ProgramFiles(x86)'):
+            root=os.environ.get(key)
+            if not root or not Path(root).is_absolute():
+                continue
+            exe=Path(root)/relative
+            if exe.is_file():
+                try:
+                    env={k:v for k,v in os.environ.items() if not k.upper().startswith(('JARVIS_','ANTHROPIC_','OLLAMA_','GOOGLE_ROUTES_'))}
+                    subprocess.Popen([str(exe),'--app='+target],env=env,stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                    return True
+                except OSError:
+                    continue
+    return webbrowser.open(target)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--no-browser', action='store_true')
+    parser.add_argument('--command-window',action='store_true',help='Open the command view in a local browser app window')
     args = parser.parse_args()
     try:
         server = LocalServer(('127.0.0.1', args.port), Handler)
@@ -1076,7 +1120,7 @@ if __name__ == '__main__':
         except (OSError,ValueError):
             raise SystemExit('Port unavailable. Choose another port with --port.')
         if not args.no_browser:
-            webbrowser.open(existing)
+            open_console(existing,args.command_window)
         raise SystemExit(0)
     setup()
     workers=agents.Queues(chat,advisor.report,collect_step,connect)
@@ -1101,7 +1145,7 @@ if __name__ == '__main__':
     timer.start()
     print('JARVIS   ' + url + '   |   Ctrl+C to stop', flush=True)
     if not args.no_browser:
-        webbrowser.open(url)
+        open_console(url,args.command_window)
     try:
         server.serve_forever(poll_interval=.1)
     except KeyboardInterrupt:

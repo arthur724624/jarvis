@@ -91,7 +91,11 @@ assert.equal(reminder('明天下午3点提醒我交报告',now).due,+new Date(20
 assert.equal(reminder('5分钟后提醒我休息',now).due,+now/1000+300);
 assert.equal(reminder('remind me in 2 hours to study',now).due,+now/1000+7200);
 assert.equal(calendar('BEGIN:VEVENT\r\nDTSTART:20990101T090000Z\r\nSUMMARY:Lecture\r\nEND:VEVENT').items.length,1);
-import {visionCommand,trackObjects,frameDelta} from './vision.js';
+import {visionCommand,trackObjects,frameDelta,errorChanges} from './vision.js';
+const alerts=errorChanges(new Set(),['Error 27','Error  27','ERROR 31'].map(text=>({text,error:true})));
+assert.equal(alerts.added,2);
+const dropped=errorChanges(alerts.active,[{text:'error 31',error:true},{text:'Note'}]);
+assert.equal(dropped.added,0);assert.equal(dropped.absent,1);
 {
 const original=new Uint8ClampedArray(160*96*4),delta=original.slice();
 assert(!frameDelta(original,delta));

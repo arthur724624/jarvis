@@ -53,8 +53,12 @@ def merge(connect,data):
     with closing(connect()) as db,db:
         db.execute('BEGIN IMMEDIATE')
         for item in changes:
-            if not isinstance(item,dict) or set(item)!={'cid','id','title','due','done','base'}:
+            fields={'cid','id','title','due','done','base'}
+            if not isinstance(item,dict) or set(item) not in (fields,fields|{'progress'}):
                 raise ValueError('仅允许同步待办。')
+            progress=item.get('progress')
+            if 'progress' in item and (type(progress) is not int or not 0<=progress<=100):
+                raise ValueError('待办进度必须是 0 至 100 的整数。')
             cid,title,due,done=item['cid'],item['title'],item['due'],item['done']
             if (not isinstance(cid,str) or not re.fullmatch('[0-9a-f]{32}',cid) or
                 not isinstance(title,str) or not 1<=len(title.strip())<=240 or type(done) is not bool or
@@ -63,19 +67,19 @@ def merge(connect,data):
             if not db.execute('INSERT OR IGNORE INTO synced_changes VALUES(?)',(cid,)).rowcount:
                 raise ValueError('这批记录含已处理的变更，未重复写入。')
             if item['id'] is None and item['base'] is None:
-                cur=db.execute("INSERT INTO entries(kind,title,due,done) VALUES('task',?,?,?)",(title.strip(),due,done))
+                cur=db.execute("INSERT INTO entries(kind,title,due,done,progress) VALUES('task',?,?,?,?)",(title.strip(),due,done,progress or 0))
                 created.append(cur.lastrowid)
             elif type(item['id']) is int:
                 base=item['base']
-                if not (isinstance(base,list) and len(base) in (3,4) and type(base[2]) is bool
-                        and (len(base)==3 or type(base[3]) is int)
+                if not (isinstance(base,list) and len(base) in ((5,) if progress is not None else (3,4)) and type(base[2]) is bool
+                        and (len(base)==3 or type(base[3]) is int) and (len(base)<5 or type(base[4]) is int)
                         and (base[1] is None or type(base[1]) is int)):
                     raise ValueError('手机记录版本格式无效。')
-                row=db.execute("SELECT title,due,done,revision FROM entries WHERE kind='task' AND id=?",(item['id'],)).fetchone()
-                if not row or base!=[row[0],row[1],bool(row[2]),row[3]][:len(base)]:
+                row=db.execute("SELECT title,due,done,revision,progress FROM entries WHERE kind='task' AND id=?",(item['id'],)).fetchone()
+                if not row or base!=[row[0],row[1],bool(row[2]),row[3],row[4]][:len(base)]:
                     raise ValueError('电脑端待办已经变化，本批未写入。请重新导出核对。')
                 db.execute('UPDATE entries SET title=?,alerted=CASE WHEN due IS ? AND done=? THEN alerted ELSE 0 END,'
-                           'due=?,done=? WHERE id=?',(title.strip(),due,done,due,done,item['id']))
+                           'due=?,done=?,progress=COALESCE(?,progress) WHERE id=?',(title.strip(),due,done,due,done,progress,item['id']))
             else:
                 raise ValueError('变更格式不正确。')
     return dict(count=len(changes),created=created)
@@ -102,6 +106,7 @@ class Home:
         self.token=token
         self.study_lock=threading.Lock()
         self.plan=None
+        self.applying=None
         self.allowed=[s for s in dict.fromkeys(allowed) if re.fullmatch(r'(?:light|fan|sensor)\.[a-z0-9_]+',s)][:30] if address and token else []
 
     def request(self,path,body=None):
@@ -126,7 +131,16 @@ class Home:
                     level=round(b/2.55) if type(b) in (int,float) else None)
 
     def study(self,data,write=None):
+        scene=data.get('scene','study')
+        if scene not in ('study','night','away'):
+            raise ValueError('不支持的家居场景。')
         with self.study_lock:
+            if self.applying:
+                key,kind,stop=self.applying
+                if data.get('op')=='cancel-study' and data.get('ticket')==key and scene==kind:
+                    stop.set()
+                    return dict(cancelled=True)
+                raise ValueError('已有场景正在核实，请等待或停止后续设备。')
             if data['op']=='study':
                 self.plan=None
                 items=[]
@@ -135,23 +149,36 @@ class Home:
                         before=self.state(device)['state']
                     except (ValueError,OSError):
                         before='unknown'
-                    items.append(dict(device=device,before=before,target=None if device.startswith('sensor.') else 'on'))
+                    skip=device.startswith('sensor.') or (scene=='night' and not device.startswith('light.'))
+                    items.append(dict(device=device,before=before,target=None if skip else 'on' if scene=='study' else 'off'))
                 key=secrets.token_urlsafe(24)
-                self.plan=(key,time.monotonic()+60,items)
-                return dict(ticket=key,items=items)
-            if not self.plan or self.plan[0]!=data.get('ticket'):
+                self.plan=(key,time.monotonic()+60,items,scene)
+                return dict(ticket=key,items=[dict(item) for item in items],scene=scene)
+            if not self.plan or self.plan[0]!=data.get('ticket') or self.plan[3]!=scene:
                 raise ValueError('预览失效，请重新读取设备。')
-            _,expiry,items=self.plan
+            _,expiry,items,_=self.plan
             self.plan=None
             if data['op']=='cancel-study':
                 return dict(cancelled=True)
-            if data.get('confirmed') is not True or time.monotonic()>=expiry:
-                raise ValueError('学习模式需要重新确认。')
+            if data['op']!='apply-study' or data.get('confirmed') is not True or time.monotonic()>=expiry:
+                raise ValueError('家居场景需要重新确认。')
+            stop=threading.Event()
+            self.applying=(data['ticket'],scene,stop)
+        try:
+            return self._apply_scene(items,expiry,write,stop)
+        finally:
+            with self.study_lock:
+                self.applying=None
+
+    def _apply_scene(self,items,expiry,write,stop):
         for item in items:
             device=item['device']
             item['result']='unknown'
             if not item['target']:
                 item['result']='read-only'
+                continue
+            if stop.is_set():
+                item['result']='cancelled'
                 continue
             try:
                 if item['before'] not in ('off','on') or time.monotonic()>=expiry:
@@ -159,8 +186,11 @@ class Home:
                 if self.state(device)['state']!=item['before']:
                     item['result']='changed'
                     continue
-                body=dict(device=device,op='turn_on',confirmed=True)
-                if item['before']=='on' or (write(body,expiry,self.handle) if write else self.handle(body))['verified']:
+                if stop.is_set():
+                    item['result']='cancelled'
+                    continue
+                body=dict(device=device,op='turn_'+item['target'],confirmed=True)
+                if item['before']==item['target'] or (write(body,expiry,self.handle) if write else self.handle(body))['verified']:
                     item['result']='verified'
             except (ValueError,OSError):
                 continue

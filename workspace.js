@@ -49,16 +49,22 @@ export function makeWorkspace(ui){
   const {home,mobile}=extras(ui);
   const {live,disconnect}=connectPhone(ui);
   let learning=false;
-  async function learn(op='status',version){
+  async function learn(op='status',version,group){
     const box=dialog('本机学习偏好'),form=node('div','','agentForm');box.append(form);
-    const data=await api('learning',{op,version,confirmed:op!=='status'});
+    const data=await api('learning',{op,version,role:group?.role,topic:group?.topic,confirmed:op!=='status'});
     learning=data.enabled;
     form.append(node('strong',learning?'已启用 · 本机统计':'未启用'),
-      node('p','开启后按助理和任务类别记住最近的成败、反馈及回答偏好。最多 200 项，不保存问题或答案。连续不满意时自动模式会优先深度分析。关闭后停止记录和使用，可另行清空。'),
+      node('p','按助理和类别统计近 90 天最近 20 次结果。快速回答多次不满意时，自动模式优先深度分析。只参考一条经验时，满意度可调整同等匹配经验的顺序。统计最多保留 200 项，关联记忆编号和版本，不复制问答。关闭后停止记录和使用。'),
       button(learning?'关闭学习':'开启学习',()=>learn(learning?'off':'on'),'primary'));
-    for(const g of data.groups)form.append(node('div',[
-      owners[g.role]+' · '+g.topic+' · '+g.count+' 次',g.verified+' 次应用验证成功，'+g.failures+' 次未完成',
-      g.style,g.hint,g.deepen?'自动偏好深度推理':''].filter(Boolean).join(' / '),'jobline'));
+    for(const g of data.groups){
+      const name=owners[g.role]+' · '+g.topic;
+      const row=node('div',[name+' · '+g.count+' 次',g.verified+' 次应用验证成功，'+g.failures+' 次未完成',
+        g.style,g.hint,g.deepen?'自动偏好深度推理':''].filter(Boolean).join(' / '),'jobline');
+      row.append(button('忘记这组反馈',()=>{
+        if(confirm('清除 '+name+' 的全部统计和反馈？保留任务、记忆及其他类别。'))return learn('forget',g.version,g);
+      },'more'));
+      form.append(row);
+    }
     if(data.undo){
       const u=data.undo,names={good:'满意',bad:'不满意',short:'简短',steps:'分步骤',detail:'详细'};
       const label=u.role.toUpperCase()+' · '+u.topic+' · '+names[u.chosen]+' → '+(names[u.previous]||'无评分');
@@ -162,6 +168,22 @@ export function makeWorkspace(ui){
         const tag={team:'联合复核',analysis:job.mode==='deep'?'深度':'2B',research:'公开检索',timetable:'离线生成',builder:'应用开发'}[job.kind]||'本机读取';
         item.append(node('small',[states[job.status],tag,job.persist?'本机保留':'本次会话'].join(' · ')),node('div',job.text));
         if(job.phase&&job.status==='running')item.append(node('small',job.phase+'…'));
+        if(job.bibliography)item.append(node('small',job.bibliography.total?
+          '书目信息一致 '+job.bibliography.verified+' / '+job.bibliography.total+' · 结论需读原文核实':'没有可回查的匹配书目'));
+        if(job.handoff){
+          const h=job.handoff;
+          item.append(node('p','JARVIS · '+h.jarvis+'　FRIDAY · '+h.friday+'　复核 · '+h.review));
+          if(job.missing?.length)item.append(node('small','恢复时仅补缺项，已过期的资源采样与相关意见会重新获取。'));
+        }
+        if(job.sources?.length){
+          const refs=node('details');refs.append(node('summary','参考经验 · '+job.sources.length+' 条'));
+          for(const s of job.sources){
+            const saved=entries().find(e=>e.id===s.id&&e.kind==='memory'&&e.revision===s.revision&&
+              [agent,'shared'].includes(e.owner)&&(e.category==='procedure'||(e.category==='project'&&e.project===job.project)));
+            refs.append(node('p','#'+s.id+' · v'+s.revision+' · '+(saved?.title||'当前版本不可用')));
+          }
+          item.append(refs);
+        }
         if(job.log.length)item.append(node('p',job.log.join(' → ')));
         for(const s of Object.values(job.graph||{}))
           item.append(node('small',s.tool+' · '+s.state+' · 本轮及连续失败尝试 '+s.attempts+' · '+s.evidence));
@@ -410,8 +432,64 @@ export function makeWorkspace(ui){
     }catch{lanes();$('queueCount').textContent=' · —'}finally{polling=false}
   }
   $('agentHub').onclick=()=>open().catch(failure);
+  $('taskStation').onclick=$('agentHub').onclick;
+  let loadingStation=false,shown='';
+  const inStation=()=>document.documentElement.dataset.display==='command'&&!document.hidden&&$('sleeping').hidden;
+  async function station(){
+    if(!inStation()||loadingStation)return;
+    loadingStation=true;
+    try{
+      const report=await api('agents',{op:'station'});
+      if(!inStation())return;
+      const snapshot=JSON.stringify(report);
+      if(snapshot===shown)return;
+      shown=snapshot;
+      const {items,roles,inference}=report;
+      lanes(roles);
+      $('agentStates').replaceChildren(...['jarvis','friday'].map(r=>{
+        const line=node('div','','reading');
+        line.append(node('span',owners[r]),node('strong',states[roles[r]]||'空闲'));
+        return line;
+      }));
+      const names={workflow:'分步检查',team:'联合复核',builder:'应用开发',analysis:'本机分析',research:'研究报告',timetable:'排课',schedule:'日程',health:'资源检查'};
+      const feed=$('jobFeed');
+      feed.replaceChildren();
+      if(!items.length)feed.append(node('p','暂无任务。打开工作台，添加分析或联合复核。'));
+      for(const j of items){
+        const entry=node('div','','stationEntry');
+        entry.dataset.status=j.status;
+        entry.append(node('strong',names[j.kind]||'本机任务'),node('small',owners[j.role]+' · '+states[j.status]));
+        if(j.steps.length){
+          const bar=node('div','','stepLine');
+          bar.setAttribute('aria-label',j.steps.filter(s=>s==='verified'||s==='done').length+' / '+j.steps.length+' 步通过');
+          for(const state of j.steps){
+            const part=node('i');part.dataset.step=state;bar.append(part);
+          }
+          entry.append(bar);
+        }
+        if(j.missing||j.review)entry.append(node('small',j.missing?j.missing+' 项待补充':j.review));
+        feed.append(entry);
+      }
+      const all=inference.recent,r=all.at(-1),ms=v=>Number.isFinite(v)?v+' ms':'—';
+      $('engineModel').textContent=r?'最近使用 · '+r.model:'还没有本机生成记录';
+      const max=Math.max(1,...all.map(v=>v.elapsed||0));
+      $('engineChart').replaceChildren(...all.map(v=>{
+        const bar=node('i');bar.title='总耗时 '+ms(v.elapsed);
+        bar.style.height=Math.max(2,100*v.elapsed/max)+'%';return bar;
+      }));
+      $('engineStats').textContent=(r?'首字 '+ms(r.first)+' · 总计 '+ms(r.elapsed)+'\n':'')+
+        '推理中 '+inference.active+' · 排队 '+inference.queued;
+    }catch{
+      if(!inStation())return;
+      shown='';lanes();
+      for(const id of ['engineChart','engineStats','agentStates','jobFeed'])$(id).replaceChildren();
+      $('engineModel').textContent='暂时无法读取本机状态';
+    }finally{loadingStation=false}
+  }
+  setInterval(station,2400);
+  document.addEventListener('visibilitychange',station);
   $('contextTile').onclick=()=>insights().catch(failure);
   poll();setInterval(poll,12000);
   setInterval(()=>{if(listing?.isConnected&&!document.hidden)send({op:'list'}).catch(()=>{})},2200);
-  return {open,insights,audit,project,study,mobile,home,live,disconnect,learn,build};
+  return {open,insights,audit,project,study,mobile,home,live,disconnect,learn,build,station};
 }

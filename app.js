@@ -1486,7 +1486,7 @@ async function poll(){
   }finally{checking=false}
 }
 function displayMode(mode,expanded=false){
-  if(!['daily','standard','still','eco'].includes(mode))mode='standard';
+  if(!['daily','standard','still','eco','command'].includes(mode))mode='standard';
   document.documentElement.dataset.display=mode;
   $('displayMode').value=mode;
   $('showPanels').hidden=mode!=='daily';
@@ -1494,14 +1494,29 @@ function displayMode(mode,expanded=false){
   $('showPanels').setAttribute('aria-expanded',String(expanded));
   $('showPanels').textContent=expanded?'收起':'面板';
   document.body.classList.toggle('compact',mode==='daily'&&!expanded);
+  if(mode==='command')work.station();
 }
+$('engineMore').onclick=()=>diagnose();
+$('planStation').onclick=launchFlight;
+$('wideHud').hidden=!document.fullscreenEnabled;
+$('wideHud').onclick=async()=>{
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  }catch{toast('浏览器未允许全屏，请检查窗口权限。')}
+};
+document.addEventListener('fullscreenchange',()=>{
+  $('wideHud').textContent=document.fullscreenElement?'退出全屏':'全屏';
+  $('wideHud').setAttribute('aria-pressed',String(!!document.fullscreenElement));
+});
 $('dayFocus').onclick=launchFlight;
 $('displayMode').onchange=e=>{
   displayMode(e.target.value);
   try{localStorage.setItem('jarvis.display',e.target.value)}catch{}
 };
 $('showPanels').onclick=()=>displayMode('daily',document.body.classList.contains('compact'));
-try{displayMode(localStorage.getItem('jarvis.display'))}catch{displayMode('standard')}
+if(location.hash==='#command')displayMode('command');
+else try{displayMode(localStorage.getItem('jarvis.display'))}catch{displayMode('standard')}
 poll();setInterval(poll,2000);
 window.addEventListener('focus',()=>{refresh(false).catch(()=>connected(false))});
 setInterval(render,60000);

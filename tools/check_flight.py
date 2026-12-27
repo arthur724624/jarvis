@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp:
         dest.mkdir(exist_ok=True,parents=True)
         try:
             script='check_hud.mjs' if '--hud' in sys.argv else 'check_flight.mjs'
-            subprocess.run(['node',str(Path(__file__).with_name(script)),url,str(dest),*sys.argv[1:]],cwd=tmp,check=True,timeout=100)
+            subprocess.run(['node',str(Path(__file__).with_name(script)),url,str(dest),*sys.argv[1:]],cwd=tmp,check=True,timeout=155 if '--profile' in sys.argv else 100)
         finally:
             srv.shutdown()
             thread.join()

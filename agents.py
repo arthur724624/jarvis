@@ -26,12 +26,12 @@ COLUMNS={'revision':'INTEGER DEFAULT 1','revision_source':"TEXT DEFAULT 'legacy'
 
 
 def setup(db):
-    learning.setup(db)
     db.execute('CREATE TABLE IF NOT EXISTS agent_jobs(id TEXT PRIMARY KEY,payload TEXT NOT NULL)')
     columns={row[1] for row in db.execute('PRAGMA table_info(entries)')}
     for key,definition in COLUMNS.items():
         if key not in columns:
             db.execute(f'ALTER TABLE entries ADD COLUMN {key} {definition}')
+    learning.setup(db)
     db.execute("""CREATE TABLE IF NOT EXISTS previous_memory(
         id INTEGER PRIMARY KEY,title TEXT,category TEXT,owner TEXT,project TEXT)""")
     db.execute("""CREATE TRIGGER IF NOT EXISTS purge_previous AFTER DELETE ON entries
@@ -136,6 +136,14 @@ def run_workflow(job,chat,collect,hints='',save=lambda j:None):
         job['phase']=label
         if key=='summary':
             break
+        blocked=[STEP_NAMES[p] for p in step['depends'] if graph[p]['state']!='verified']
+        if blocked:
+            step.update(state='blocked',evidence='等待上游核实 · '+'、'.join(blocked))
+            missing.append(label)
+            notes.append(label+' · '+step['evidence'])
+            job['log']=[*job['log'],label+' · 暂停'][-32:]
+            save(job)
+            continue
         def read():
             for attempt in range(min(2,3-step['attempts'])):
                 step['attempts']+=1
@@ -151,12 +159,15 @@ def run_workflow(job,chat,collect,hints='',save=lambda j:None):
                     job['log']=[*job['log'],label+' · 重试一次']
             raise missions.Invalid(label+'读取失败')
         try:
-            value=missions.checkpoint(job,key,label,read,save,60 if key in ('health','security','recheck') else 300)
+            # A document or scoped memory can be revoked during a pause.
+            ttl=0 if key in ('memory','knowledge') else 60 if key in ('health','security','recheck') else 300
+            value=missions.checkpoint(job,key,label,read,save,ttl)
             step.update(state='verified',evidence=value[:120] or '没有匹配记录')
         except missions.Invalid:
             value='读取失败，需手动核对'
             step.update(state='failed',evidence=value)
             missing.append(label)
+            save(job)
         notes.append(label+' · '+(value.strip()[:650] or '没有匹配记录'))
         job['log']=[*job['log'],label+(' · 有结果' if value and '失败' not in value else ' · 需核对')]
     facts='\n'.join(notes)
@@ -177,6 +188,8 @@ def run_workflow(job,chat,collect,hints='',save=lambda j:None):
         if not result.strip():
             raise ValueError('无回答')
         job['log']=[*job['log'],'已整理建议，请对照原始结果核实']
+    except pulse.Cancelled:
+        raise
     except (ValueError,OSError,KeyError,TypeError):
         result='模型暂不可用，已保留各步的本机结果。'
         missing.append('模型总结')
@@ -204,6 +217,10 @@ def collaborate(job,chat,save=lambda j:None,report=None):
             raise ValueError('缺少独立分析')
         return answer.strip()
     job['phase']='独立分析'
+    job['missing']=[]
+    job['review']='待核实'
+    handoff=job['handoff']={r:'待分析' for r in ROLES}
+    handoff['review']='等待双方'
     job['log']=[lead.upper()+' → '+peer.upper()+' · '+focus[peer]]
     source=''
     if job.get('resources') and report:
@@ -216,12 +233,31 @@ def collaborate(job,chat,save=lambda j:None,report=None):
     def initial(role):
         return ask(role,'独立检查'+focus[role]+'。分栏写结论、原文证据、假设、疑点和验证方法，最多三条。'
                    '未读取项目时明确说明，禁止虚构已执行的操作。\n'+goal+source,'deep' if role=='friday' else 'fast')
-    # Both roles can prepare requests. pulse.slot serializes actual single-lane inference.
+    # Keep independent work even if the other lane cannot start.
+    results={}
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs={r:pool.submit(initial,r) for r in ROLES if r not in job.get('checks',{})}
-        results={r:missions.checkpoint(job,r,r.upper()+' 独立意见',lambda:jobs[r].result() if r in jobs else initial(r),save) for r in ROLES}
+        for r in ROLES:
+            def answer():
+                try:
+                    return jobs[r].result() if r in jobs else initial(r)
+                except pulse.Cancelled:
+                    raise
+                except (ValueError,OSError):
+                    raise MissingOpinion() from None
+            try:
+                results[r]=missions.checkpoint(job,r,r.upper()+' 独立意见',answer,save)
+                handoff[r]='已完成' if r in jobs else '复用有效意见'
+            except MissingOpinion:
+                handoff[r]='未完成'
+                job['missing'].append(r.upper()+' 独立意见')
     if job['status']=='cancelled':
         return ''
+    if job['missing']:
+        handoff['review']='缺少独立意见'
+        save(job)
+        return '尚缺'+'、'.join(job['missing'])+'，未交叉复核。核对后可恢复。'+source+'\n'+'\n'.join(
+            r.upper()+' · '+v for r,v in results.items())
     job['log']=[*job['log'],peer.upper()+' → '+lead.upper()+' · 已交回独立分析']
     job['phase']='交叉复核'
     evidence='\n\n'.join(r.upper()+' · '+results[r] for r in ROLES)
@@ -229,6 +265,7 @@ def collaborate(job,chat,save=lambda j:None,report=None):
     if verification:
         method,answer=verification
         job['review']='本机验算'
+        handoff['review']=job['review']
         job['log']=[*job['log'],method]
         return answer+'\n\n以下是未校正的独立意见，若有冲突以验算为准。\n'+evidence[:4800]
     limit=min(720,(2020-len(goal[:500])-len(source))//2)
@@ -237,15 +274,23 @@ def collaborate(job,chat,save=lambda j:None,report=None):
            '\n目标 '+goal[:500]+source+''.join('\n'+r.upper()+' '+results[r][:limit] for r in ROLES))
     try:
         final=ask(lead,check,job['mode'])
+    except pulse.Cancelled:
+        raise
     except (OSError,ValueError):
+        job['missing']=['交叉复核']
         final='待核实\n复核失败，请对照独立意见。'
     job['review']='分歧' if final.startswith('分歧') else '待核实'
+    handoff['review']='未完成' if job['missing'] else job['review']
     if final.startswith('一致'):
         final='待核实 · 双方意见相近，仍缺独立验证。\n'+final
     job['log']=[*job['log'],'复核 · '+job['review']]
     if job['review']!='一致':
         final='仍需人工核对，两份独立意见均已保留。\n'+final
     return final[:2300]+source+'\n\n'+evidence[:4900]
+
+
+class MissingOpinion(Exception):
+    """A role failed to produce a complete answer, not a checkpoint write error."""
 
 
 class Queues:
@@ -274,16 +319,21 @@ class Queues:
                                (job['id'],json.dumps(job,ensure_ascii=False)))
 
     def recall(self,job):
+        job.pop('sources',None)
         if not self.connect or not job['share']:
             return ''
         words=set(knowledge.tokens(job['text']))
         with closing(self.connect()) as db:
-            rows=db.execute("""SELECT title FROM entries WHERE kind='memory' AND (owner=? OR owner='shared')
+            votes=learning.method_votes(db,job['role'],job['text'])
+            rows=db.execute("""SELECT title,id,revision,category FROM entries WHERE kind='memory' AND (owner=? OR owner='shared')
                 AND (category='procedure' OR (category='project' AND project=? AND title LIKE '经验%'))
                 ORDER BY id DESC LIMIT 200""",(job['role'],job['project']))
-            matches=[(len(words.intersection(knowledge.tokens(row[0]))),row[0]) for row in rows]
-        hints=[s for score,s in sorted(matches,reverse=True) if score][:2]
+            matches=[(len(words.intersection(knowledge.tokens(title))),kind=='project',votes.get(key,0),key,revision,title)
+                     for title,key,revision,kind in rows]
+        selected=[m for m in sorted(matches,reverse=True) if m[0]][:2]
+        hints=[m[-1] for m in selected]
         if hints:
+            job['sources']=[dict(id=m[3],revision=m[4]) for m in selected]
             job['log']=[*job['log'],'参考已审核经验 '+str(len(hints))+' 条']
         return '\n'.join(hints)
 
@@ -314,6 +364,15 @@ class Queues:
             return project_bundle.bundle(html,plan)
         with self.lock:
             active=sum(j['status'] in ('waiting','running') for j in self.jobs)
+            if op=='station':
+                # A bounded HUD projection, never include prompts, results or source data.
+                order={'running':0,'waiting':1,'paused':2,'partial':2}
+                recent=sorted(reversed(self.jobs),key=lambda j:order.get(j['status'],3))
+                return dict(active=active,roles={r:next((j['status'] for j in recent if j['role']==r
+                            and j['status'] in ('waiting','running')),'idle') for r in ROLES},
+                            items=[dict(role=j['role'],kind=j['kind'],status=j['status'],
+                                        steps=[s['state'] for s in j.get('graph',{}).values()],
+                                        missing=len(j.get('missing',[])),review=j.get('review')) for j in recent[:6]])
             if op=='count':
                 if data.get('roles') is not True:
                     return dict(active=active)

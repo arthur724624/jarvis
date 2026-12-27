@@ -54,7 +54,9 @@ def search(name,query):
             if not re.fullmatch(r'[A-Z]{2,8}',source) or not re.fullmatch('[A-Za-z0-9_-]+',ident):
                 continue
             if paper.get('abstractText'):
+                doi=str(paper.get('doi','')).strip()
                 rows.append(dict(title=clean(paper['title']),body=passage(paper['abstractText'],query),published=paper.get('firstPublicationDate') or paper.get('pubYear'),
+                                 doi=doi if re.fullmatch(r'10\.\d{4,9}/\S{1,180}',doi) else '',
                                  url='https://europepmc.org/article/'+source+'/'+ident,provider='Europe PMC'))
     elif name=='crossref':
         api='https://api.crossref.org/works?'
@@ -94,21 +96,39 @@ def compare(query,items):
     words=set(knowledge.tokens(query))
     for row in items:
         title=row['title'].casefold()
-        if not title or (row['provider'],title) in seen or row['url'].lower() in seen:
+        identity=(row['provider'],(row.get('doi') or title).casefold())
+        if not title or identity in seen or row['url'].lower() in seen:
             continue
         terms=set(knowledge.tokens(title+' '+row['body']))
         if not words&terms:
             continue
-        seen.update(((row['provider'],title),row['url'].lower()))
+        seen.update((identity,row['url'].lower()))
         kept.append({**row,'terms':terms})
     if not kept:
         raise missions.Invalid('没有找到与检索词重合的来源。请缩短关键词，或尝试英文。')
     providers=sorted({r['provider'] for r in kept})
-    groups=[set().union(*(r['terms'] for r in kept if r['provider']==p)) for p in providers]
-    common={word for word in set.union(*groups) if sum(word in g for g in groups)>=2}
+    # Metadata and abstract for the same paper do not independently corroborate a term.
+    common=set()
+    duplicates=[]
+    discrepancies=[]
+    for i,a in enumerate(kept):
+        for j,b in enumerate(kept[:i]):
+            if a['provider']==b['provider']:
+                continue
+            if a.get('doi') and a['doi'].casefold()==b.get('doi','').casefold():
+                duplicates.append(f'[{j+1}] 和 [{i+1}]')
+                years=[re.match(r'^(\d{4})(?:-|$)',str(r.get('published') or '')) for r in (b,a)]
+                if all(years) and years[0][1]!=years[1][1]:
+                    discrepancies.append(f'[{j+1}] {years[0][1]} 与 [{i+1}] {years[1][1]}')
+                continue
+            common.update(a['terms']&b['terms'])
     shared=sorted(common&words)
     note=f'资料报告 · {query}\n{len(kept)} 条匹配记录 · '+', '.join(providers)+'\n'
     note+=('跨来源关键词 '+', '.join(shared[:8])+'。' if shared else '缺少跨来源匹配，请换词或人工核对。')
+    if duplicates:
+        note+='\n同一 DOI · '+'、'.join(duplicates)+'。保留书目和摘要，不重复计证。'
+    if discrepancies:
+        note+='\n年份待核对 · '+'、'.join(discrepancies)+'。请分别核对在线发表和卷期日期。'
     extras=sorted((w for w in common-words if not w.isascii() or (len(w)>4 and not w.isdigit())),key=lambda w:(-len(w),w))
     if extras:
         note+='\n可进一步调查的共同主题 '+', '.join(extras[:6])+'。'
@@ -119,7 +139,7 @@ def compare(query,items):
         note+=f"\n{provider} [{best+1}] · "+kept[best]['title'][:85]
     lines=[f"[{i}] {r['provider']} · {r['title']} · {r.get('published') or '日期未知'}\n{r['body'][:170]}{r.get('check',' · 详情待核实')}\n{r['url']}" for i,r in enumerate(kept,1)]
     return dict(text=note+'\n\n'+'\n\n'.join(lines),links=[r['url'] for r in kept],
-                evidence=[r['body'][:170] for r in kept],matched=bool(shared))
+                discrepancies=discrepancies,evidence=[r['body'][:170] for r in kept],matched=bool(shared))
 
 
 def summarize(query,report):
@@ -135,9 +155,13 @@ def summarize(query,report):
     lines=[]
     seen=set()
     for obs in raw['observations'][:3]:
-        n=obs['source']
+        if not isinstance(obs,dict) or not all(isinstance(obs.get(k),str) for k in ('point','quote')):
+            continue
+        n=obs.get('source')
         quote=obs['quote'].strip()
-        if type(n) is int and 1<=n<=len(sections) and n not in seen and 8<=len(quote)<=80 and quote in sections[n-1]:
+        if not obs['point'].strip() or re.search(r'[\r\n]|\[\d+\]|https?://',obs['point'],re.I):
+            continue
+        if type(n) is int and 1<=n<=len(sections) and n not in seen and 8<=len(quote)<=60 and quote in sections[n-1]:
             lines.append(f"[{n}] {obs['point'][:110]}  原文「{quote}」")
             seen.add(n)
     if not lines:
@@ -172,26 +196,39 @@ def run(job,save):
         except (OSError,KeyError,TypeError,ValueError,IndexError,StopIteration):
             missing.append('百科正文')
     words=set(knowledge.tokens(query))
+    verified=0
+    checked=set()
     for i,row in enumerate(items):
-        if not row.get('doi') or not words.intersection(knowledge.tokens(row['title']+' '+row['body'])):
+        if row.get('provider')!='Crossref' or not row.get('doi') or not words.intersection(knowledge.tokens(row['title']+' '+row['body'])):
             continue
+        doi=row['doi'].casefold()
+        if doi in checked or len(checked)>=4:
+            continue
+        checked.add(doi)
+        key='record' if len(checked)==1 else 'record-'+str(len(checked))
         def verify():
             return dict(row=row,ok=check_record(row))
-        if job['checks'].get('record',{}).get('value',{}).get('row')!=row:
-            job['checks'].pop('record',None)
+        if job['checks'].get(key,{}).get('value',{}).get('row')!=row:
+            job['checks'].pop(key,None)
         try:
-            record=missions.checkpoint(job,'record',missions.RESEARCH['record'],verify,save,3600)
+            record=missions.checkpoint(job,key,missions.RESEARCH['record'],verify,save,3600)
             status='与 Crossref 详情一致' if record['ok'] else '与详情不符，请人工核实'
-            if not record['ok']:
-                missing.append('书目一致性')
-                job['checks'].pop('record',None)
+            if record['ok']:
+                verified+=1
+            else:
+                missing.append('书目一致性 · '+doi)
+                job['checks'].pop(key,None)
         except (OSError,KeyError,TypeError,ValueError,IndexError,AttributeError):
             status='详情未核实'
-            missing.append('书目详情')
+            missing.append('书目详情 · '+doi)
         items[i]=dict(row,check=' · '+status)
-        break
+    job['bibliography']=dict(verified=verified,total=len(checked))
     job['checks'].pop('compare',None)
     result=missions.checkpoint(job,'compare',missions.RESEARCH['compare'],lambda:compare(query,items),save)
+    if result['discrepancies']:
+        missing.append('跨来源出版年')
+    if not result['matched']:
+        missing.append('跨来源主题匹配')
     job.update(links=result['links'],missing=missing)
     extra=''
     if job.get('digest'):
@@ -200,4 +237,5 @@ def run(job,save):
             extra=missions.checkpoint(job,key,'总结并核对原文引用',lambda:summarize(query,result),save)+'\n\n'
         except (OSError,KeyError,TypeError,ValueError,IndexError,AttributeError):
             missing.append('模型解读或引文核验')
-    return extra+result['text']+('\n\n缺少资料 · '+'、'.join(missing) if missing else '')
+    count=f'书目信息核对一致 {verified}/{len(checked)} · 不代表研究结论成立\n' if checked else ''
+    return count+extra+result['text']+('\n\n缺少资料 · '+'、'.join(missing) if missing else '')

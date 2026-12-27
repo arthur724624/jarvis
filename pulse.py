@@ -28,6 +28,12 @@ def diagnostic():
                     latency=[{k:r.get(k) for k in ('first','elapsed','queue')} for r in samples])
 
 
+def station():
+    with gate:
+        return dict(active=len(running),queued=len(waiting),
+                    recent=[{k:r.get(k) for k in ('model','first','elapsed','queue')} for r in list(samples)[-16:]])
+
+
 class Cancelled(ValueError):
     pass
 
@@ -116,17 +122,21 @@ def reserve(amount,available):
 def ready(model):
     check()
     with gate:
-        if failures.get(model,(0,0))[1]>time.monotonic():
+        failure=failures.get(model)
+        if failure and failure[1]>time.monotonic():
+            if failure[2]=='access':
+                raise local_ai.AccessDenied('模型清单访问被拒，暂缓该模型。请在响应诊断中查看剩余时间。')
             raise ValueError('模型连续失败，暂缓请求，请稍后再试。')
 
 
-def outcome(model,ok):
+def outcome(model,ok,reason='request'):
     with gate:
         if ok:
             failures.pop(model,None)
         else:
             count=failures.get(model,(0,0))[0]+1
-            failures[model]=(count,time.monotonic()+(0 if count==1 else min(60,2**min(count,6))))
+            delay=min(60,4*2**min(count,4)) if reason=='access' else (0 if count==1 else min(60,2**min(count,6)))
+            failures[model]=(count,time.monotonic()+delay,reason)
             fault('MODEL')
 
 
@@ -157,8 +167,12 @@ def report(stats,jobs):
         rows=list(samples)
         queued=len(waiting)
         active=len(running)
+        now=time.monotonic()
+        cooling=[(model,int(until-now)+1,reason) for model,(_,until,reason) in failures.items() if until>now]
     last=rows[-1] if rows else {}
     tips=[]
+    for model,seconds,reason in cooling:
+        tips.append(f"{model} · {'清单访问被拒' if reason=='access' else '请求失败'}，约 {seconds} 秒后可重新尝试。")
     if stats.get('ram',0)>=85:
         tips.append('内存紧张，先暂停大型构建或关闭闲置应用。')
     if stats.get('cpu',0)>=85:
