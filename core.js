@@ -220,20 +220,33 @@ function drawBackdrop(g,w,h,R,p,friday){
     g.beginPath();g.arc(0,0,R*r,0,tau);g.strokeStyle=friday?'#ff9f614d':'#5caac545';g.stroke();
   }
 }
-function partner(friday,r,x){
-  g.save();g.translate(x,0);
-  const cos=Math.cos(-angle),sin=Math.sin(-angle);
-  g.fillStyle=friday?'#ff9f59':'#8de9ff';
+// Local mesh coordinates are invariant under rotation. Keep both profiles
+// in typed arrays, with the same sample order and precision as the live path.
+const partners=[];
+function partnerMesh(friday){
+  const mesh=new Float64Array(23*42*3);
+  let offset=0;
   for(let j=-11;j<=11;j++){
     const y=j/12,lat=Math.sqrt(1-y*y);
     for(let k=0;k<42;k++){
       const a=k*tau/42+y*.45;
       const radius=friday?lat*.866/Math.cos((a+tau)% (tau/6)-tau/12):lat;
-      const u=Math.cos(a)*radius,v=Math.sin(a)*radius;
-      const z=u*sin+v*cos;
-      g.globalAlpha=.6+z*.36;
-      g.fillRect((u*cos-v*sin)*r,(y*.96-z*.25)*r,1.6,1.6);
+      mesh[offset++]=Math.cos(a)*radius;
+      mesh[offset++]=Math.sin(a)*radius;
+      mesh[offset++]=y*.96;
     }
+  }
+  return mesh;
+}
+function partner(friday,r,x){
+  g.save();g.translate(x,0);
+  const cos=Math.cos(-angle),sin=Math.sin(-angle);
+  g.fillStyle=friday?'#ff9f59':'#8de9ff';
+  const mesh=partners[+friday]??=partnerMesh(friday);
+  for(let i=0;i<mesh.length;i+=3){
+    const u=mesh[i],v=mesh[i+1],z=u*sin+v*cos;
+    g.globalAlpha=.6+z*.36;
+    g.fillRect((u*cos-v*sin)*r,(mesh[i+2]-z*.25)*r,1.6,1.6);
   }
   g.globalAlpha=1;arc(r*1.13,0,tau,friday?'#ffac67':'#88deff');g.restore();
 }

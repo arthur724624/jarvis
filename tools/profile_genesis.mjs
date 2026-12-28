@@ -25,8 +25,10 @@ try{
  const system=browser.system||await browser.newBrowserCDPSession();
  const cpu=async()=>{try{return (await system.send('SystemInfo.getProcessInfo')).processInfo.reduce((n,p)=>n+p.cpuTime,0)}catch{return null}};
  const result=[];
+ const gpu=await system.send('SystemInfo.getInfo').then(v=>v.gpu?.featureStatus?.webgl??null).catch(()=>null);
  const smoke=process.argv.includes('--smoke');
- const modes=background?['minimized','restored']:process.argv.includes('--eco')?['eco']:process.argv.includes('--collab')?['joint','audio','sleep','resume']:['eco','command','reading',...(process.argv.includes('--space')?['space']:[])];
+ const selected=process.argv.find(v=>v.startsWith('--scene='))?.slice(8);
+ const modes=selected?[selected]:background?['minimized','restored']:process.argv.includes('--eco')?['eco']:process.argv.includes('--collab')?['joint','audio','sleep','resume']:['eco','command','reading',...(process.argv.includes('--space')?['space']:[])];
  for(const mode of modes){
    if(mode==='joint')await p.route('**/agents',async r=>{
      if(r.request().postDataJSON().op!=='station')return r.fallback();
@@ -99,13 +101,13 @@ try{
          const d=v.slice(1).map((n,i)=>n-v[i]).sort((a,b)=>a-b);
          return [d.length,...[.5,.95].map(q=>d.length?+d[Math.ceil(d.length*q)-1].toFixed(2):null)];
        }
-       const data={raf:intervals(window.rafSamples),draw:intervals(window.draws),longTasks:window.blocks,renderer:document.querySelector('#core').dataset.renderer};
+       const data={viewport:[innerWidth,innerHeight,devicePixelRatio],hidden:document.hidden,fcp:performance.getEntriesByName('first-contentful-paint')[0]?.startTime??null,raf:intervals(window.rafSamples),draw:intervals(window.draws),longTasks:window.blocks,renderer:document.querySelector('#core').dataset.renderer};
        window.rafSamples=null;window.draws=null;return data;
      });
      samples.sort((a,b)=>a-b);
      const cpuEnd=await cpu();
      const cpuSeconds=cpuStart!=null&&cpuEnd!=null&&cpuEnd>=cpuStart?+(cpuEnd-cpuStart).toFixed(2):null;
-     const row={mode,run,ac:supply.includes('已接电源')?true:supply?false:null,...stats,cpuSeconds,n:samples.length,task:[.5,.95].map(q=>Math.round(samples[Math.ceil(q*samples.length)-1])),heapMiB:+(prev.JSHeapUsedSize/1048576).toFixed(2),nodes:prev.Nodes,listeners:prev.JSEventListeners};
+     const row={mode,run,gpu,ac:supply.includes('已接电源')?true:supply?false:null,...stats,cpuSeconds,n:samples.length,task:[.5,.95].map(q=>Math.round(samples[Math.ceil(q*samples.length)-1])),heapMiB:+(prev.JSHeapUsedSize/1048576).toFixed(2),nodes:prev.Nodes,listeners:prev.JSEventListeners};
      if(background&&await p.evaluate(()=>document.hidden)!==(mode==='minimized'))throw Error('Unexpected visibility during measurement');
      if(mode==='minimized'&&stats.draw[0])throw Error('Core drew while hidden');
      if(mode==='restored'&&!stats.draw[0])throw Error('Core did not resume');

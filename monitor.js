@@ -86,6 +86,7 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
     }),report);
     panel.append(node('strong',state),node('small',data.runtime.policy+' · 推理中 '+data.active+' · 排队 '+data.queued+' · 活跃任务 '+data.jobs));
     for(const [title,value] of [
+      ['停止调用到软件队列清空 · performance.now · p50 / p95',measure.latency('软件停播')],
       ['估计停声至定稿 p50 / p95',measure.latency('定稿')],
       ['估计停声至模型首字 p50 / p95',measure.latency('首字')],
       ['麦克风峰值 · 当前',db(measure.peak)+' · '+db(measure.rms)],
@@ -95,8 +96,11 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
       ['唤醒命中 / 收到的定稿',(measure.hits||0)+' / '+(measure.total||0)],
       ['网页请求至首字 · 朗读启动',ms(measure.first)+' / '+ms(measure.tts)],
       ['最近模型 · 加载',r?r.model+' · '+ms(r.load):'—'],
+      ['请求 · 上下文',r?(r.request||'—')+' / '+(r.context??'—'):'—'],
+      ['请求前驻留 CPU / GPU · MiB',r?(r.beforeCpuMiB??'未知')+' / '+(r.beforeGpuMiB??'未知'):'—'],
+      ['预约内存 / 额外上下文 · MiB',r?(r.reservedMiB??'未知')+' / '+(r.extraContextMiB??'未知'):'—'],
       ['加载 · 预填充 · 生成 · 总耗时',r?[r.load,r.prefill,r.generate,r.elapsed].map(v=>v==null?'—':ms(v)).join(' / '):'—'],
-      ['推理排队 · 首字 · 生成速度',r?ms(r.queue)+' / '+ms(r.first)+' / '+(r.rate||'—')+' tok/s':'—']
+      ['推理排队 · 首字 · 生成速度',r?ms(r.queue)+' / '+ms(r.first)+' / '+(r.rate??'—')+' tok/s':'—']
     ]){
       const line=node('div','','reading');line.append(node('span',title),node('strong',value));panel.append(line);
     }
@@ -104,20 +108,23 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
     const guide=node('details');
     guide.append(node('summary','真人语音验收步骤'),node('p','耳机和外放分组，先在安静处说 Hey Jarvis，播报中唤醒 Friday 改问时间。检查无回声触发，再说 Hey Friday，检查 memory 使用率。断开蓝牙后应停听。最后关闭麦克风。定稿和模型首字以最后有声帧估算，保留最近 100 次。首段可听声音和打断至静音需外部同步计时，未实测。'));
     guide.append(node('p','后台 SAPI 独立管理音色。这里仅登记外部计时器实测值，单位 ms。关闭页面清除记录。'));
+    const script=node('select');script.setAttribute('aria-label','真人脚本');
+    for(const task of ['安静 · Hey Jarvis 现在几点','中英混说 · 检查 memory 使用率','马来语 · pukul berapa sekarang','轻声 · 现在几点','背景噪声 · 现在几点','连续打断 · 停，改成四分钟英文稿','切换蓝牙 · 断开应停播停听'])script.add(new Option(task));
+    guide.append(script);
     const output=node('p'),device=node('select'),metric=node('select'),value=node('input');
     device.setAttribute('aria-label','放音设备');metric.setAttribute('aria-label','实测指标');
     for(const name of ['耳机','外放','蓝牙'])device.add(new Option(name));
-    for(const name of ['末字到定稿','首段可听','实际静音','误唤醒','漏识别'])metric.add(new Option(name));
+    for(const name of ['末字到定稿','首段可听','实际静音','误唤醒','漏识别','识别正确','识别错误','回声','重复提交'])metric.add(new Option(name));
     value.type='number';value.min='0';value.placeholder='外部计时 ms';value.setAttribute('aria-label',value.placeholder);
     function displaySamples(){
-      const key=device.value+' · '+metric.value,count=metric.selectedIndex>=3;
+      const key=device.value+' · '+script.value+' · '+metric.value,count=metric.selectedIndex>=3;
       value.hidden=count;
       output.textContent=key+' · '+(count?'次数 '+(measure.timings?.[key]?.length||0):'p50 / p95 '+measure.latency(key));
     }
-    device.onchange=metric.onchange=displaySamples;displaySamples();
+    script.onchange=device.onchange=metric.onchange=displaySamples;displaySamples();
     guide.append(device,metric,value,button('登记一次',()=>{
       if(!value.hidden&&(!Number.isFinite(value.valueAsNumber)||value.valueAsNumber<0))return toast('请填写实测毫秒数');
-      measure.sample(device.value+' · '+metric.value,value.hidden?1:value.valueAsNumber);
+      measure.sample(device.value+' · '+script.value+' · '+metric.value,value.hidden?1:value.valueAsNumber);
       value.value='';displaySamples();
     }),output);
     panel.append(guide);

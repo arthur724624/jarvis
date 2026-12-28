@@ -28,7 +28,7 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
       audio.createMediaStreamSource(media).connect(boost).connect(limiter).connect(analyzer).connect(output);
       const signal=new Uint8Array(analyzer.fftSize);
       const samples=new Float32Array(analyzer.fftSize);
-      let last=0,painted=0;
+      let last=0,painted=0,colorKey;
       const scope=$('scope'),ctx=scope.getContext('2d');
       scope.hidden=false;
       function draw(){
@@ -41,10 +41,11 @@ export function makeHud({$,api,toast,failure,securityDialog,getWeather,city,phas
           level(Math.sqrt(sum/samples.length));
         }
         if(id!==waveId)return;
-        if(now-painted<32){frame=requestAnimationFrame(draw);return}
+        if(document.hidden||scope.hidden||now-painted<32){frame=requestAnimationFrame(draw);return}
         painted=now;
         analyzer.getByteTimeDomainData(signal);ctx.clearRect(0,0,172,46);
-        ctx.fillStyle=getComputedStyle(scope).color;
+        const theme=document.documentElement.dataset.assistant;
+        if(!colorKey||theme!==colorKey){ctx.fillStyle=getComputedStyle(scope).color;colorKey=theme}
         for(let k=0;k<43;k++){
           let peak=0;
           for(let i=k*23;i<(k+1)*23;i++)peak=Math.max(peak,Math.abs(signal[i]-128));

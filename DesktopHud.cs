@@ -32,7 +32,23 @@ class DesktopHud : Form {
             }
         }catch(WebException){return false;}
     }
-    static void Open(){
+    static void PauseVoice(){
+        if(!Ready())throw new InvalidOperationException("本机服务未就绪或与当前版本不匹配。");
+        var req=(HttpWebRequest)WebRequest.Create(Url+"companion");
+        req.Proxy=null;req.AllowAutoRedirect=false;req.Timeout=1500;req.ReadWriteTimeout=1500;
+        req.Method="POST";req.ContentType="application/json";
+        req.Headers["Origin"]=Url.TrimEnd('/');req.Headers["X-Jarvis"]="1";
+        var bytes=System.Text.Encoding.UTF8.GetBytes("{\"op\":\"pauseVoice\"}");
+        req.ContentLength=bytes.Length;
+        using(var output=req.GetRequestStream())output.Write(bytes,0,bytes.Length);
+        using(var res=req.GetResponse())
+        using(var reader=new StreamReader(res.GetResponseStream())){
+            if(!reader.ReadToEnd().Replace(" ","").Contains("\"voicePaused\":true"))
+                throw new InvalidOperationException("未收到暂停回执。");
+        }
+    }
+    static void Open(bool recovery=false){
+        var target=Url+(recovery?"#recovery":"");
         try{
             if(!Ready()){
                 var info=new ProcessStartInfo("pythonw.exe","-B server.py --no-browser");
@@ -42,7 +58,7 @@ class DesktopHud : Form {
                 }
                 if(!Ready())throw new Exception("服务未就绪，请先运行 Start-Jarvis.cmd 检查本机服务。");
             }
-            foreach(string browser in new[]{"chrome","msedge"}){
+            if(!recovery)foreach(string browser in new[]{"chrome","msedge"}){
                 foreach(var proc in Process.GetProcessesByName(browser)){
                     using(proc){
                         var h=proc.MainWindowHandle;
@@ -56,9 +72,9 @@ class DesktopHud : Form {
             foreach(string path in new[]{@"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
                     @"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"}){
                 var executable=Environment.ExpandEnvironmentVariables(path);
-                if(File.Exists(executable)){Process.Start(executable,"--app="+Url);return;}
+                if(File.Exists(executable)){Process.Start(executable,"--app="+target);return;}
             }
-            Process.Start(Url);
+            Process.Start(target);
         }catch(Exception e){MessageBox.Show(e.Message,"JARVIS");}
     }
     DesktopHud(){
@@ -70,6 +86,17 @@ class DesktopHud : Form {
         var menu=new ContextMenuStrip();
         menu.Items.Add("打开控制台    Ctrl+Alt+J",null,delegate{Open();});
         menu.Items.Add("显示 / 隐藏悬浮核心",null,delegate{Visible=!Visible;});
+        menu.Items.Add("恢复中心",null,delegate{Open(true);});
+        var pause=menu.Items.Add("暂停监听",null,delegate{
+            try{PauseVoice();tray.Text="JARVIS · 后台已暂停，网页下次心跳停听";}
+            catch(Exception e){MessageBox.Show(e.Message,"JARVIS");}
+        });
+        menu.Opening+=delegate{
+            bool ok=false;
+            try{ok=Ready();}catch(IOException){}
+            pause.Enabled=ok;
+            tray.Text=ok?"JARVIS · 本机服务已连接":"JARVIS · 未连接本版服务";
+        };
         menu.Items.Add("退出托盘（保留本机服务）",null,delegate{Close();});
         ContextMenuStrip=menu;
         tray.Icon=SystemIcons.Application;tray.Text="JARVIS · Ctrl+Alt+J";

@@ -80,23 +80,40 @@ function localClock(s,now){
 }
 
 export function reminder(text,now=new Date()){
+  text=text.trim().replace(/[。.]+$/,'').trim();
+  if(/\b(?:jangan|batal|tukar|cancel|instead|actually|rather|not)\b|改成|改为|取消/i.test(text))return null;
+  const single=text.match(/^ingatkan (saya|aku) dalam sejam( (?:suku|setengah))? untuk (.+)$/i);
+  if(single)text='ingatkan '+single[1]+' dalam satu jam'+(single[2]||'')+' untuk '+single[3];
   const malay=text.trim().match(/^ingatkan (?:saya|aku) dalam (satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh) jam(?: (suku|setengah))? untuk (.+)$/i);
   if(malay&&!/\b(?:jangan|batal|tukar)\b/i.test(text)){
     const h='satu dua tiga empat lima enam tujuh lapan sembilan sepuluh'.split(' ').indexOf(malay[1].toLowerCase())+1;
     return {title:malay[3],due:Math.ceil(+now/1000)+3600*h+({suku:900,setengah:1800}[malay[2]?.toLowerCase()]||0)};
   }
-  const quarter=text.trim().match(/^remind me in an hour and a quarter to (.+)$/i);
-  if(quarter&&!/\b(?:cancel|instead|actually|rather)\b/i.test(text))return {title:quarter[1],due:Math.ceil(+now/1000)+4500};
+  const spoken=text.match(/^remind me in (.+?) to (.+)$/i)||text.match(/^in (.+?)[,，]? remind me to (.+)$/i);
+  if(spoken){
+    const phrase=spoken[1].toLowerCase();
+    const fractional=phrase.match(/^(a quarter|a half|three quarters) (?:of )?an hour$/);
+    const hours=phrase.match(/^(a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,4})(?: and (a half|a quarter|three quarters))? hours?(?: and (a half|a quarter|three quarters))?$/);
+    const extra={['a quarter']:15,'a half':30,'three quarters':45};
+    let minutes=fractional?extra[fractional[1]]:0;
+    if(hours&&!(hours[2]&&hours[3])){
+      const h=Number(hours[1])||(/^(?:an?)$/.test(hours[1])?1:'zero one two three four five six seven eight nine ten eleven twelve'.split(' ').indexOf(hours[1]));
+      if(h>0)minutes=60*h+(extra[hours[2]||hours[3]]||0);
+    }
+    if(minutes>0&&minutes<=366*1440)return {title:spoken[2],due:Math.floor(+now/1000)+minutes*60};
+  }
   const english=text.match(/^remind me in (\d{1,4}) (seconds?|minutes?|hours?|days?) (?:to )?(.+)$/i);
   if(english){
+    if(/^(?:to$|(?:hours?|minutes?|days?|seconds?)\b)/i.test(english[3]))return null;
     const unit=/second/i.test(english[2])?1:/minute/i.test(english[2])?60:/hour/i.test(english[2])?3600:86400;
-    return {title:english[3],due:Number(english[1])?Math.ceil(+now/1000)+Number(english[1])*unit:null};
+    return {title:english[3],due:Number(english[1])&&Number(english[1])*unit<=366*86400?Math.ceil(+now/1000)+Number(english[1])*unit:null};
   }
   const request=text.trim().match(/^(.+?)提醒我\s*(.*)$/);
   if(!request)return null;
   const s=request[1].replace(/\s+/g,'').replace(/^(?:请|帮我|麻烦你|在|再过|过)+/,'')
     .replace(/(?:记得|请|帮我|，|,)+$/,'').replace(/([天日号]|(?:周|星期|礼拜)[一二三四五六1-7])[,，]/,'$1');
   const title=request[2].trim();
+  if(!title)return {title,due:null};
   if(!s||/不要|别(?!忘)|取消|禁止|如何|怎么|举例|解释|翻译|假如|如果/.test(s))return null;
   const rel=s.match(/^(\d{1,4}|[零〇一二两三四五六七八九十]{1,3}|半)个?(半)?(秒钟?|分钟|小时|刻钟|天)(半|[\d零〇一二两三四五六七八九十]{1,4}分钟?)?(?:之后|以后|后)$/);
   if(rel){

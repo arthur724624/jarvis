@@ -261,6 +261,38 @@ class Book:
         self.connect=connect
         self.lock=threading.Lock()
         self.pending=None
+        self.quotes={}
+
+    @staticmethod
+    def reminder_fields(item):
+        return (item.get('title'),item.get('due'),*(item.get(k,0) for k in ('progress','effort','travel','buffer')))
+
+    def quote(self,item,project,proof=None,prior=None,operation=None):
+        if not isinstance(project,str) or len(project)>64 or not isinstance(item,dict):
+            raise ValueError('请核对项目和提醒。')
+        if type(item.get('due'))!=int or not isinstance(item.get('title'),str) or not 0<len(item['title'].strip())<=240:
+            raise ValueError('请核对时间与标题。')
+        with self.lock:
+            now=time.monotonic()
+            self.quotes={k:v for k,v in self.quotes.items() if v[0]>now}
+            if prior is not None:
+                previous=self.quotes.get(prior)
+                if not previous or previous[1]!=project:raise ValueError('旧预览已失效。')
+                del self.quotes[prior]
+                operation=previous[4]
+            if len(self.quotes)>=128:raise ValueError('预览过多，请稍后再试。')
+            ticket=secrets.token_hex(16)
+            self.quotes[ticket]=(now+300,project,self.reminder_fields(item),proof,operation or ticket)
+            return ticket
+
+    def commit_quote(self,item,ticket,project,now,task=None,position=None):
+        import planner
+        with self.lock:
+            row=self.quotes.get(ticket) if isinstance(ticket,str) else None
+            if not row or row[0]<=time.monotonic() or project!=row[1] or self.reminder_fields(item)!=row[2]:
+                raise ValueError('提醒预览已失效或内容不同，请重新核对。')
+            if row[3]:planner.verify(row[3],item,now)
+            self.reminder(item,row[4],expiry=row[0],task=task,position=position)
 
     def cancel(self,key):
         with self.lock:

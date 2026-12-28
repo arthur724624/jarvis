@@ -117,6 +117,7 @@ class Companion:
         self.lock=threading.RLock()
         self.last_seen=time.monotonic()
         self.paused=False
+        self.voice_paused=False
         self.listener=None
         self.failure=''
         self.message=None
@@ -144,6 +145,12 @@ class Companion:
                     self.listener.wait(timeout=2)
             self.listener=None
 
+    def pause_voice(self,value=True):
+        with self.lock:
+            self.voice_paused=value
+            if value:self.stop_listener()
+            return dict(voicePaused=value)
+
     def heartbeat(self,paused=None):
         with self.lock:
             self.last_seen=time.monotonic()
@@ -152,7 +159,7 @@ class Companion:
             self.stop_listener()
             message=self.message
             self.message=None
-            return dict(message=message,error=self.failure)
+            return dict(message=message,error=self.failure,voicePaused=self.voice_paused)
 
     def status(self):
         with self.lock:
@@ -265,7 +272,7 @@ class Companion:
 
     def tick(self):
         with self.lock:
-            if self.paused or not self.settings['wake'] or self.failure or time.monotonic()-self.last_seen<12:
+            if self.voice_paused or self.paused or not self.settings['wake'] or self.failure or time.monotonic()-self.last_seen<12:
                 return
             if self.listener is None:
                 if time.monotonic()<self.retry_at:

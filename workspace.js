@@ -594,6 +594,11 @@ export function makeWorkspace(ui){
   document.addEventListener('visibilitychange',station);
   $('contextTile').onclick=()=>insights().catch(failure);
   poll();setInterval(poll,12000);
-  setInterval(()=>{if(listing?.isConnected&&!document.hidden)send({op:'list'}).catch(()=>{})},2200);
+  let fetchingList=false;
+  setInterval(async()=>{
+    if(fetchingList||!listing?.isConnected||document.hidden||!$('sleeping').hidden)return;
+    fetchingList=true;
+    try{await send({op:'list'})}catch{}finally{fetchingList=false}
+  },2200);
   return {open,insights,audit,project,study,mobile,home,live,disconnect,learn,build,station};
 }

@@ -308,7 +308,9 @@ def spoken_hours(text):
     words='zero one two three four five six seven eight nine ten eleven twelve'.split()
     values=dict(zip(words,range(len(words))))
     values.update(zip('satu dua tiga empat lima enam tujuh lapan sembilan sepuluh'.split(),range(1,11)))
-    values.update(a=1,an=1,sejam=1)
+    values.update(a=1,an=1)
+    single=re.fullmatch(r'sejam(?: (suku|setengah))?',duration)
+    if single:return 60+{None:0,'suku':15,'setengah':30}[single[1]]
     fractions={'a quarter':15,'one quarter':15,'suku':15,'a half':30,'half':30,'setengah':30,'three quarters':45}
     fraction=re.fullmatch(r'(.+?) (?:of )?an hour',duration)
     if fraction and fraction[1] in fractions:
@@ -524,7 +526,7 @@ def contract(text,now):
     if decision['code']=='R':
         preview=word_reminder(text,now)
         match=re.fullmatch(r'(?:.+?提醒我\s*|(?:please )?remind me in \d+ (?:seconds?|minutes?|hours?|days?) (?:to )?)(.{1,150})',text,re.I)
-        if not preview and match and (due:=explicit_time(text,now)):
+        if not preview and match and match[1].strip().lower() not in ('','to','untuk') and (due:=explicit_time(text,now)):
             preview=dict(tool='reminder',title=match[1].strip(),due=due)
     title=(preview or {}).get('title')
     due=(preview or {}).get('due')

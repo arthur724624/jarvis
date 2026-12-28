@@ -78,6 +78,7 @@ class LivePair:
                 return {}
             if op=='live-snapshot':
                 items=snapshot(connect,list(self.ids),True)
+                self.check(d['lease'])
                 self.idle=now+25
                 return dict(items=items,follow=self.follow)
             if op=='live-merge':
@@ -89,6 +90,8 @@ class LivePair:
                     if len(self.ids)>=40:raise ValueError('已达到本次共享上限。')
                 elif type(target) is not int or target not in self.ids:
                     raise ValueError('未授权的手机待办。')
+                if target is not None and (not isinstance(changes[0].get('base'),list) or len(changes[0]['base'])<4):
+                    raise ValueError('实时接续必须先刷新并核对待办版本。')
                 result=merge(connect,d,verify=lambda:self.check(d['lease']))
                 self.ids.update(result['created'])
                 return result

@@ -25,6 +25,9 @@
       point=null;
       try{
         const now=performance.now(),result=detector.detectForVideo(e.data,now),hands=result.landmarks.map(analyze);
+        if(hands.some((p,i)=>!(result.handedness?.[i]?.[0]?.score>=.6)||p.size<=.055||p.size>=.65||result.landmarks[i].length!==21)){
+          previous=grab=null;held=false;zoom=start=0;send('手势不确定');return;
+        }
         if(hands.length===1){
           const p=hands[0],h=result.landmarks[0];
           p.side=result.handedness?.[0]?.[0]?.categoryName;

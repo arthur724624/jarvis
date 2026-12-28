@@ -28,7 +28,7 @@ try{
  await ask('电脑为什么这么慢？');
  await p.locator('#response').getByText(/没有结束任何进程/).waitFor();
  await btn('查看计时').click();
- await p.getByText('页面 GENESIS R24.1 · 服务 GENESIS R24.1',{exact:true}).waitFor();
+ await p.getByText('页面 GENESIS R24.5 · 服务 GENESIS R24.5',{exact:true}).waitFor();
  await p.getByText(/网页权限 · 麦克风/).waitFor();
  await p.click('#close');
  await p.click('#library');
@@ -55,6 +55,8 @@ try{
  await btn('另存为 Markdown').click();
  const file=await readFile(await (await save).path(),'utf8');
  assert.match(file,/We study waiting times/);
+ assert.match(file,/未经人工复核/);assert.match(file,/引用索引/);
+ assert.doesNotMatch(file,/把文件发给同学/);
  await p.click('#close');
  await p.click('#spaceOpen');await btn('汇报并排').click();
  await p.locator('.spaceBoard').getByText(/We study waiting times/).first().waitFor();
@@ -65,6 +67,17 @@ try{
  assert.match(await p.textContent('#courseCard'),/已过期/);
  await btn('检查所选版本').press('Enter');
  await p.locator('#courseCard h3').filter({hasText:/v2/}).waitFor();
+ await btn('保存草稿并暂停').click();
+ await p.locator('#modal').waitFor({state:'hidden'});
+ const metadata=await p.evaluate(()=>localStorage.getItem('jarvis.course.resume.v1'));
+ assert.doesNotMatch(metadata,/ticket|We study|speech/);
+ await p.reload();
+ await p.waitForFunction(()=>!!document.querySelector('#displayMode').onchange);
+ await ask('汇报草稿');
+ await btn('恢复本机彩排草稿').click();
+ await p.locator('#courseCard h3').filter({hasText:/v3/}).waitFor();
+ assert.equal(await field('due').inputValue(),'2026-12-29T15:00');
+ assert.equal(await field('minutes').inputValue(),'4');
  await btn('只发布彩排待办').click();
  await p.locator('#courseCard').getByText(/已读回/).waitFor();
  await btn('核对回执').click();
@@ -85,6 +98,47 @@ try{
  await btn('关闭前台提示').waitFor();
  await btn('恢复全部建议').click();
  await btn('开启前台提示（不显示正文）').waitFor();
+ assert.deepEqual(writes,[]);
+ const headers={Origin:url.slice(0,-1),'X-Jarvis':'1'};
+ const post=(route,data)=>p.request.post(url+route,{headers,data});
+ const cases=JSON.parse(await readFile(new URL('../time245.json',import.meta.url)));
+ const entries=async()=>(await (await post('state',{})).json()).entries;
+ await p.click('#close');
+ const count=(await entries()).length;
+ assert.equal(count,1);
+ for(const c of cases.filter(c=>c.now.startsWith('2026'))){
+   const r=await (await post('intent',{text:c.text,preview:true})).json();
+   assert.equal(r.preview?.due??null,c.expected_due?Date.parse(c.expected_due)/1000:null,c.id);
+   assert.equal((await entries()).length,count+c.allowed_writes);
+ }
+ for(const i of [13,14,30]){
+   await ask(cases[i].text);
+   await p.waitForFunction(()=>!document.body.classList.contains('busy'));
+   assert.equal(await p.locator('#editor').count(),0);
+ }
+ assert.equal((await entries()).length,count);
+ for(const i of [2,7,10]){
+   const c=cases[i];
+   await ask(c.text);
+   await p.waitForSelector('#editor');
+   assert.equal(await p.inputValue('#title'),c.expected_title);
+   const save=p.waitForRequest(r=>r.url().endsWith('/entries')&&r.postDataJSON().op==='reminder');
+   await p.click('#editor .primary');
+   const payload=(await save).postDataJSON();
+   await p.locator('#modal').waitFor({state:'hidden'});
+   assert.equal((await post('entries',payload)).status(),200);
+   assert.equal((await entries()).filter(e=>e.title===c.expected_title&&e.due===Date.parse(c.expected_due)/1000).length,1);
+   for(const tamper of [{ticket:undefined},{project:'other'},{item:{...payload.item,effort:12}},{item:{...payload.item,due:payload.item.due+1}}])
+     assert((await post('entries',{...payload,...tamper})).status()>=400);
+ }
+ assert.equal((await entries()).length,count+3);
+ await ask('明天上午九点提醒我开会');
+ await p.getByLabel('更正提醒时间').fill('不是九点，改成九点半');
+ await btn('更新预览').click();
+ await p.waitForFunction(()=>document.querySelector('#due')?.value.startsWith('2026-12-29T09:30'));
+ await p.click('#close');
+ assert.equal((await entries()).length,count+3);
+ console.log('HTTP preview and 3-language readback OK');
  const coverage=(await p.coverage.stopJSCoverage()).filter(x=>x.url.startsWith(url)&&x.url.endsWith('.js'));
  for(const match of [()=>true,x=>x.url.endsWith('/studio.js')]){
    const group=coverage.filter(match);
@@ -99,6 +153,6 @@ try{
    }
    assert(used>0&&used<=total);console.log('V8 covered character ranges',group.length,used,total);
  }
- assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+ assert.deepEqual(writes,['reminder','reminder','reminder']);assert.deepEqual(errors,[]);
  console.log('Studio UI, source versions, revision, Markdown readback, receipt OK',external.length,'external requests blocked');
 }finally{await browser.close()}

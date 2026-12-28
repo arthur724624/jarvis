@@ -142,6 +142,26 @@ def outcome(model,ok,reason='request'):
             fault('MODEL')
 
 
+def timing(packet):
+    """Keep absence distinct from a measured zero. Ollama durations are ns."""
+    result={}
+    for field,name in (('eval_duration','generate'),('load_duration','load'),
+                       ('prompt_eval_duration','prefill'),('eval_count',None)):
+        if field not in packet:continue
+        value=packet[field]
+        if type(value) is not int or not 0<=value<2**63:
+            raise ValueError('本机模型计时数据无效。')
+        if name:result[name]=round(value/1e6)
+    if packet.get('eval_duration') and 'eval_count' in packet:
+        result['rate']=round(packet['eval_count']*1e9/packet['eval_duration'],1)
+    return result
+
+
+def queued_ms(delay):
+    state=_active.get()
+    return delay+(state['extra'] if state else 0)
+
+
 def track(body,source,voice=False):
     with slot(body['model'],voice) as delay:
         start=time.monotonic()
@@ -151,8 +171,11 @@ def track(body,source,voice=False):
             if part.get('text','').strip() and first is None:
                 first=round((time.monotonic()-start)*1000)
             if part.get('done'):
-                row=dict(model=body['model'],voice=voice,queue=delay+_active.get()['extra'],first=first,
+                row=dict(model=body['model'],voice=voice,queue=queued_ms(delay),first=first,
                          elapsed=round((time.monotonic()-start)*1000),**part.pop('_timing',{}))
+                row.update(_active.get().get('allocation',{}))
+                row['context']=body.get('options',{}).get('num_ctx')
+                row['request']=format(time.monotonic_ns(),'x')
                 with gate:
                     samples.append(row)
             yield part

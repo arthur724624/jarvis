@@ -293,6 +293,7 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
 }
 
 export function region(values,width,height){
+  if(!Array.isArray(values)||values.length!==4||![width,height].every(x=>Number.isSafeInteger(x)&&x>0))return null;
   const [l,t,r,b]=values;
   if(!values.every(x=>Number.isFinite(x)&&x>=0&&x<=100)||l>=r||t>=b)return null;
   const x=Math.ceil(l*width/100),y=Math.ceil(t*height/100);

@@ -1,0 +1,5046 @@
+{
+  "build": "GENESIS R24.5",
+  "baseline": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+  "environment": "Windows, offline, disposable SQLite, CPU models, local Chrome, 2026-12-28",
+  "historical": {
+    "version": "R24.1",
+    "courseMs": 84571,
+    "coverage": [
+      5058,
+      7221
+    ]
+  },
+  "preflight": {
+    "check": 0,
+    "quick": {
+      "code": 0,
+      "elapsed": 64.26,
+      "pass": 228,
+      "skip": 5
+    },
+    "round": {
+      "code": 0,
+      "elapsed": 16.78,
+      "pass": 30
+    }
+  },
+  "executions": [
+    {
+      "command": "python -B tools/isolated.py round",
+      "summary": {
+        "suite": "round",
+        "code": 0,
+        "tree": "d0459525504095da8cde8ff982f0d8e5fa538382c21f45157d29fed7d126e4cd",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 10.87,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py studio",
+      "summary": {
+        "suite": "studio",
+        "code": 0,
+        "tree": "d0459525504095da8cde8ff982f0d8e5fa538382c21f45157d29fed7d126e4cd",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 15.98,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py adjacent",
+      "summary": {
+        "suite": "adjacent",
+        "code": 0,
+        "tree": "d0459525504095da8cde8ff982f0d8e5fa538382c21f45157d29fed7d126e4cd",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 7.09,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py soak",
+      "summary": {
+        "suite": "soak",
+        "code": 0,
+        "tree": "d0459525504095da8cde8ff982f0d8e5fa538382c21f45157d29fed7d126e4cd",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": true,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 9.62,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py voice",
+      "summary": {
+        "suite": "voice",
+        "code": 0,
+        "tree": "d0459525504095da8cde8ff982f0d8e5fa538382c21f45157d29fed7d126e4cd",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 18.88,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": true,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py coverage",
+      "summary": {
+        "suite": "coverage",
+        "code": 0,
+        "tree": "d0459525504095da8cde8ff982f0d8e5fa538382c21f45157d29fed7d126e4cd",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 50.65,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py all",
+      "summary": {
+        "suite": "all",
+        "code": 1,
+        "tree": "d0459525504095da8cde8ff982f0d8e5fa538382c21f45157d29fed7d126e4cd",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 143.96,
+        "status": "FAIL",
+        "reason": "child failure",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": true,
+        "android": true
+      },
+      "steps": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "code": 0,
+          "options": [],
+          "seconds": 41.623,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.105,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.071,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_245.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.077,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.221,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "code": 0,
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.241,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.854,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/scenarios.py",
+          "code": 0,
+          "options": [],
+          "seconds": 1.804,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--genesis"
+          ],
+          "seconds": 29.68,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--studio"
+          ],
+          "seconds": 10.289,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--smoke"
+          ],
+          "seconds": 3.724,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/lifecycle.py",
+          "code": 0,
+          "options": [],
+          "seconds": 6.749,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 1,
+          "options": [],
+          "seconds": 43.648,
+          "status": "FAIL",
+          "reason": "child exited 1"
+        }
+      ]
+    },
+    {
+      "command": "python -B tools/isolated.py ui",
+      "summary": {
+        "suite": "ui",
+        "code": 0,
+        "tree": "34e904b05bb1c36f2f490ad372def65c41c4432ea23ec6d77809fd535d3aeda2",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 45.35,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py all",
+      "summary": {
+        "suite": "all",
+        "code": 0,
+        "tree": "34e904b05bb1c36f2f490ad372def65c41c4432ea23ec6d77809fd535d3aeda2",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 230.97,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": true,
+        "android": true
+      },
+      "steps": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "code": 0,
+          "options": [],
+          "seconds": 43.177,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.103,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.082,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_245.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.071,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.222,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "code": 0,
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.27,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "code": 0,
+          "options": [],
+          "seconds": 1.131,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/scenarios.py",
+          "code": 0,
+          "options": [],
+          "seconds": 2.282,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--genesis"
+          ],
+          "seconds": 27.588,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--studio"
+          ],
+          "seconds": 11.231,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--smoke"
+          ],
+          "seconds": 4.368,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/lifecycle.py",
+          "code": 0,
+          "options": [],
+          "seconds": 7.482,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [],
+          "seconds": 42.753,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [],
+          "seconds": 14.297,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.836,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--round2"
+          ],
+          "seconds": 6.723,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/vite_test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 18.654,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--hud"
+          ],
+          "seconds": 13.599,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--vision"
+          ],
+          "seconds": 11.141,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "voice import",
+          "code": 0,
+          "options": [],
+          "seconds": 0.308,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "test_voice.py",
+          "code": 0,
+          "options": [],
+          "seconds": 14.578,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "android",
+          "case": "tools/check_android.py",
+          "code": 0,
+          "options": [],
+          "seconds": 5.148,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "command": "python -B tools/isolated.py round",
+      "summary": {
+        "suite": "round",
+        "code": 1,
+        "tree": "5529d213e28198b8a045f884d85d3f7415fed9e7145bd95d6c4335084783d6bf",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 11.74,
+        "status": "FAIL",
+        "reason": "child failure",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py round",
+      "summary": {
+        "suite": "round",
+        "code": 1,
+        "tree": "9756bcc77fd111877140516c7dcbd60365181641fadaf4d26dcd2a60d32af357",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 12.14,
+        "status": "FAIL",
+        "reason": "child failure",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py studio",
+      "summary": {
+        "suite": "studio",
+        "code": 0,
+        "tree": "9756bcc77fd111877140516c7dcbd60365181641fadaf4d26dcd2a60d32af357",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 16.15,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py round",
+      "summary": {
+        "suite": "round",
+        "code": 0,
+        "tree": "dfbcfdabbb3e4268dcab4818bd94dcb1f2c7a8f2e7eb6f2651b224a7ec36a790",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 11.65,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py coverage",
+      "summary": {
+        "suite": "coverage",
+        "code": 0,
+        "tree": "dfbcfdabbb3e4268dcab4818bd94dcb1f2c7a8f2e7eb6f2651b224a7ec36a790",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 47.44,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py all",
+      "summary": {
+        "suite": "all",
+        "code": 0,
+        "tree": "dfbcfdabbb3e4268dcab4818bd94dcb1f2c7a8f2e7eb6f2651b224a7ec36a790",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 260.93,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": true,
+        "android": true
+      },
+      "steps": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "code": 0,
+          "options": [],
+          "seconds": 45.855,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.127,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.155,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_245.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.167,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.211,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "code": 0,
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.232,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.94,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/scenarios.py",
+          "code": 0,
+          "options": [],
+          "seconds": 1.802,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--genesis"
+          ],
+          "seconds": 28.272,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--studio"
+          ],
+          "seconds": 10.387,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--smoke"
+          ],
+          "seconds": 4.304,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/lifecycle.py",
+          "code": 0,
+          "options": [],
+          "seconds": 7.037,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [],
+          "seconds": 40.869,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [],
+          "seconds": 14.324,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.96,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--round2"
+          ],
+          "seconds": 6.212,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/vite_test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 17.969,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--hud"
+          ],
+          "seconds": 13.083,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--vision"
+          ],
+          "seconds": 11.647,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "voice import",
+          "code": 0,
+          "options": [],
+          "seconds": 1.338,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "test_voice.py",
+          "code": 0,
+          "options": [],
+          "seconds": 40.376,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "android",
+          "case": "tools/check_android.py",
+          "code": 0,
+          "options": [],
+          "seconds": 4.809,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "command": "python -B tools/isolated.py round",
+      "summary": {
+        "suite": "round",
+        "code": 1,
+        "tree": "6f5043f325cd5571f71808350b92b38657b0d0f7ebdf0a15f4cf9bf61c25852f",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 14.76,
+        "status": "FAIL",
+        "reason": "child failure",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py round",
+      "summary": {
+        "suite": "round",
+        "code": 0,
+        "tree": "4eac0449c6685fbfe42b1e56bad2cfc17c8a34da39235294867bb4213ea35459",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 11.94,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py adjacent",
+      "summary": {
+        "suite": "adjacent",
+        "code": 0,
+        "tree": "4eac0449c6685fbfe42b1e56bad2cfc17c8a34da39235294867bb4213ea35459",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 8.81,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py round",
+      "summary": {
+        "suite": "round",
+        "code": 1,
+        "tree": "6a954263cc945d8bdcee08bae0f14b51ea1f3bb7cc6b25bff9ad072f6eb48b6e",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 12.98,
+        "status": "FAIL",
+        "reason": "child failure",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py round",
+      "summary": {
+        "suite": "round",
+        "code": 0,
+        "tree": "b130fcf3a4e39b0b76174405a9dd13ac7ac75a7518a6680411988e3edeee33f3",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 11.18,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py adjacent",
+      "summary": {
+        "suite": "adjacent",
+        "code": 0,
+        "tree": "b130fcf3a4e39b0b76174405a9dd13ac7ac75a7518a6680411988e3edeee33f3",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 7.35,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py coverage",
+      "summary": {
+        "suite": "coverage",
+        "code": 0,
+        "tree": "b130fcf3a4e39b0b76174405a9dd13ac7ac75a7518a6680411988e3edeee33f3",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 53.04,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py all",
+      "summary": {
+        "suite": "all",
+        "code": 0,
+        "tree": "b130fcf3a4e39b0b76174405a9dd13ac7ac75a7518a6680411988e3edeee33f3",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 224.01,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": true,
+        "android": true
+      },
+      "steps": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "code": 0,
+          "options": [],
+          "seconds": 42.815,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.145,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.075,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_245.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.068,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.222,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "code": 0,
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.264,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.963,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/scenarios.py",
+          "code": 0,
+          "options": [],
+          "seconds": 1.827,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--genesis"
+          ],
+          "seconds": 27.549,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--studio"
+          ],
+          "seconds": 10.881,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--smoke"
+          ],
+          "seconds": 3.952,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/lifecycle.py",
+          "code": 0,
+          "options": [],
+          "seconds": 6.833,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [],
+          "seconds": 41.436,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [],
+          "seconds": 13.605,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.751,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--round2"
+          ],
+          "seconds": 6.17,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/vite_test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 18.019,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--hud"
+          ],
+          "seconds": 13.258,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--vision"
+          ],
+          "seconds": 11.122,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "voice import",
+          "code": 0,
+          "options": [],
+          "seconds": 0.372,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "test_voice.py",
+          "code": 0,
+          "options": [],
+          "seconds": 13.79,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "android",
+          "case": "tools/check_android.py",
+          "code": 0,
+          "options": [],
+          "seconds": 4.635,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "command": "python -B tools/isolated.py round",
+      "summary": {
+        "suite": "round",
+        "code": 0,
+        "tree": "98cea774be5c99c554d9d2465dee48df67ef45e221f2f101f57b7943fb426ac9",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 20.42,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py adjacent",
+      "summary": {
+        "suite": "adjacent",
+        "code": 0,
+        "tree": "98cea774be5c99c554d9d2465dee48df67ef45e221f2f101f57b7943fb426ac9",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 10.82,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py coverage",
+      "summary": {
+        "suite": "coverage",
+        "code": 0,
+        "tree": "cc5734788e7415fd65b4184be5fc5e8bcf190bab4cdfeaef4f3495ff6ab56f9c",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 47.66,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py all",
+      "summary": {
+        "suite": "all",
+        "code": 0,
+        "tree": "cc5734788e7415fd65b4184be5fc5e8bcf190bab4cdfeaef4f3495ff6ab56f9c",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 224.48,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": true,
+        "android": true
+      },
+      "steps": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "code": 0,
+          "options": [],
+          "seconds": 43.01,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.139,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.072,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_245.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.071,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.244,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "code": 0,
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.241,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.948,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/scenarios.py",
+          "code": 0,
+          "options": [],
+          "seconds": 1.838,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--genesis"
+          ],
+          "seconds": 27.445,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--studio"
+          ],
+          "seconds": 10.288,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--smoke"
+          ],
+          "seconds": 4.087,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/lifecycle.py",
+          "code": 0,
+          "options": [],
+          "seconds": 6.766,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [],
+          "seconds": 41.612,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [],
+          "seconds": 13.882,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.836,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--round2"
+          ],
+          "seconds": 6.167,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/vite_test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 17.928,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--hud"
+          ],
+          "seconds": 13.11,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--vision"
+          ],
+          "seconds": 11.112,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "voice import",
+          "code": 0,
+          "options": [],
+          "seconds": 0.385,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "test_voice.py",
+          "code": 0,
+          "options": [],
+          "seconds": 14.382,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "android",
+          "case": "tools/check_android.py",
+          "code": 0,
+          "options": [],
+          "seconds": 4.699,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "command": "python -B tools/isolated.py cold --baseline",
+      "summary": {
+        "suite": "cold",
+        "code": 0,
+        "tree": "2107decf4ba002ccf585c5709e011efae2ad6748ec995f56e93a7939dea0b5fe",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": false,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 23.83,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py cold",
+      "summary": {
+        "suite": "cold",
+        "code": 0,
+        "tree": "900279726f1517f5070474028fc5bdcb6f1094d8704f4b53cb969ce344d9e380",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 20.83,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": false,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py scenes",
+      "summary": {
+        "suite": "scenes",
+        "code": 0,
+        "tree": "702a2f5254388e7e3e605d7ac8ff04114febed5fc3eff82ec026b1458a19abef",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": true,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 17.61,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py collab --smoke",
+      "summary": {
+        "suite": "collab",
+        "code": 0,
+        "tree": "425f3309960404ef477a7af3b9524481ce501751382b797497daee44d7389b7b",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": true,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 17.87,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py background --smoke --baseline",
+      "summary": {
+        "suite": "background",
+        "code": 0,
+        "tree": "248f18c871c1c6075d473c9f3856404194cbe832ade83f92b89a2cf038fce7b4",
+        "scene": null,
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": false,
+        "smoke": true,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 15.26,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py scenes --baseline",
+      "summary": {
+        "suite": "scenes",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": false,
+        "smoke": true,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 20.18,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false,
+        "code": 0
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py scenes",
+      "summary": {
+        "suite": "scenes",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": true,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 17.23,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false,
+        "code": 0
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py collab --smoke --baseline",
+      "summary": {
+        "suite": "collab",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": false,
+        "smoke": true,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 20.07,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false,
+        "code": 0
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py collab --smoke",
+      "summary": {
+        "suite": "collab",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": true,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 17.36,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false,
+        "code": 0
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py background --smoke",
+      "summary": {
+        "suite": "background",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": true,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 12.16,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false,
+        "code": 0
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py eco --smoke",
+      "summary": {
+        "suite": "eco",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": true,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 8.35,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false,
+        "code": 0
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py profile --scene eco --baseline",
+      "summary": {
+        "suite": "profile",
+        "code": 0,
+        "tree": "15e20af6c682408598ee923de928e19ec5abf9f2e5ecd60cc31d6f85e07df6a4",
+        "scene": "eco",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": false,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 207.47,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py profile --scene eco",
+      "summary": {
+        "suite": "profile",
+        "code": 0,
+        "tree": "34e904b05bb1c36f2f490ad372def65c41c4432ea23ec6d77809fd535d3aeda2",
+        "scene": "eco",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 203.77,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py profile --scene sleep --baseline",
+      "summary": {
+        "suite": "profile",
+        "code": 0,
+        "tree": "15e20af6c682408598ee923de928e19ec5abf9f2e5ecd60cc31d6f85e07df6a4",
+        "scene": "sleep",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": false,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 207.21,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py profile --scene sleep",
+      "summary": {
+        "suite": "profile",
+        "code": 0,
+        "tree": "34e904b05bb1c36f2f490ad372def65c41c4432ea23ec6d77809fd535d3aeda2",
+        "scene": "sleep",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 204.04,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py profile --scene reading --baseline",
+      "summary": {
+        "suite": "profile",
+        "code": 0,
+        "tree": "15e20af6c682408598ee923de928e19ec5abf9f2e5ecd60cc31d6f85e07df6a4",
+        "scene": "reading",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": false,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 204.42,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py profile --scene reading",
+      "summary": {
+        "suite": "profile",
+        "code": 0,
+        "tree": "34e904b05bb1c36f2f490ad372def65c41c4432ea23ec6d77809fd535d3aeda2",
+        "scene": "reading",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 201.66,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py profile --scene command --baseline",
+      "summary": {
+        "suite": "profile",
+        "code": 0,
+        "tree": "d24a9944411bc068341c301d1047528188e501f884e713e846b236645e69cf90",
+        "scene": "command",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": false,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 214.24,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    },
+    {
+      "command": "python -B tools/isolated.py profile --scene command",
+      "summary": {
+        "suite": "profile",
+        "code": 0,
+        "tree": "b130fcf3a4e39b0b76174405a9dd13ac7ac75a7518a6680411988e3edeee33f3",
+        "scene": "command",
+        "commit": "dae2c4b06964844e64405e8243dc7f944f3020fa",
+        "dirty": true,
+        "smoke": false,
+        "os": "Windows",
+        "python": "3.15.2",
+        "elapsed": 207.73,
+        "status": "PASS",
+        "reason": "",
+        "hardware": "SKIP: manual",
+        "models": "SKIP: separate managed probe",
+        "longRun": "SKIP: no consent",
+        "browser": true,
+        "voice": false,
+        "android": false
+      },
+      "steps": []
+    }
+  ],
+  "coverage": {
+    "main29": [
+      5302,
+      7475
+    ],
+    "extended": [
+      5836,
+      8037
+    ],
+    "byModule": [
+      {
+        "m": "server",
+        "n": 823,
+        "d": 1218,
+        "pct": 67.57,
+        "gap": 274
+      },
+      {
+        "m": "agents",
+        "n": 524,
+        "d": 604,
+        "pct": 86.75,
+        "gap": 20
+      },
+      {
+        "m": "missions",
+        "n": 171,
+        "d": 194,
+        "pct": 88.14,
+        "gap": 4
+      },
+      {
+        "m": "planner",
+        "n": 403,
+        "d": 460,
+        "pct": 87.61,
+        "gap": 11
+      },
+      {
+        "m": "reasoning",
+        "n": 201,
+        "d": 242,
+        "pct": 83.06,
+        "gap": 17
+      },
+      {
+        "m": "local_ai",
+        "n": 250,
+        "d": 405,
+        "pct": 61.73,
+        "gap": 115
+      },
+      {
+        "m": "dispatch",
+        "n": 311,
+        "d": 337,
+        "pct": 92.28,
+        "gap": 0
+      },
+      {
+        "m": "desktop",
+        "n": 210,
+        "d": 421,
+        "pct": 49.88,
+        "gap": 169
+      },
+      {
+        "m": "dialogue",
+        "n": 115,
+        "d": 141,
+        "pct": 81.56,
+        "gap": 12
+      },
+      {
+        "m": "companion",
+        "n": 199,
+        "d": 280,
+        "pct": 71.07,
+        "gap": 53
+      },
+      {
+        "m": "vault",
+        "n": 160,
+        "d": 188,
+        "pct": 85.11,
+        "gap": 10
+      },
+      {
+        "m": "pulse",
+        "n": 160,
+        "d": 193,
+        "pct": 82.9,
+        "gap": 14
+      },
+      {
+        "m": "personal",
+        "n": 230,
+        "d": 257,
+        "pct": 89.49,
+        "gap": 2
+      },
+      {
+        "m": "semantic",
+        "n": 106,
+        "d": 129,
+        "pct": 82.17,
+        "gap": 11
+      },
+      {
+        "m": "learning",
+        "n": 107,
+        "d": 113,
+        "pct": 94.69,
+        "gap": 0
+      },
+      {
+        "m": "knowledge",
+        "n": 122,
+        "d": 155,
+        "pct": 78.71,
+        "gap": 18
+      },
+      {
+        "m": "flight",
+        "n": 412,
+        "d": 446,
+        "pct": 92.38,
+        "gap": 0
+      },
+      {
+        "m": "research",
+        "n": 161,
+        "d": 217,
+        "pct": 74.19,
+        "gap": 35
+      },
+      {
+        "m": "sentinel",
+        "n": 126,
+        "d": 174,
+        "pct": 72.41,
+        "gap": 31
+      },
+      {
+        "m": "traffic",
+        "n": 81,
+        "d": 118,
+        "pct": 68.64,
+        "gap": 26
+      },
+      {
+        "m": "awareness",
+        "n": 95,
+        "d": 167,
+        "pct": 56.89,
+        "gap": 56
+      },
+      {
+        "m": "builder",
+        "n": 82,
+        "d": 116,
+        "pct": 70.69,
+        "gap": 23
+      },
+      {
+        "m": "webapp",
+        "n": 81,
+        "d": 92,
+        "pct": 88.04,
+        "gap": 2
+      },
+      {
+        "m": "project_bundle",
+        "n": 31,
+        "d": 36,
+        "pct": 86.11,
+        "gap": 2
+      },
+      {
+        "m": "vision",
+        "n": 80,
+        "d": 147,
+        "pct": 54.42,
+        "gap": 53
+      },
+      {
+        "m": "duplex",
+        "n": 0,
+        "d": 388,
+        "pct": 0,
+        "gap": 350
+      },
+      {
+        "m": "local_speech",
+        "n": 0,
+        "d": 25,
+        "pct": 0,
+        "gap": 23
+      },
+      {
+        "m": "speech_bridge",
+        "n": 61,
+        "d": 75,
+        "pct": 81.33,
+        "gap": 7
+      },
+      {
+        "m": "voice_worker",
+        "n": 0,
+        "d": 137,
+        "pct": 0,
+        "gap": 124
+      },
+      {
+        "m": "availability",
+        "n": 35,
+        "d": 36,
+        "pct": 97.22,
+        "gap": 0
+      },
+      {
+        "m": "studio",
+        "n": 386,
+        "d": 412,
+        "pct": 93.69,
+        "gap": 0
+      },
+      {
+        "m": "advice",
+        "n": 113,
+        "d": 114,
+        "pct": 99.12,
+        "gap": 0
+      }
+    ],
+    "separateVoice": [
+      192,
+      550
+    ],
+    "studioV8CharacterRanges": [
+      70218,
+      531936
+    ],
+    "studioJsOnly": [
+      7988,
+      14710
+    ]
+  },
+  "independentHuman": {
+    "verified": 0,
+    "required": 1000
+  },
+  "models": {
+    "runtime": "0.40.25",
+    "commandsPrefix": "python -B tools/compare_local.py",
+    "extraction": [
+      {
+        "args": "--fast --managed --diagnostic",
+        "exitCode": 1,
+        "samples": [
+          {
+            "expected": 37,
+            "observed": 37,
+            "firstSeconds": 5.53,
+            "seconds": 6.965
+          },
+          {
+            "expected": 37,
+            "observed": 37,
+            "firstSeconds": 0.939,
+            "seconds": 2.81
+          },
+          {
+            "expected": 0,
+            "observed": 0,
+            "firstSeconds": 0.929,
+            "seconds": 2.336
+          },
+          {
+            "expected": 0,
+            "observed": 0,
+            "firstSeconds": 0.833,
+            "seconds": 2.234
+          },
+          {
+            "expected": 75,
+            "observed": 90,
+            "firstSeconds": 1.21,
+            "seconds": 2.713
+          },
+          {
+            "expected": 75,
+            "observed": 90,
+            "firstSeconds": 1.931,
+            "seconds": 3.296
+          }
+        ],
+        "distinct": 3,
+        "wrong": 2
+      },
+      {
+        "args": "--deep --managed --diagnostic",
+        "exitCode": 0,
+        "samples": [
+          {
+            "expected": 37,
+            "observed": 37,
+            "firstSeconds": 11.615,
+            "seconds": 13.524
+          },
+          {
+            "expected": 37,
+            "observed": 37,
+            "firstSeconds": 1.375,
+            "seconds": 3.872
+          },
+          {
+            "expected": 0,
+            "observed": 0,
+            "firstSeconds": 1.115,
+            "seconds": 3.047
+          },
+          {
+            "expected": 0,
+            "observed": 0,
+            "firstSeconds": 0.964,
+            "seconds": 2.683
+          },
+          {
+            "expected": 75,
+            "observed": 75,
+            "firstSeconds": 1.221,
+            "seconds": 3.463
+          },
+          {
+            "expected": 75,
+            "observed": 75,
+            "firstSeconds": 1.02,
+            "seconds": 3.157
+          }
+        ],
+        "distinct": 3,
+        "wrong": 0
+      },
+      {
+        "args": "--fast --managed --diagnostic --held --profile",
+        "exitCode": 1,
+        "samples": [
+          {
+            "expected": 150,
+            "observed": 150,
+            "firstSeconds": 3.501,
+            "seconds": 4.823
+          },
+          {
+            "expected": 150,
+            "observed": 150,
+            "firstSeconds": 0.979,
+            "seconds": 2.299
+          },
+          {
+            "expected": 75,
+            "observed": 60,
+            "firstSeconds": 0.883,
+            "seconds": 2.327
+          },
+          {
+            "expected": 75,
+            "observed": 60,
+            "firstSeconds": 0.944,
+            "seconds": 2.13
+          },
+          {
+            "expected": 45,
+            "observed": 45,
+            "firstSeconds": 0.932,
+            "seconds": 2.541
+          },
+          {
+            "expected": 45,
+            "observed": 45,
+            "firstSeconds": 0.91,
+            "seconds": 2.339
+          },
+          {
+            "expected": 0,
+            "observed": 0,
+            "firstSeconds": 0.951,
+            "seconds": 2.306
+          },
+          {
+            "expected": 0,
+            "observed": 0,
+            "firstSeconds": 0.91,
+            "seconds": 1.838
+          },
+          {
+            "expected": 195,
+            "observed": 150,
+            "firstSeconds": 0.955,
+            "seconds": 2.502
+          },
+          {
+            "expected": 195,
+            "observed": 150,
+            "firstSeconds": 1.006,
+            "seconds": 2.414
+          },
+          {
+            "expected": 17,
+            "observed": 17,
+            "firstSeconds": 1.877,
+            "seconds": 3.207
+          },
+          {
+            "expected": 17,
+            "observed": 17,
+            "firstSeconds": 0.953,
+            "seconds": 2.383
+          }
+        ],
+        "distinct": 6,
+        "wrong": 4
+      }
+    ],
+    "repeatHeld": {
+      "distinct": 6,
+      "requests": 36,
+      "firstMsP50P95": [
+        [
+          971,
+          1948
+        ],
+        [
+          1044,
+          2057
+        ],
+        [
+          983,
+          2146
+        ]
+      ],
+      "windowsSec": 60,
+      "nEach": 12,
+      "wrongEach": 4,
+      "minRamMiB": [
+        3268,
+        3392,
+        3291
+      ]
+    },
+    "course": {
+      "command": "--fast --managed --diagnostic --course",
+      "attempts": [
+        {
+          "ms": [
+            48101,
+            21890,
+            18426
+          ],
+          "checks": 10,
+          "code": 0
+        },
+        {
+          "ms": [
+            41878,
+            17761,
+            14769
+          ],
+          "checks": 9,
+          "code": 1,
+          "retained": false
+        },
+        {
+          "ms": [
+            44634,
+            21345,
+            17106
+          ],
+          "checks": 10,
+          "code": 0
+        },
+        {
+          "ms": [
+            40114,
+            17701,
+            14972
+          ],
+          "checks": 10,
+          "code": 0,
+          "stages": [
+            {
+              "elapsedMs": 40114,
+              "model": "qwen3.5:2b",
+              "firstMs": 9919,
+              "queueMs": 0,
+              "timing": {
+                "generate": 30197,
+                "load": 4988,
+                "prefill": 4843,
+                "rate": 9
+              }
+            },
+            {
+              "elapsedMs": 17701,
+              "model": "qwen3.5:2b",
+              "firstMs": 8998,
+              "queueMs": 0,
+              "timing": {
+                "generate": 8702,
+                "load": 6,
+                "prefill": 7231,
+                "rate": 9.4
+              }
+            },
+            {
+              "elapsedMs": 14972,
+              "model": "qwen3.5:2b",
+              "firstMs": 6197,
+              "queueMs": 0,
+              "timing": {
+                "generate": 8774,
+                "load": 5,
+                "prefill": 4483,
+                "rate": 9.3
+              }
+            }
+          ],
+          "humanReview": "FAIL: rubric score mistaken for presentation duration"
+        },
+        {
+          "ms": [
+            40326,
+            18889,
+            15345
+          ],
+          "checks": 11,
+          "code": 0,
+          "stages": [
+            {
+              "elapsedMs": 40326,
+              "model": "qwen3.5:2b",
+              "firstMs": 8752,
+              "queueMs": 0,
+              "timing": {
+                "generate": 31575,
+                "load": 3604,
+                "prefill": 5055,
+                "rate": 9.2
+              }
+            },
+            {
+              "elapsedMs": 18889,
+              "model": "qwen3.5:2b",
+              "firstMs": 9342,
+              "queueMs": 0,
+              "timing": {
+                "generate": 9547,
+                "load": 5,
+                "prefill": 7580,
+                "rate": 9.1
+              }
+            },
+            {
+              "elapsedMs": 15345,
+              "model": "qwen3.5:2b",
+              "firstMs": 6780,
+              "queueMs": 0,
+              "timing": {
+                "generate": 8566,
+                "load": 6,
+                "prefill": 5014,
+                "rate": 9.2
+              }
+            }
+          ],
+          "semanticReview": "Score/time corrected on sample. Potential false positive on citation requirements. Review word matches checked on saved synthetic outputs."
+        }
+      ]
+    },
+    "studio": {
+      "A": {
+        "args": "--fast --managed --diagnostic --studio",
+        "blockedBadDraft": 3,
+        "exitCodes": [
+          1,
+          1,
+          1
+        ],
+        "lastAuditMs": 13087
+      },
+      "B": {
+        "fastArgs": "--fast --managed --diagnostic --studio --sufficient",
+        "fastExitCodes": [
+          1,
+          1,
+          1
+        ],
+        "deepArgs": "--deep --managed --diagnostic --studio --sufficient",
+        "deepExitCodes": [
+          1,
+          1,
+          0
+        ],
+        "latest": {
+          "words": 599,
+          "target": 625,
+          "ms": [
+            18473,
+            24092,
+            28862
+          ],
+          "independentPageMatch": 6,
+          "writes": 0
+        }
+      }
+    },
+    "contention": {
+      "initialFreeMiB": 5877,
+      "initial": {
+        "args": "--fast --managed --diagnostic --held --profile",
+        "exitCode": 1,
+        "samples": [
+          {
+            "expected": 150,
+            "observed": 150,
+            "firstSeconds": 5.479,
+            "seconds": 7.182
+          },
+          {
+            "expected": 150,
+            "observed": 150,
+            "firstSeconds": 1.086,
+            "seconds": 2.856
+          },
+          {
+            "expected": 75,
+            "observed": 60,
+            "firstSeconds": 1.273,
+            "seconds": 3.401
+          },
+          {
+            "expected": 75,
+            "observed": 60,
+            "firstSeconds": 1.069,
+            "seconds": 3.238
+          },
+          {
+            "expected": 45,
+            "observed": 45,
+            "firstSeconds": 1.415,
+            "seconds": 3.128
+          },
+          {
+            "expected": 45,
+            "observed": 45,
+            "firstSeconds": 1.082,
+            "seconds": 2.628
+          },
+          {
+            "expected": 0,
+            "observed": 0,
+            "firstSeconds": 1.088,
+            "seconds": 2.728
+          },
+          {
+            "expected": 0,
+            "observed": 0,
+            "firstSeconds": 1.108,
+            "seconds": 2.14
+          },
+          {
+            "expected": 195,
+            "observed": 150,
+            "firstSeconds": 1.065,
+            "seconds": 2.708
+          },
+          {
+            "expected": 195,
+            "observed": 150,
+            "firstSeconds": 1.068,
+            "seconds": 2.649
+          },
+          {
+            "expected": 17,
+            "observed": 17,
+            "firstSeconds": 1.092,
+            "seconds": 2.641
+          },
+          {
+            "expected": 17,
+            "observed": 17,
+            "firstSeconds": 1.04,
+            "seconds": 2.535
+          }
+        ],
+        "distinct": 6,
+        "wrong": 4
+      },
+      "profile": {
+        "distinct": 6,
+        "requests": 36,
+        "firstMsP50P95": [
+          [
+            1103,
+            1971
+          ],
+          [
+            1148,
+            2111
+          ],
+          [
+            1081,
+            2046
+          ]
+        ],
+        "windowsSec": 60,
+        "nEach": 12,
+        "wrongEach": 4,
+        "minRamMiB": [
+          2448,
+          2119,
+          2289
+        ]
+      },
+      "coldIncluded": true
+    },
+    "allExtractionTotals": {
+      "requests": 108,
+      "valid": 108,
+      "correct": 74,
+      "wrong": 34,
+      "refused": 0,
+      "timeout": 0,
+      "fallback": 0
+    },
+    "withoutHudTotals": {
+      "requests": 60,
+      "valid": 60,
+      "correct": 42,
+      "wrong": 18,
+      "repeatsInProfile": 36,
+      "refused": 0,
+      "timeout": 0,
+      "fallback": 0
+    }
+  },
+  "cold": [
+    [
+      "listen n 20 p50/p95/max ms 411.28 459.15 692.81",
+      "serve n 20 p50/p95/max ms 482.09 536.7 809.19",
+      "cold_http n 20 p50/p95/max ms 506.38 568.55 847.22",
+      "warm_intent n 40 p50/p95/max ms 14.07 24.14 27.18",
+      "shutdown n 20 p50/p95/max ms 120.18 133.69 134.65",
+      "preview n 40 p50/p95/max ms 35.62 38.44 43.6"
+    ],
+    [
+      "listen n 20 p50/p95/max ms 394.48 428.54 728.35",
+      "serve n 20 p50/p95/max ms 471.73 507.6 841.02",
+      "cold_http n 20 p50/p95/max ms 498.62 554.98 889.41",
+      "warm_intent n 40 p50/p95/max ms 14.11 23.56 25.92",
+      "shutdown n 20 p50/p95/max ms 120.68 135.28 140.96",
+      "preview n 40 p50/p95/max ms 34.08 41.87 44.88"
+    ]
+  ],
+  "hudSmoke": [
+    {
+      "key": "perfscenes --baseline",
+      "mode": "eco",
+      "run": 1,
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 372,
+      "raf": [
+        287,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        32,
+        62.5,
+        69.4
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.49,
+      "n": 2,
+      "task": [
+        43,
+        54
+      ],
+      "heapMiB": 3.97,
+      "nodes": 777,
+      "listeners": 136,
+      "input": [
+        4,
+        3.6,
+        5
+      ]
+    },
+    {
+      "key": "perfscenes --baseline",
+      "mode": "command",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 48,
+      "raf": [
+        290,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        72,
+        27.8,
+        29.3
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 1.04,
+      "n": 2,
+      "task": [
+        64,
+        140
+      ],
+      "heapMiB": 4.34,
+      "nodes": 778,
+      "listeners": 138,
+      "input": [
+        4,
+        2.5,
+        5.2
+      ]
+    },
+    {
+      "key": "perfscenes --baseline",
+      "mode": "reading",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 40,
+      "raf": [
+        290,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        31,
+        62.5,
+        67.9
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.43,
+      "n": 2,
+      "task": [
+        44,
+        57
+      ],
+      "heapMiB": 4.25,
+      "nodes": 756,
+      "listeners": 136,
+      "input": [
+        4,
+        1.5,
+        2.6
+      ]
+    },
+    {
+      "key": "perfscenes --baseline",
+      "mode": "space",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 96,
+      "raf": [
+        291,
+        7,
+        7.1
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.52,
+      "n": 2,
+      "task": [
+        43,
+        106
+      ],
+      "heapMiB": 3.62,
+      "nodes": 885,
+      "listeners": 187
+    },
+    {
+      "key": "perfscenes",
+      "mode": "eco",
+      "run": 1,
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 492,
+      "raf": [
+        286,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        31,
+        62.5,
+        69.6
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.54,
+      "n": 2,
+      "task": [
+        43,
+        82
+      ],
+      "heapMiB": 4.11,
+      "nodes": 777,
+      "listeners": 136,
+      "input": [
+        4,
+        3.2,
+        4.4
+      ]
+    },
+    {
+      "key": "perfscenes",
+      "mode": "command",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 44,
+      "raf": [
+        290,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        72,
+        27.7,
+        28.5
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 1.08,
+      "n": 2,
+      "task": [
+        83,
+        122
+      ],
+      "heapMiB": 3.82,
+      "nodes": 778,
+      "listeners": 138,
+      "input": [
+        4,
+        2.6,
+        5.6
+      ]
+    },
+    {
+      "key": "perfscenes",
+      "mode": "reading",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 40,
+      "raf": [
+        289,
+        6.9,
+        7.3
+      ],
+      "draw": [
+        31,
+        62.5,
+        64.3
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.39,
+      "n": 2,
+      "task": [
+        39,
+        56
+      ],
+      "heapMiB": 4.25,
+      "nodes": 766,
+      "listeners": 136,
+      "input": [
+        4,
+        2.2,
+        5
+      ]
+    },
+    {
+      "key": "perfscenes",
+      "mode": "space",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 44,
+      "raf": [
+        290,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.34,
+      "n": 2,
+      "task": [
+        42,
+        43
+      ],
+      "heapMiB": 3.64,
+      "nodes": 885,
+      "listeners": 187
+    },
+    {
+      "key": "againscenes",
+      "mode": "eco",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 392,
+      "raf": [
+        285,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        32,
+        62.5,
+        69.6
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.76,
+      "n": 2,
+      "task": [
+        60,
+        106
+      ],
+      "heapMiB": 4.19,
+      "nodes": 777,
+      "listeners": 136,
+      "input": [
+        4,
+        4.4,
+        6.6
+      ]
+    },
+    {
+      "key": "againscenes",
+      "mode": "command",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 44,
+      "raf": [
+        287,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        73,
+        27.8,
+        29.2
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.99,
+      "n": 2,
+      "task": [
+        61,
+        157
+      ],
+      "heapMiB": 3.67,
+      "nodes": 778,
+      "listeners": 138,
+      "input": [
+        4,
+        4.4,
+        4.8
+      ]
+    },
+    {
+      "key": "againscenes",
+      "mode": "reading",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 44,
+      "raf": [
+        291,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        31,
+        62.5,
+        69.6
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.43,
+      "n": 2,
+      "task": [
+        41,
+        56
+      ],
+      "heapMiB": 4.23,
+      "nodes": 766,
+      "listeners": 136,
+      "input": [
+        4,
+        4.9,
+        5.1
+      ]
+    },
+    {
+      "key": "againscenes",
+      "mode": "space",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 48,
+      "raf": [
+        292,
+        6.9,
+        7.3
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.29,
+      "n": 2,
+      "task": [
+        34,
+        36
+      ],
+      "heapMiB": 3.58,
+      "nodes": 885,
+      "listeners": 187
+    },
+    {
+      "key": "perfcollab --smoke --baseline",
+      "mode": "joint",
+      "run": 1,
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 360,
+      "raf": [
+        286,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        43,
+        48.5,
+        49.2
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.95,
+      "n": 2,
+      "task": [
+        94,
+        98
+      ],
+      "heapMiB": 4.44,
+      "nodes": 787,
+      "listeners": 138,
+      "input": [
+        4,
+        4.4,
+        7.2
+      ]
+    },
+    {
+      "key": "perfcollab --smoke --baseline",
+      "mode": "audio",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 40,
+      "raf": [
+        290,
+        7,
+        7.2
+      ],
+      "draw": [
+        45,
+        41.9,
+        48.9
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.73,
+      "n": 2,
+      "task": [
+        82,
+        86
+      ],
+      "heapMiB": 4.26,
+      "nodes": 778,
+      "listeners": 139
+    },
+    {
+      "key": "perfcollab --smoke --baseline",
+      "mode": "sleep",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 44,
+      "raf": [
+        291,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.17,
+      "n": 2,
+      "task": [
+        19,
+        28
+      ],
+      "heapMiB": 3.46,
+      "nodes": 761,
+      "listeners": 136
+    },
+    {
+      "key": "perfcollab --smoke --baseline",
+      "mode": "resume",
+      "run": 1,
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 44,
+      "raf": [
+        288,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        72,
+        27.8,
+        28.6
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.9,
+      "n": 2,
+      "task": [
+        65,
+        146
+      ],
+      "heapMiB": 4.64,
+      "nodes": 783,
+      "listeners": 138,
+      "input": [
+        4,
+        4.1,
+        5.6
+      ]
+    },
+    {
+      "key": "perfcollab --smoke",
+      "mode": "joint",
+      "run": 1,
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 380,
+      "raf": [
+        286,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        43,
+        48.5,
+        49
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.9,
+      "n": 2,
+      "task": [
+        88,
+        92
+      ],
+      "heapMiB": 4.78,
+      "nodes": 787,
+      "listeners": 138,
+      "input": [
+        4,
+        2.4,
+        5
+      ]
+    },
+    {
+      "key": "perfcollab --smoke",
+      "mode": "audio",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 44,
+      "raf": [
+        290,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        46,
+        41.9,
+        48.9
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.72,
+      "n": 2,
+      "task": [
+        66,
+        71
+      ],
+      "heapMiB": 4.43,
+      "nodes": 778,
+      "listeners": 140
+    },
+    {
+      "key": "perfcollab --smoke",
+      "mode": "sleep",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 44,
+      "raf": [
+        292,
+        7,
+        7.3
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.22,
+      "n": 2,
+      "task": [
+        33,
+        41
+      ],
+      "heapMiB": 3.47,
+      "nodes": 761,
+      "listeners": 136
+    },
+    {
+      "key": "perfcollab --smoke",
+      "mode": "resume",
+      "run": 1,
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 44,
+      "raf": [
+        289,
+        7,
+        7.2
+      ],
+      "draw": [
+        73,
+        27.8,
+        29.2
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.78,
+      "n": 2,
+      "task": [
+        65,
+        125
+      ],
+      "heapMiB": 5.13,
+      "nodes": 783,
+      "listeners": 138,
+      "input": [
+        4,
+        1.8,
+        3
+      ]
+    },
+    {
+      "key": "againcollab --smoke",
+      "mode": "joint",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 600,
+      "raf": [
+        286,
+        7,
+        7.1
+      ],
+      "draw": [
+        43,
+        48.3,
+        48.9
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 1.09,
+      "n": 2,
+      "task": [
+        99,
+        114
+      ],
+      "heapMiB": 3.66,
+      "nodes": 787,
+      "listeners": 138,
+      "input": [
+        4,
+        2.6,
+        5.1
+      ]
+    },
+    {
+      "key": "againcollab --smoke",
+      "mode": "audio",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 64,
+      "raf": [
+        284,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        45,
+        42.1,
+        48.8
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.78,
+      "n": 2,
+      "task": [
+        77,
+        114
+      ],
+      "heapMiB": 4.36,
+      "nodes": 778,
+      "listeners": 140
+    },
+    {
+      "key": "againcollab --smoke",
+      "mode": "sleep",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 48,
+      "raf": [
+        290,
+        7,
+        7.3
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.23,
+      "n": 2,
+      "task": [
+        37,
+        42
+      ],
+      "heapMiB": 3.47,
+      "nodes": 761,
+      "listeners": 136
+    },
+    {
+      "key": "againcollab --smoke",
+      "mode": "resume",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 44,
+      "raf": [
+        291,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        73,
+        27.8,
+        29.9
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.88,
+      "n": 2,
+      "task": [
+        93,
+        133
+      ],
+      "heapMiB": 4.53,
+      "nodes": 783,
+      "listeners": 138,
+      "input": [
+        4,
+        2.4,
+        5.5
+      ]
+    },
+    {
+      "key": "perfbackground --smoke",
+      "mode": "minimized",
+      "run": 1,
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": true,
+      "fcp": 444,
+      "raf": [
+        0,
+        null,
+        null
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.02,
+      "n": 2,
+      "task": [
+        1,
+        5
+      ],
+      "heapMiB": 1.64,
+      "nodes": 766,
+      "listeners": 110
+    },
+    {
+      "key": "perfbackground --smoke",
+      "mode": "restored",
+      "run": 1,
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 444,
+      "raf": [
+        289,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        72,
+        27.8,
+        29.3
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.56,
+      "n": 2,
+      "task": [
+        47,
+        53
+      ],
+      "heapMiB": 2.36,
+      "nodes": 766,
+      "listeners": 112
+    },
+    {
+      "key": "againbackground --smoke --baseline",
+      "mode": "minimized",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": true,
+      "fcp": 384,
+      "raf": [
+        0,
+        null,
+        null
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.02,
+      "n": 2,
+      "task": [
+        1,
+        6
+      ],
+      "heapMiB": 1.64,
+      "nodes": 766,
+      "listeners": 110
+    },
+    {
+      "key": "againbackground --smoke --baseline",
+      "mode": "restored",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 384,
+      "raf": [
+        290,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        71,
+        27.8,
+        28.2
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 0.61,
+      "n": 2,
+      "task": [
+        55,
+        55
+      ],
+      "heapMiB": 2.4,
+      "nodes": 777,
+      "listeners": 112
+    },
+    {
+      "key": "perfeco --smoke",
+      "mode": "eco",
+      "run": 1,
+      "ac": null,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 392,
+      "raf": [
+        283,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        31,
+        62.5,
+        69.8
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 0.53,
+      "n": 2,
+      "task": [
+        44,
+        47
+      ],
+      "heapMiB": 3.95,
+      "nodes": 777,
+      "listeners": 136,
+      "input": [
+        4,
+        2.6,
+        4.1
+      ]
+    }
+  ],
+  "hudPaired": [
+    {
+      "key": "windowprofile --scene eco --baseline",
+      "mode": "eco",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 568,
+      "raf": [
+        8635,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        965,
+        62.5,
+        69.5
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 15.09,
+      "n": 60,
+      "task": [
+        61,
+        128
+      ],
+      "heapMiB": 3.52,
+      "nodes": 754,
+      "listeners": 136,
+      "input": [
+        20,
+        4.6,
+        5.7
+      ]
+    },
+    {
+      "key": "windowprofile --scene eco --baseline",
+      "mode": "eco",
+      "run": 2,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 568,
+      "raf": [
+        8604,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        961,
+        62.5,
+        69.4
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 16.33,
+      "n": 60,
+      "task": [
+        73,
+        133
+      ],
+      "heapMiB": 3.79,
+      "nodes": 868,
+      "listeners": 138,
+      "input": [
+        20,
+        4.6,
+        5.3
+      ]
+    },
+    {
+      "key": "windowprofile --scene eco --baseline",
+      "mode": "eco",
+      "run": 3,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 568,
+      "raf": [
+        8676,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        966,
+        62.5,
+        69.5
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 12.95,
+      "n": 60,
+      "task": [
+        57,
+        101
+      ],
+      "heapMiB": 3.66,
+      "nodes": 775,
+      "listeners": 136,
+      "input": [
+        20,
+        4.9,
+        5.5
+      ]
+    },
+    {
+      "key": "windowprofile --scene eco",
+      "mode": "eco",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 376,
+      "raf": [
+        8654,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        964,
+        62.5,
+        69.5
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 14.59,
+      "n": 60,
+      "task": [
+        60,
+        106
+      ],
+      "heapMiB": 3.58,
+      "nodes": 778,
+      "listeners": 136,
+      "input": [
+        20,
+        4.8,
+        6.3
+      ]
+    },
+    {
+      "key": "windowprofile --scene eco",
+      "mode": "eco",
+      "run": 2,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 376,
+      "raf": [
+        8590,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        963,
+        62.5,
+        69.5
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 17.09,
+      "n": 60,
+      "task": [
+        75,
+        145
+      ],
+      "heapMiB": 3.65,
+      "nodes": 777,
+      "listeners": 136,
+      "input": [
+        20,
+        3.5,
+        6
+      ]
+    },
+    {
+      "key": "windowprofile --scene eco",
+      "mode": "eco",
+      "run": 3,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 376,
+      "raf": [
+        8676,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        963,
+        62.5,
+        69.5
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 13.01,
+      "n": 60,
+      "task": [
+        55,
+        107
+      ],
+      "heapMiB": 3.79,
+      "nodes": 821,
+      "listeners": 136,
+      "input": [
+        20,
+        4.4,
+        4.9
+      ]
+    },
+    {
+      "key": "windowprofile --scene sleep --baseline",
+      "mode": "sleep",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 596,
+      "raf": [
+        8722,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 8.27,
+      "n": 60,
+      "task": [
+        42,
+        73
+      ],
+      "heapMiB": 3.67,
+      "nodes": 849,
+      "listeners": 138
+    },
+    {
+      "key": "windowprofile --scene sleep --baseline",
+      "mode": "sleep",
+      "run": 2,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 596,
+      "raf": [
+        8732,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 9.2,
+      "n": 60,
+      "task": [
+        44,
+        94
+      ],
+      "heapMiB": 3.73,
+      "nodes": 863,
+      "listeners": 138
+    },
+    {
+      "key": "windowprofile --scene sleep --baseline",
+      "mode": "sleep",
+      "run": 3,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 596,
+      "raf": [
+        8711,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 6.58,
+      "n": 60,
+      "task": [
+        36,
+        50
+      ],
+      "heapMiB": 3.82,
+      "nodes": 875,
+      "listeners": 138
+    },
+    {
+      "key": "windowprofile --scene sleep",
+      "mode": "sleep",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 404,
+      "raf": [
+        8723,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 8.19,
+      "n": 60,
+      "task": [
+        39,
+        68
+      ],
+      "heapMiB": 3.68,
+      "nodes": 851,
+      "listeners": 138
+    },
+    {
+      "key": "windowprofile --scene sleep",
+      "mode": "sleep",
+      "run": 2,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 404,
+      "raf": [
+        8715,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 9.2,
+      "n": 60,
+      "task": [
+        46,
+        96
+      ],
+      "heapMiB": 3.82,
+      "nodes": 865,
+      "listeners": 138
+    },
+    {
+      "key": "windowprofile --scene sleep",
+      "mode": "sleep",
+      "run": 3,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 404,
+      "raf": [
+        8726,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        0,
+        null,
+        null
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 6.64,
+      "n": 60,
+      "task": [
+        36,
+        48
+      ],
+      "heapMiB": 3.82,
+      "nodes": 879,
+      "listeners": 138
+    },
+    {
+      "key": "windowprofile --scene reading --baseline",
+      "mode": "reading",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 284,
+      "raf": [
+        8733,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        970,
+        62.5,
+        69.4
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 10.64,
+      "n": 60,
+      "task": [
+        43,
+        72
+      ],
+      "heapMiB": 3.76,
+      "nodes": 854,
+      "listeners": 138,
+      "input": [
+        20,
+        4.8,
+        5.5
+      ]
+    },
+    {
+      "key": "windowprofile --scene reading --baseline",
+      "mode": "reading",
+      "run": 2,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 284,
+      "raf": [
+        8696,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        969,
+        62.5,
+        69.4
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 10.62,
+      "n": 60,
+      "task": [
+        44,
+        75
+      ],
+      "heapMiB": 3.8,
+      "nodes": 849,
+      "listeners": 138,
+      "input": [
+        20,
+        4.5,
+        5.6
+      ]
+    },
+    {
+      "key": "windowprofile --scene reading --baseline",
+      "mode": "reading",
+      "run": 3,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 284,
+      "raf": [
+        8718,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        967,
+        62.5,
+        69.5
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 11.1,
+      "n": 60,
+      "task": [
+        43,
+        86
+      ],
+      "heapMiB": 4.04,
+      "nodes": 915,
+      "listeners": 138,
+      "input": [
+        20,
+        5,
+        5.7
+      ]
+    },
+    {
+      "key": "windowprofile --scene reading",
+      "mode": "reading",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 328,
+      "raf": [
+        8735,
+        6.9,
+        7.2
+      ],
+      "draw": [
+        971,
+        62.5,
+        69.4
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 10.31,
+      "n": 60,
+      "task": [
+        42,
+        70
+      ],
+      "heapMiB": 3.67,
+      "nodes": 817,
+      "listeners": 138,
+      "input": [
+        20,
+        5,
+        5.5
+      ]
+    },
+    {
+      "key": "windowprofile --scene reading",
+      "mode": "reading",
+      "run": 2,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 328,
+      "raf": [
+        8699,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        968,
+        62.5,
+        69.4
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 10.5,
+      "n": 60,
+      "task": [
+        45,
+        76
+      ],
+      "heapMiB": 3.71,
+      "nodes": 786,
+      "listeners": 136,
+      "input": [
+        20,
+        4.4,
+        5
+      ]
+    },
+    {
+      "key": "windowprofile --scene reading",
+      "mode": "reading",
+      "run": 3,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 328,
+      "raf": [
+        8718,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        967,
+        62.5,
+        69.5
+      ],
+      "longTasks": 0,
+      "renderer": "canvas",
+      "cpuSeconds": 11.69,
+      "n": 60,
+      "task": [
+        43,
+        96
+      ],
+      "heapMiB": 3.9,
+      "nodes": 852,
+      "listeners": 136,
+      "input": [
+        20,
+        5.1,
+        5.5
+      ]
+    },
+    {
+      "key": "windowprofile --scene command --baseline",
+      "mode": "command",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 756,
+      "raf": [
+        8725,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        2184,
+        27.8,
+        28.4
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 26.84,
+      "n": 60,
+      "task": [
+        81,
+        156
+      ],
+      "heapMiB": 3.94,
+      "nodes": 844,
+      "listeners": 140,
+      "input": [
+        20,
+        2.9,
+        7.7
+      ]
+    },
+    {
+      "key": "windowprofile --scene command --baseline",
+      "mode": "command",
+      "run": 2,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 756,
+      "raf": [
+        8689,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        2176,
+        27.8,
+        28.5
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 29.61,
+      "n": 60,
+      "task": [
+        94,
+        233
+      ],
+      "heapMiB": 3.78,
+      "nodes": 774,
+      "listeners": 138,
+      "input": [
+        20,
+        4.9,
+        5.5
+      ]
+    },
+    {
+      "key": "windowprofile --scene command --baseline",
+      "mode": "command",
+      "run": 3,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 756,
+      "raf": [
+        8727,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        2183,
+        27.8,
+        28.7
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 23.22,
+      "n": 60,
+      "task": [
+        70,
+        158
+      ],
+      "heapMiB": 3.85,
+      "nodes": 780,
+      "listeners": 138,
+      "input": [
+        20,
+        3.1,
+        7.5
+      ]
+    },
+    {
+      "key": "windowprofile --scene command",
+      "mode": "command",
+      "run": 1,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 864,
+      "raf": [
+        8691,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        2180,
+        27.8,
+        28.4
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 27.37,
+      "n": 60,
+      "task": [
+        98,
+        152
+      ],
+      "heapMiB": 3.68,
+      "nodes": 766,
+      "listeners": 138,
+      "input": [
+        20,
+        4.5,
+        7.7
+      ]
+    },
+    {
+      "key": "windowprofile --scene command",
+      "mode": "command",
+      "run": 2,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 864,
+      "raf": [
+        8717,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        2186,
+        27.8,
+        28.4
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 28.91,
+      "n": 60,
+      "task": [
+        100,
+        190
+      ],
+      "heapMiB": 4.27,
+      "nodes": 893,
+      "listeners": 140,
+      "input": [
+        20,
+        4.2,
+        7.9
+      ]
+    },
+    {
+      "key": "windowprofile --scene command",
+      "mode": "command",
+      "run": 3,
+      "gpu": "enabled",
+      "ac": true,
+      "viewport": [
+        1366,
+        768,
+        1
+      ],
+      "hidden": false,
+      "fcp": 864,
+      "raf": [
+        8723,
+        6.9,
+        7.1
+      ],
+      "draw": [
+        2182,
+        27.8,
+        28.6
+      ],
+      "longTasks": 0,
+      "renderer": "webgl",
+      "cpuSeconds": 23.24,
+      "n": 60,
+      "task": [
+        70,
+        166
+      ],
+      "heapMiB": 4.41,
+      "nodes": 922,
+      "listeners": 140,
+      "input": [
+        20,
+        3.3,
+        7.1
+      ]
+    }
+  ],
+  "blocked": [
+    "no trusted gesture bundle",
+    "device authorization not provided"
+  ],
+  "notTested": [
+    "human audio",
+    "camera",
+    "real phone and home devices",
+    "multi-display",
+    "OS lock",
+    "physical GPU",
+    "168h soak"
+  ],
+  "tests": {
+    "python": {
+      "discovered": 271,
+      "passed": 266,
+      "skipped": 5,
+      "failed": 0
+    },
+    "voiceSeparate": {
+      "passed": 5
+    },
+    "routingDevelopment": [
+      200,
+      50,
+      24
+    ],
+    "generatedVariants": {
+      "deadlines": 1000,
+      "schedules": 1024
+    },
+    "timeVectorsShared": 41,
+    "independentScenarioFixtures": 16,
+    "groundingDeveloperPairs": {
+      "TP": 13,
+      "TN": 14,
+      "FP": 0,
+      "FN": 0
+    },
+    "realBlind": 0,
+    "timingSafety": {
+      "invalidRuntimeInventories": 3,
+      "scoreConfusionRejected": 5,
+      "reviewMatchReplay": {
+        "observed": [
+          1,
+          2
+        ],
+        "omitted": []
+      }
+    },
+    "scheduleChecks": {
+      "seed": 2017184683,
+      "schedule": [
+        120,
+        120
+      ],
+      "timeline": [
+        120,
+        120
+      ],
+      "generated": [
+        1024,
+        1024
+      ]
+    },
+    "lexicalAt3": {
+      "exact": [
+        48,
+        48
+      ],
+      "crossLanguage": [
+        72,
+        72
+      ],
+      "scopeLeaks": 0
+    },
+    "uiCycles": {
+      "n": 100,
+      "before": {
+        "nodes": 1238,
+        "listeners": 255,
+        "media": 0,
+        "heapBytes": 4332820
+      },
+      "after": {
+        "nodes": 1238,
+        "listeners": 255,
+        "media": 0,
+        "heapBytes": 4479188
+      }
+    },
+    "soakSmoke": {
+      "activeSeconds": 5.31,
+      "n": 5,
+      "errors": 0,
+      "duplicates": 0,
+      "queue": 0
+    },
+    "voiceQueue": {
+      "n": 30,
+      "ms": [
+        0,
+        0
+      ],
+      "humanSampleCount": 0
+    },
+    "android": {
+      "apkV2": true,
+      "apkV3": true,
+      "physicalInstall": false
+    },
+    "rubricRepro": {
+      "suite": "test_245.RubricUnits",
+      "isolation": "tools.isolated.prepare",
+      "before": {
+        "exit": 1,
+        "failedChecks": 5
+      },
+      "after": {
+        "exit": 0,
+        "tests": 3
+      }
+    }
+  },
+  "finalWorktree": "cc5734788e7415fd65b4184be5fc5e8bcf190bab4cdfeaef4f3495ff6ab56f9c",
+  "afterFinalIntegration": "documentation only",
+  "release": "FAIL",
+  "status": [
+    "PARTIAL",
+    "FAIL",
+    "PARTIAL",
+    "PARTIAL",
+    "PARTIAL",
+    "PARTIAL",
+    "BLOCKED",
+    "PARTIAL",
+    "PARTIAL",
+    "FAIL"
+  ],
+  "measurementNotes": [
+    "Run groups overlap. Personal records, user commands, text, tickets and paths omitted.",
+    "Old smoke runs predate source fingerprinting. Paired readings ran concurrently with each other.",
+    "CPU performance is measured, no projections to GPU. Main coverage is CPython monitoring, including threads and startup.",
+    "Fixture and repeated cases are not counted as human blind tests.",
+    "Scope labels identify the available evidence. Missing fields are unknown.",
+    "Execution list includes intermediate red runs as well as green regressions. Only the final all and coverage runs match finalWorktree.",
+    "HTTP previews and the temporary task ledger are distinct from external device writes.",
+    "The 11-item benchmark used the previous draft before the review-match display change. No later extra inference was counted."
+  ],
+  "safeMode": {
+    "code": 0,
+    "sqlite_fts": true,
+    "missing_static": [],
+    "voice_files": true,
+    "local_runtime": true,
+    "dpapi_supported": true
+  },
+  "finalIsolationCheck": {
+    "code": 0,
+    "elapsed": 2.9759367
+  },
+  "gates": {
+    "mainPercent": 70.93,
+    "targetPercent": 90,
+    "uncoveredToTarget": 1426,
+    "courseTargetMs": 59200,
+    "modelFirstP95TargetMs": 2000,
+    "soakHoursRequired": 168,
+    "realHardwarePass": false
+  }
+}

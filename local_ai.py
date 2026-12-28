@@ -1,5 +1,7 @@
 """Private Ollama runtime for JARVIS. Downloads only on explicit setup."""
 import atexit
+from contextlib import contextmanager
+from contextvars import ContextVar
 import http.client
 import pulse
 import json
@@ -70,12 +72,14 @@ REQUEST_BUDGET={MODEL:3100,DEEP_MODEL:5200,EXPERT_MODEL:9200,EMBED_MODEL:1500}
 
 
 def budget(ram,loaded,vram=0):
-    if not ram or ram<0:
+    if type(ram) is not int or not 0<ram<=2**24:
         return 0
+    if not isinstance(loaded,(list,tuple)):return 0
+    if type(vram) is not int or not 0<=vram<=2**20:vram=0
     # Only one main-service runner is evictable. Never count the accelerator.
     cpu=gpu=0
     for m in loaded:
-        if m.get('name') in BUDGET:
+        if isinstance(m,dict) and isinstance(m.get('name'),str) and m['name'] in BUDGET:
             size,gpu_size=m.get('size',0),m.get('size_vram',0)
             if type(size) is not int or type(gpu_size) is not int or not 0<=gpu_size<=size<=BUDGET[m['name']]*1048576:
                 continue
@@ -150,7 +154,25 @@ def admit(body):
         raise pulse.ResourceLimit('无法读取本机资源，暂缓推理。') from None
     if available<need:
         raise pulse.ResourceLimit('本机余量不足，请选择较小模型或释放内存。')
-    pulse.reserve(max(0,need-(available-ram)),ram)
+    reserved=max(0,need-(available-ram))
+    pulse.reserve(reserved,ram)
+    state=pulse._active.get()
+    if state is not None:
+        current=next((m for m in loaded if isinstance(m,dict) and m.get('name')==model),{})
+        size,gpu=current.get('size'),current.get('size_vram')
+        valid=type(size)==type(gpu)==int and 0<=gpu<=size<=BUDGET[model]*1048576
+        state['allocation']=dict(reservedMiB=reserved,extraContextMiB=_context_extra(body),
+            beforeCpuMiB=(size-gpu)//1048576 if valid else None,beforeGpuMiB=gpu//1048576 if valid else None)
+
+
+_single=ContextVar('single_generation',default=False)
+
+
+@contextmanager
+def single_generation():
+    token=_single.set(True)
+    try:yield
+    finally:_single.reset(token)
 
 
 def structured(prompt,schema,limit=640):
@@ -159,20 +181,31 @@ def structured(prompt,schema,limit=640):
     start()
     initial=choose()
     choices=[EXPERT_MODEL,DEEP_MODEL,MODEL]
+    if _single.get() and not initial:
+        # Only re-probe readiness before a generation starts, never repeat inference.
+        for delay in (.25,.75,1.5,2.5):
+            pulse.check()
+            time.sleep(delay)
+            pulse.check()
+            initial=choose()
+            if initial:break
+        if not initial:raise pulse.ResourceLimit('等待后仍无可用模型。已暂停，请检查内存和安装清单。')
     if not initial:
         raise ValueError('无可用模型，请检查内存和安装清单。')
     options=[m for m in choices[choices.index(initial):] if m in (installed() or ())][:2]
-    for model in options:
+    for model in (options[:1] if _single.get() else options):
         body=dict(model=model,format=schema,stream=False,think=False,keep_alive='1m',
                   options=dict(num_ctx=4096,num_predict=limit,temperature=.1),
                   messages=[dict(role='user',content=prompt)])
         try:
             with pulse.slot(model),infer(body,timeout=240) as response:
                 data=json.load(response)
+            if _single.get() and data.get('model')!=model:raise ValueError('模型回执不匹配。')
             return json.loads(data['message']['content']),model
         except (pulse.Cancelled,AccessDenied):
             raise
-        except (OSError,ValueError,TypeError,KeyError):
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            if _single.get() and isinstance(exc,pulse.ResourceLimit):raise
             pulse.check()
     raise ValueError('本机模型未返回有效结构，请检查模型安装和可用内存。')
 

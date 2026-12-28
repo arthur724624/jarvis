@@ -12,7 +12,7 @@ root=Path(__file__).resolve().parents[1]
 env={k:v for k,v in os.environ.items() if not k.startswith(('JARVIS_', 'ANTHROPIC_', 'OLLAMA_', 'GOOGLE_ROUTES_'))}
 env.update(PYTHONUTF8='1',PYTHONHASHSEED=str(args.seed))
 py=[sys.executable,'-B']
-commands=[py+['-m','unittest','discover','-p','test_*.py'],['node','test_commands.mjs'],['node','test_genesis1524.mjs'],
+commands=[py+['-m','unittest','discover','-p','test_*.py'],['node','test_commands.mjs'],['node','test_genesis1524.mjs'],['node','test_245.mjs'],
           py+['check_routing.py'],py+['independent_eval.py','--seed',str(args.seed)],py+['tools/acceptance.py']]
 incomplete=False
 if args.integration:
@@ -39,7 +39,7 @@ for command in commands:
     name=next((p for p in command if p.endswith(('.py','.mjs'))),'voice import' if '-c' in command else 'unittest')
     group=('voice' if name in ('voice import','test_voice.py') else 'android' if 'android' in name else
            'browser' if any(s in name for s in ('check_flight','check_ui','project/')) else
-           'logic' if name in ('check_routing.py','test_commands.mjs','test_genesis1524.mjs') else 'temporary_db')
+           'logic' if name in ('check_routing.py','test_commands.mjs','test_genesis1524.mjs','test_245.mjs') else 'temporary_db')
     try:
         result=subprocess.run(command,cwd=root,env=env,timeout=200)
         code=result.returncode
@@ -47,7 +47,7 @@ for command in commands:
     except (OSError,subprocess.TimeoutExpired) as exc:
         code=2 if isinstance(exc,FileNotFoundError) else 1
         reason=type(exc).__name__
-    print(json.dumps(dict(group=group,case=name,options=[x for x in command if x.startswith('--')],
+    print(json.dumps(dict(group=group,case=name,code=code,options=[x for x in command if x.startswith('--')],
                     seconds=round(time.monotonic()-start,3),status='PASS' if not code else
                     'BLOCKED' if reason=='FileNotFoundError' else 'FAIL',reason=reason)),flush=True)
     if code:raise SystemExit(2 if reason=='FileNotFoundError' else 1)

@@ -1,5 +1,13 @@
 # GENESIS 本地验收记录
 
+## GENESIS R24.5 · 2026-12-28 · 工作树
+
+暂缓正式发布。先看 [24.5 验收](GENESIS-24.5-ACCEPTANCE.md) 和 [操作手册](GENESIS-24.5-MANUAL.md)。支持本机文字、三语提醒预览、记忆版本检查、交互式讲稿摘编和本机草稿恢复。真实 4B 一次充分材料验收成功，不能代替多项目、真人、手机、长期与低余量测试。未推送。各阶段的退出码和指纹参见[脱敏测试摘要](GENESIS-24.5-RESULTS.json)。
+
+- 先用 `python -B server.py --safe-mode` 检查资源与内存库，再由本人退出旧服务、备份并运行 `.\Start-Command.cmd`。新代码不会自动替换正在运行的服务。相对 R24.1 无新增数据库迁移。服务重启使旧确认失效，回执不明只读核对。
+- 原数据库和源码分开保留。旧版源码恢复点 dae2c4b，可导出到新目录。跨备份恢复的副本请用 `vault.py` 的 `--confirm-copy --restore-review` 停用记忆再复核。保留新旧目录，禁止原地覆盖。
+- 在根目录运行 `python -B tools/isolated.py check` 和 `python -B tools/isolated.py all`。覆盖率及真实模型另测。具体证据与已知失败见 [验收矩阵](GENESIS-24.5-ACCEPTANCE.md)。
+
 ## GENESIS R24.1 · Round 15–24 · 2026-12-28
 
 **仅限本机试用，暂缓发布。** 基于 5de7eda 和本机修改。请以[完整验收](ROUND15-24-ACCEPTANCE.md)、[进度](ROUND15-24-PROGRESS.md)、[性能](HUD24.md)及[五分钟体验](../../使用说明.md)为准。后文为历史。

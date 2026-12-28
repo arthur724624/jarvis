@@ -101,7 +101,25 @@ def _save(path,raw,backup=False):
         tmp.unlink(missing_ok=True)
 
 
-def snapshot_copy(source,target):
+def quarantine(db):
+    """Review restored material on the new copy before allowing retrieval."""
+    import json
+    tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'entries' not in tables:raise ValueError('缺少任务表，未恢复。')
+    if 'inactive' not in {r[1] for r in db.execute('PRAGMA table_info(entries)')}:
+        db.execute('ALTER TABLE entries ADD COLUMN inactive INTEGER DEFAULT 0')
+    db.execute("UPDATE entries SET inactive=1 WHERE kind='memory'")
+    if 'vectors' in tables:db.execute("DELETE FROM vectors WHERE kind='memory'")
+    if 'agent_jobs' in tables:
+        for key,value in db.execute('SELECT id,payload FROM agent_jobs').fetchall():
+            job=json.loads(value)
+            if job.get('share') or job.get('memoryVersion'):
+                job.update(status='paused',result='',phase='',checks={},missing=[],pause=False)
+                for k in ('sources','memoryVersion','lesson','verdict','reviewScope'):job.pop(k,None)
+                db.execute('UPDATE agent_jobs SET payload=? WHERE id=?',(json.dumps(job),key))
+
+
+def snapshot_copy(source,target,*,restore_review=False):
     """Copy a stopped DB to a new DPAPI file. Never restore in-place."""
     if not SUPPORTED or not source.is_file():
         raise ValueError('需要已有数据库和同一 Windows 账户。')
@@ -118,6 +136,11 @@ def snapshot_copy(source,target):
             check.execute('PRAGMA query_only=ON')
             if check.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:
                 raise ValueError('备份校验失败。')
+            if restore_review:
+                check.execute('PRAGMA query_only=OFF')
+                with check:quarantine(check)
+                if check.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:raise ValueError('恢复校验失败。')
+                raw=check.serialize()
         with tempfile.TemporaryDirectory(dir=target.parent) as temp:
             verified=Path(temp)/'verified'
             _save(verified,raw)
@@ -193,6 +216,7 @@ if __name__=='__main__':
     parser.add_argument('source',type=Path)
     parser.add_argument('target',type=Path)
     parser.add_argument('--confirm-copy',action='store_true',required=True)
+    parser.add_argument('--restore-review',action='store_true',help='新目录恢复，停用记忆并暂停依赖任务')
     args=parser.parse_args()
-    snapshot_copy(args.source.resolve(strict=True),args.target.absolute())
+    snapshot_copy(args.source.resolve(strict=True),args.target.absolute(),restore_review=args.restore_review)
     print('已验证并创建加密副本。原文件未替换。')

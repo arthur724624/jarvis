@@ -1,7 +1,7 @@
 import {apps,commands,reminder,calendar,toolRoute} from './commands.js';
 import {stripWake,switchRequest,chooseVoice,performanceDetails,toolRequest,speechProfiles,isRecentEcho} from './assistants.js';
 import {listen} from './listening.js';
-import {speechInput,safeSpeech,interruption} from './assistants.js';
+import {speechInput,safeSpeech,interruption,holdKey} from './assistants.js';
 import {offline} from './offline.js';
 import {courseDesk} from './studio.js';
 import {spaceDesk} from './space.js';
@@ -258,6 +258,24 @@ function edit(kind,e={},proposal=false){
     if(!confirm('确定删除这条记录？'))return;await update({op:'delete',id:e.id,revision:e.revision});close();
   },'danger'));
   const operation=proposal?crypto.randomUUID().replaceAll('-',''):null;
+  const proposalScope=proposal?work.project():'';
+  if(proposal&&e.ticket){
+    const correction=node('input');correction.placeholder='改口，例如 不是九点，改成九点半';
+    correction.setAttribute('aria-label','更正提醒时间');
+    $('edits').before(correction,button('更新预览',async()=>{
+      const match=correction.value.trim().match(/^(?:不是.+?[，, ]+)?改成((?:上午|下午|晚上|凌晨|中午)?[一二三四五六七八九十两\d]+点(?:半)?)$/);
+      if(!match)return toast('请提供明确的新时间。');
+      const next=new Date($('due').value),original=new Date(e.due*1000);
+      const h=match[1];
+      const prefix=/^(?:上午|下午|晚上|凌晨|中午)/.test(h)?'':original.getHours()>=12?'下午':'上午';
+      const day=next.getFullYear()+'年'+(next.getMonth()+1)+'月'+next.getDate()+'日';
+      const updated=reminder(day+prefix+h+'提醒我'+$('title').value);
+      if(!updated?.due)return toast('该时间已过或不明确，请手动选择。');
+      const form=$('editor');
+      const {ticket}=await api('intent',{op:'form',item:updated,prior:e.ticket,project:proposalScope});
+      if(form.isConnected&&work.project()===proposalScope)edit('task',{...updated,ticket},true);
+    },'secondary'));
+  }
   let sent=false;
   $('editor').onsubmit=async ev=>{
     ev.preventDefault();
@@ -270,9 +288,13 @@ function edit(kind,e={},proposal=false){
     const editor=ev.currentTarget;
     try{
       if(proposal){
-        const changed=e.proof&&(e.due!==item.due||e.title!==item.title);
+        const changed=e.ticket&&(e.due!==item.due||e.title!==item.title);
         if(changed&&!confirm('按手动修改后的内容重新确认？\n'+stamp(item.due)+' '+item.title)){sent=false;return}
-        await update({op:'reminder',operation,confirmed:true,item,proof:changed?undefined:e.proof});
+        if(proposalScope!==work.project())throw Error('项目已切换，请重新预览。');
+        const timingChanged=['effort','progress','travel','buffer'].some(k=>(e[k]??0)!==(item[k]??0));
+        const ticket=changed||timingChanged||!e.ticket?(await api('intent',{op:'form',item,project:proposalScope,prior:e.ticket})).ticket:e.ticket;
+        if(!editor.isConnected||proposalScope!==work.project())return;
+        await update({op:'reminder',operation,confirmed:true,item,ticket,project:proposalScope});
       }
       else await update(e.id?{op:'edit',id:e.id,revision:e.revision,keepPrevious:keep.checked,...item}:{op:'add',items:[item]});
       if(!editor.isConnected)return;
@@ -299,7 +321,11 @@ async function runTool(step,signal,meta={}){
   if(step.tool==='reminder'){
     if(step.due<=Date.now()/1000)throw Error('指定的提醒时间已过。');
     step.operation??=crypto.randomUUID().replaceAll('-','');
-    entries=await api('entries',{op:'reminder',operation:step.operation,confirmed:true,...meta,item:{title:step.title,due:step.due}},signal);
+    const item={title:step.title,due:step.due},project=work.project();
+    const {ticket}=await api('intent',{op:'form',operation:step.operation,item,project},signal);
+    signal.throwIfAborted();
+    if(project!==work.project())throw Error('项目已切换。');
+    entries=await api('entries',{op:'reminder',ticket,project,operation:step.operation,confirmed:true,...meta,item},signal);
     if(!entries.some(e=>e.kind==='task'&&!e.done&&e.title===step.title&&e.due===step.due))throw Error('未能核对新提醒，请查看待办，避免重复添加。');
     render();
     return {message:'已保存 · '+stamp(step.due),verified:true};
@@ -583,6 +609,7 @@ async function securityDialog(){
 }
 $('settings').onclick=()=>{
   dialog('控制台设置','<form id="options"><label>称呼<input id="nickname" maxlength="18" required></label><label>天气城市（建议英文）<input id="city" maxlength="64" required></label>'+
+  '<label>按住说话 · 本机转写<select id="holdCode"><option value="Space">Ctrl + 空格</option><option value="F8">F8</option><option value="off">禁用快捷键</option></select></label>'+
   '<label>语音引擎<select id="voiceEngine"><option value="browser">浏览器识别</option><option value="offline">本机 Whisper · 离线转写</option></select></label>'+
   '<label>浏览器识别语言<select id="lang"><option value="zh-CN">普通话</option><option value="en-US">English</option><option value="ms-MY">Bahasa Melayu</option></select></label>'+
   '<label>离线识别语言<select id="offlineLang"><option value="auto">自动 · 多语言</option><option value="zh">普通话</option><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></label>'+
@@ -595,7 +622,7 @@ $('settings').onclick=()=>{
   '<label class="inline"><input type="checkbox" id="tapSpeak">手动开启麦克风后，前 10 秒可以直接说话</label>'+
   '<label class="inline"><input type="checkbox" id="sound">朗读回复</label><p id="voices"></p>'+
   '<label>对话模式<select id="provider"><option value="local">本机 · Qwen 3.5 双模型</option><option value="claude">云端 · Claude（仅本页）</option></select></label>'+
-  '<div id="localInfo"><p>日常对话优先用 2B。深度文本推理按可用内存从已安装的 9B、4B、2B 中选择。浏览器语音、天气和手势下载可能需要联网。</p>'+
+  '<div id="localInfo"><p>日常对话优先用 2B。深度文本推理按可用内存从已安装的 9B、4B、2B 中选择。浏览器语音、天气可能需要联网。</p><p id="gestureState">检查离线手势资源…</p>'+
   '<label class="inline"><input type="checkbox" id="toolsEnabled">本机 Qwen 工具调用和多步计划</label>'+
   '<p>检查性能可以直接读取。保存提醒、启动软件需确认。组合计划最多 5 步。</p>'+
   '<label class="inline"><input type="checkbox" id="review">深度回答后再复核一次（更慢）</label>'+
@@ -625,6 +652,9 @@ $('settings').onclick=()=>{
   $('key').placeholder=ai?'已配置，留空保持不变':'可留空，使用本地功能';
   for(const k of ['sound','search'])$(k).checked=prefs[k];
   $('provider').value=provider;
+  const gestureState=$('gestureState');
+  api('gesture-assets').then(x=>gestureState.textContent='手势 · '+(x.ready?(frame?'正在使用':'可离线 · 未授权'):x.installed?'不完整，请重新预检':'资源未安装')).catch(()=>gestureState.textContent='手势 · 未能检查');
+  $('holdCode').value=prefs.holdCode||'Space';
   $('voiceEngine').value=prefs.voiceEngine||'browser';
   $('offlineLang').value=prefs.offlineLang||'auto';
   $('idleMinutes').value=String(prefs.idleMinutes||0);
@@ -674,7 +704,7 @@ $('settings').onclick=()=>{
       prefs.sensitivity=$('sensitivity').value;prefs.quickSpeech=$('quickSpeech').checked;prefs.tapSpeak=$('tapSpeak').checked;
       if((prefs.voiceEngine||'browser')!==$('voiceEngine').value||(prefs.inputDevice||'')!==devicesList.value||
          (prefs.offlineLang||'auto')!==$('offlineLang').value)micOff();
-      Object.assign(prefs,{voiceEngine:$('voiceEngine').value,inputDevice:devicesList.value,
+      Object.assign(prefs,{holdCode:$('holdCode').value,voiceEngine:$('voiceEngine').value,inputDevice:devicesList.value,
         offlineLang:$('offlineLang').value,idleMinutes:Number($('idleMinutes').value)});
       (prefs.voices??={})[prefs.assistant]={title:$('nickname').value.trim(),
         rate:voiceFields.rate.valueAsNumber,volume:voiceFields.volume.valueAsNumber,zh:voiceFields.zh.value,en:voiceFields.en.value};
@@ -858,7 +888,9 @@ function dropApproval(){
 }
 $('modal').addEventListener('close',dropApproval);
 function stop(){
+  const started=performance.now(),playing=talking;
   cancelVoice();
+  if(playing)measure.sample('软件停播',performance.now()-started);
   dropApproval();
   if(desktop.active())desktop.cancel();
   busy?.abort();busy=null;
@@ -866,7 +898,7 @@ function stop(){
 }
 $('stop').onclick=()=>{stop();answer('已停止。',false)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').open)stop()});
-let releaseMic;
+let releaseMic,micPermission;
 function inputLost(){
   if(!rec&&!talking&&!busy)return;
   if(measure.trial)measure.trial(false,null,false,true);
@@ -877,6 +909,7 @@ navigator.mediaDevices?.addEventListener?.('devicechange',inputLost);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(rec||talking)){stop();micOff()}});
 document.addEventListener('freeze',()=>{stop();micOff()});
 function micOff(){
+  if(micPermission){micPermission.onchange=null;micPermission=null}
   holding=false;clearTimeout(onceTimer);delete measure.trial;
   dropApproval();
   clearTimeout(wakeReply);if(acknowledging)cancelVoice();
@@ -890,12 +923,12 @@ $('once').onclick=()=>startListening(true);
 // Hold Ctrl+Space for one local utterance. Releasing before startup cancels it.
 let holding=false,holdConsent='';
 window.addEventListener('keydown',e=>{
-  if(e.isComposing||e.repeat||!e.ctrlKey||e.code!=='Space'||rec||$('modal').open)return;
+  if(!holdKey(e,prefs.holdCode)||rec||$('modal').open)return;
   e.preventDefault();
   if(prefs.voiceEngine!=='offline')return toast('按住说话需要在设置中选择本机 Whisper。');
   const mode=localMode()?'local':'cloud';
   if(holdConsent!==mode){
-    if(confirm('允许本页使用按住说话？确认后重新按住 Ctrl + 空格进行单次本机转写，松开结束输入。'+(localMode()?'':'回答会发送到 Claude。')))holdConsent=mode;
+    if(confirm('允许本页使用按住说话？确认后重新按住所选快捷键进行单次本机转写，松开结束输入。'+(localMode()?'':'回答会发送到 Claude。')))holdConsent=mode;
     return;
   }
   holding=true;startListening(true,true);
@@ -905,8 +938,8 @@ function endHold(){
   holding=false;
   if(!rec?.finish?.())micOff();
 }
-window.addEventListener('keyup',e=>{if(e.code==='Space'||e.key==='Control')endHold()});
-window.addEventListener('blur',()=>{if(holding){holding=false;micOff()}});
+window.addEventListener('keyup',e=>{if(e.code===(prefs.holdCode||'Space')||prefs.holdCode!=='F8'&&e.key==='Control')endHold()});
+window.addEventListener('blur',()=>{if(rec){stop();micOff()}});
 function startListening(once,hold=false){
   if(rec){micOff();if(!once)return}
   if(once&&(talking||busy))stop();
@@ -917,10 +950,18 @@ function startListening(once,hold=false){
       (localMode()?'':'当前回答会发送到 Claude。')+(prefs.tapSpeak?'开启后 10 秒可直接说话。':'请说 Hey Jarvis 或 Hey Friday。')+'再次点麦克风即可关闭。'))return;
   $('listenInfo').hidden=false;
   const sid=++voiceSession;
+  navigator.permissions?.query({name:'microphone'}).then(permission=>{
+    if(sid!==voiceSession||!rec)return;
+    micPermission=permission;
+    permission.onchange=()=>{
+      if(sid===voiceSession&&permission.state!=='granted'&&rec)inputLost();
+    };
+  }).catch(()=>{});
   let first=true;
   if(once)onceTimer=setTimeout(()=>{if(sid===voiceSession&&rec){micOff();toast('单次收音超时，已关闭。')}},25000);
   rec=(local?offline:listen)({$,hud,api,measure,prefs,status:listenStatus,idle:listenIdle,heard:()=>clearTimeout(wakeReply),
     ready:()=>{
+      if(sid!==voiceSession||!rec)return;
       if(first){follow=once?Date.now()+25000:prefs.tapSpeak?Date.now()+10000:0;first=false}
       $('mic').classList.add('active');$('mic').title='关闭语音识别';updatePlaceholder();
     },
@@ -978,7 +1019,12 @@ function startListening(once,hold=false){
     if(rec!==current)return;
     if(!lock){micOff();return toast('另一个控制台正在监听，请先关闭那里的麦克风。')}
     const untilClosed=new Promise(resolve=>{releaseMic=resolve});
-    await api('companion',{op:'heartbeat',paused:false},AbortSignal.timeout(5000));
+    const state=await api('companion',{op:'heartbeat',paused:false},AbortSignal.timeout(5000));
+    if(rec!==current)return;
+    if(state.voicePaused){
+      if(!confirm('托盘已暂停语音。确认恢复之前授权的监听设置？'))return micOff();
+      await api('companion',{op:'resumeVoice',confirmed:true});
+    }
     if(rec!==current)return;
     await current.init();
     await untilClosed;
@@ -1009,6 +1055,7 @@ async function ask(text,file,signal,voice=false){
     mode:prefs.mode,team:teamEnabled(),review:prefs.review!==false,library:!isolated&&localMode()?libraryScope:null,
     share:!isolated&&(localMode()?!!prefs.localShare:prefs.share),history:isolated?[]:(context[prefs.assistant]||[]),
     project:localMode()?work.project():''};
+  if(payload.share)payload.historyTicket=payload.history.ticket;
   if(file?.vision)Object.assign(payload,{assistant:'friday',mode:'deep',team:false,review:false});
   if(voice&&localMode()&&prefs.quickSpeech!==false&&prefs.mode==='auto'&&!file&&!libraryScope&&
      text.length<=80&&!/分析|推理|对比|比较|代码|编程|诊断|证明|复核|讨论|规划|计划|计算|详细|一起|如何|why|analyse|analyze|compare|debug|review|plan|explain/i.test(text)){
@@ -1032,6 +1079,7 @@ async function ask(text,file,signal,voice=false){
   const res=await fetch('/chat',{method:'POST',headers,body:JSON.stringify(payload),signal});
   if(!res.ok)throw Error('AI 请求失败。');
   const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let historyTicket,historyUsed;
   let buffer='',reply='',steps=[],done=false,method=payload.provider==='local'?'2B 快速':'Claude',refs=[];
   const sources=new Map();
   let lead=prefs.assistant,collab=null,proposal=null,retrieval='',routeNote='';
@@ -1045,6 +1093,7 @@ async function ask(text,file,signal,voice=false){
       if(!line)continue;
       const chunk=JSON.parse(line);
       if(chunk.error)throw Error((reply?reply+'\n\n【回复中断，内容未核验】':'')+chunk.error);
+      if(chunk.historyTicket){historyTicket=chunk.historyTicket;historyUsed=chunk.historyUsed}
       if(chunk.proposal&&payload.tools)proposal=chunk.proposal;
       if(chunk.retrieval)retrieval=' · '+chunk.retrieval+(chunk.pending?'（待索引 '+chunk.pending+' 段）':'');
       if(chunk.lead)lead=chunk.lead;
@@ -1083,7 +1132,11 @@ async function ask(text,file,signal,voice=false){
   }
   if(payload.provider==='local'&&localMode())connected(true);
   reply=reply.trim()||(steps.length?'请确认要执行的操作。':'未收到文字回复。');
-  if(!file&&!steps.length&&!payload.library)context[payload.assistant]=[...(context[payload.assistant]||[]),{role:'user',content:text},{role:'assistant',content:reply.slice(0,11000)}].slice(-12);
+  if(!file&&!steps.length&&!payload.library&&(!payload.share||historyTicket)){
+    const old=payload.share&&!historyUsed?[]:payload.history;
+    const next=[...old,{role:'user',content:text},{role:'assistant',content:reply.slice(0,11000)}].slice(-12);
+    next.ticket=historyTicket;context[payload.assistant]=next;
+  }
   const parts=collab?[
     {role:lead,title:collab.task+' · 初步答复',text:collab.proposal},
     {role:collab.reviewer,title:'复核结果',text:collab.approved?'通过，沿用初步答复。':reply}
@@ -1142,11 +1195,27 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
     if(!file&&visionCommand(cmd)==='stop'){cameraOff();return answer('已停止画面采集。',false)}
     if(!file&&!libraryScope){
       const query=cmd.replace(/[\s，,]/g,'');
-      if(/^(你为什么记得这个|你还记得吗|只在这门课使用|以后改成英文|忘掉上一条)$/.test(query)){
+      if(/^只对这门课用IEEE$/i.test(query)){
+        if(!work.project())return answer('请先选择课程。',false);
+        edit('memory',{title:'引用格式为 IEEE',project:work.project(),category:'project',owner:prefs.assistant});
+        return;
+      }
+      if(/^这次换成APA$/i.test(query)){
+        if(!$('message').value)$('message').value='本次回答的引用格式请使用 APA。';
+        return answer('仅本次。请补上问题再发送，已保存的偏好不变。',false);
+      }
+      if(/^(忘掉刚才那条|为什么记得这个|你为什么记得这个|你还记得吗|只在这门课使用|以后改成英文|忘掉上一条)$/.test(query)){
         await refresh();signal.throwIfAborted();
         const latest=entries.filter(usableMemory).sort((a,b)=>b.id-a.id)[0];
         if(!latest)return answer('不知道。当前项目没有可用的已保存记忆。',false);
-        if(query==='忘掉上一条'){
+        if(query.startsWith('忘掉')){
+          if(entries.filter(usableMemory).length>1){
+            const box=dialog('选择要删除的记忆');
+            for(const item of entries.filter(usableMemory))box.append(button(item.title+' · '+entryInfo(item),()=>{
+              edit('memory',item);
+            }));
+            return;
+          }
           if(confirm('删除当前范围最新记忆？导出文件和备份不受影响。\n'+latest.title)){
             await update({op:'delete',id:latest.id,revision:latest.revision});answer('已从本机记忆中删除。',false);
           }
@@ -1169,7 +1238,7 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
         panel.append(node('p','核对当前服务、任务回执和草稿。状态不明时先看实际结果，不自动重发。'),
           button('检查模型与服务',()=>$('engineMore').click()),button('核对任务指挥舱',()=>flights.open()),
           button('查看双助理队列',()=>work.open('')));
-        if(course.snapshot())panel.append(button('打开汇报草稿',()=>course.open()));
+        panel.append(button('打开汇报草稿',()=>course.open()));
         return;
       }
       const resume=query.match(/^继续(昨天|刚刚|\d{4}-\d\d-\d\d)的工作$/);
@@ -1214,7 +1283,8 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
       if(/^(?:早间简报|晚间收尾|为什么提醒我|建议中心|这个周末别提醒这门课)$/.test(cmd))return await work.insights(cmd);
       if(/^(?:工作状态|查看建议|分析内存占用|通勤建议|任务安排|今天怎么安排|安排今天的任务|任务试排)$/.test(cmd))return await work.insights();
       if(/^(?:请|帮我)?(?:查看|检查|打开|运行)?(?:电脑安全|安全检查|安全状态|安全报告|安全哨兵|security check)$/i.test(cmd))return await securityDialog();
-      const intent=await api('intent',{text:cmd},signal);
+      const intent=await api('intent',{text:cmd,preview:true,project:work.project()},signal);
+      if(intent.contract?.replacement)return answer('要修改哪一条提醒？请在对应提醒里核对时间。',false);
       signal.throwIfAborted();
       if(intent.code==='N'&&!intent.reference&&/^(?:课表|生成课表|timetable)$|(?:开发|制作|做|生成|创建|设计|build|create|generate).*(?:课表|时间表系统|timetable)/i.test(cmd))return await work.open(cmd);
       if(intent.code!=='B'&&!intent.reference&&/(?:项目|网页).*(?:排版|布局|响应式)|(?:检查|优化|改善).*(?:网页排版|项目布局|项目$|项目有没有问题|项目有没问题)/.test(cmd))return work.audit(cmd);
@@ -1637,7 +1707,8 @@ async function heartbeat(){
   beating=true;
   const current=rec;
   try{
-    const {message,error}=await api('companion',{op:'heartbeat',paused:!$('sleeping').hidden},AbortSignal.timeout(4500));
+    const {message,error,voicePaused}=await api('companion',{op:'heartbeat',paused:!$('sleeping').hidden},AbortSignal.timeout(4500));
+    if(voicePaused&&rec){stop();micOff()}
     if(error&&error!==lastWarning)toast(error);
     lastWarning=error;
     if(message&&$('sleeping').hidden)pendingNotice=[pendingNotice,message].filter(Boolean).join('\n');
@@ -1669,6 +1740,7 @@ $('flight').onclick=launchFlight;
 document.addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.code==='KeyJ'){e.preventDefault();launchFlight()}});
 const hud=makeHud({$,api,toast,failure,securityDialog,getWeather,city:()=>prefs.city,
   phase:()=>approval?'等待确认提醒':desktop.active()?'执行中':talking?speakingAs.toUpperCase()+' · 回答中':busy?activePhase||'分析中':performance.now()<errorUntil?'操作未完成':rec?$('listenInfo').dataset.state||'聆听中':'待命'});
+if(location.hash==='#recovery')submit('恢复中心');
 heartbeat();setInterval(heartbeat,4000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){heartbeat();poll()}});
 async function poll(){

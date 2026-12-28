@@ -60,6 +60,19 @@ def sample(httpd,stats):
         db.execute("DELETE FROM entries WHERE kind='task' AND title='Synthetic'")
 
 
+def rotate(path,limit=4*1024**2,parts=3):
+    import shutil
+    if shutil.disk_usage(path.parent).free<300*1024**2:
+        raise SystemExit('Under 300 MiB free, preserve logs and stop')
+    if not path.exists() or path.stat().st_size<limit:return
+    for i in range(1,parts+1):
+        target=path.with_suffix(f'.{i}.jsonl')
+        if not target.exists():
+            path.rename(target)
+            return
+    raise SystemExit('Diagnostic log limit reached. Preserve logs before resuming')
+
+
 def run(args):
     output=root/'.local-ai/genesis-soak'
     output.mkdir(parents=True,exist_ok=True)
@@ -83,7 +96,9 @@ def run(args):
     if stats['active']>=limit:
         raise SystemExit('Run already complete')
     mode='a' if args.resume or not args.hours else 'x'
-    with path.open(mode,encoding='utf8') as log,tempfile.TemporaryDirectory() as folder:
+    if mode=='x' and list(output.glob('long*.jsonl')):raise SystemExit('Existing session. Inspect before resuming')
+    if mode=='x':path.touch(exist_ok=False)
+    with tempfile.TemporaryDirectory() as folder:
         server.DB=Path(folder)/'synthetic.db'
         server.setup()
         server.workers=server.agents.Queues(None,None,connect=server.connect)
@@ -112,7 +127,9 @@ def run(args):
                     milestones=[h for h in (1,8,24,72,168) if prior<h*3600<=stats['active']]
                     row=dict(stats,wall=time.time(),memoryMiB=mem,handles=handles,integrity=ok,
                              queue=server.workers.handle(dict(op='count'))['active'],milestones=milestones)
-                    print(json.dumps(row),file=log,flush=True)
+                    rotate(path)
+                    with path.open('a',encoding='utf8') as log:
+                        print(json.dumps(row),file=log,flush=True)
                     if milestones or not args.hours or stats['checks']%120==1:
                         print(row,flush=True)
                     if mem is not None and mem>1024 or handles is not None and handles>5000:

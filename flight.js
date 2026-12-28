@@ -275,6 +275,8 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
         review.hidden=false;
         review.append(node('strong','FRIDAY · '+opinion.model),
           node('div','复核意见 · '+opinion.risk),node('div','验收建议 · '+opinion.test));
+        if(opinion.references?.length)review.append(node('div',
+          '第 '+opinion.references.join('、')+' 步已出现与评分原文和复核意见相同的用词。请核对具体内容，暂不判定是否遗漏。','risk'));
         if(opinion.basis)review.append(node('small','模型可能补充原文未要求的条件。请以评分表原文为准。'));
       }
       inspect(d);preview();
@@ -330,7 +332,14 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     try{
       const r=await get(review?'review':'design',{...citation(),mode:draft.mode||'auto',goal:draft.plan.goal,steps:review?draft.plan.steps:undefined,confirmed:true},controller.signal);
       if(!alive()||v!==version||controller.signal.aborted)return;
-      if(r.reason)r.model+=' · '+r.reason+' · 首段 '+r.firstMs+' ms';
+      if(r.reason){
+        const ms=value=>Number.isFinite(value)?value+' ms':'未知';
+        const t=r.timing||{};
+        r.model+=' · '+r.reason+' · 首段 '+ms(r.firstMs)+' · 排队 '+ms(r.queueMs)+
+          ' · 加载 '+ms(t.load)+' · 预填充 '+ms(t.prefill)+' · 生成 '+ms(t.generate)+
+          (r.priorMs!=null?' · 修订前请求 '+ms(r.priorMs):'')+
+          ' · 总计 '+ms(r.elapsedMs)+(r.request?' · 请求 '+r.request:'');
+      }
       if(review)draft.review=r;
       else{
         delete draft.adjustments;draft.plan.steps=r.steps;draft.source='JARVIS · '+r.model;draft.dirty=true;

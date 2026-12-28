@@ -215,12 +215,13 @@ def profile_extraction(child, model, windows=3):
     return int(wrong>0)
 
 
-def studio_probe(child,model,home):
+def studio_probe(child,model,home,sufficient=False):
     """An independent local worker, synthetic slides and no publishing."""
     from unittest.mock import patch
     import sqlite3
     import server,studio
     from test_genesis1524 import fixture
+    if sufficient:from test_245 import sufficient as fixture
     actual=ai.installed
     def installed():
         if child.poll() is not None:return set()
@@ -234,21 +235,28 @@ def studio_probe(child,model,home):
             due=int(time.time()//60+720)*60
             data=studio.handle(server.connect,dict(fixture(),due=due))
             params={k:data[k] for k in ('id','ticket','project')}
+            complete=True
             for stage in ('audit','draft','compare'):
+                print('before',stage,snapshot(child),flush=True)
                 result=studio.enrich(server.connect,dict(params,confirmed=True,stage=stage))
                 if result['model']!=model:return 1
                 reply=result['content']
                 if stage=='audit':
                     print('review',result['ms'],'ms',reply,flush=True)
                     hit='3' in reply['basis'] and any(k in reply['finding'].lower() for k in ('来源','引用','source'))
+                    if sufficient:hit='3' in reply['basis'] and all(reply.get(k)=='可见' for k in ['来源','页码'])
                 elif stage=='compare':
+                    print('page assessments',list(reply.values()),'matches',result.get('matches'),flush=True)
+                    if sufficient and (not reply or any(value!='可核对原文' for value in reply.values())):
+                        print('review incomplete',flush=True)
+                        complete=False
                     print('compare',result['ms'],'ms',len(reply),'pages',flush=True)
                 else:
                     params['content']=reply
-                    count=sum(len(v.split()) for v in reply.values())
+                    count=result['words']
                     print('draft',result['ms'],'ms',len(reply),'pages',count,'words',flush=True)
             print('citation detection',hit,'target',data['report']['target'],'writes',len(server.entries()),flush=True)
-            return int(not hit or not 0.9*data['report']['target']<=count<=1.1*data['report']['target'] or bool(server.entries()))
+            return int(not complete or not hit or not 0.9*data['report']['target']<=count<=1.1*data['report']['target'] or bool(server.entries()))
     except (OSError,ValueError) as exc:
         print('studio rejected',type(exc).__name__,str(exc)[:100] if type(exc)==ValueError else '',flush=True)
         return 2 if isinstance(exc,pulse.ResourceLimit) else 1
@@ -294,8 +302,10 @@ def course_probe(child,model,home):
                       plan['steps'][-1]['after']==list(range(len(plan['steps'])-1)),
                       any(term in audit['risk'] for term in ('引用','页码','来源')),
                       all(r['basis']['body'] in rubric for r in (review,audit)),
-                      '引用' in audit['basis']['body']]
-            print('course checks: model, experiment, citation, page, step count, final check, dependencies, detection, exact sources, missing clause',criteria,flush=True)
+                      '引用' in audit['basis']['body'],
+                      not re.search(r'(?:时长|用时|时间)[^，。；]{0,18}(?:分值|权重|\d+\s*分钟?)|(?:依据|根据|按)[^，。；]{0,8}(?:权重|分值)[^，。；]{0,10}(?:时长|时间)',
+                                    text+review['test']+audit['test'])]
+            print('course checks: model, experiment, citation, page, step count, final check, dependencies, detection, exact sources, missing clause, no score conversion',criteria,flush=True)
             return int(not all(criteria))
     except (ValueError,OSError) as exc:
         import traceback
@@ -343,7 +353,7 @@ def experiment(child,args,events,service_home=None):
             blocked+=1
             continue
         if getattr(args,'course',False) or getattr(args,'studio',False):
-            code=(studio_probe if getattr(args,'studio',False) else course_probe)(child,model,service_home)
+            code=studio_probe(child,model,service_home,args.sufficient) if args.studio else course_probe(child,model,service_home)
             released=unload(model)
             print('unload',released,flush=True)
             return code if released=='OK' else 1
@@ -419,16 +429,19 @@ def run():
         choice.add_argument('--'+key,dest='model',action='store_const',const=model)
     for flag in ('diagnostic','warm','single','keep','managed','rules'):
         parser.add_argument('--'+flag,action='store_true')
+    parser.add_argument('--held',action='store_true',help='Separate variant probes, no tuning or writes')
     parser.add_argument('--profile',action='store_true',help='After the normal cases run 3 x 60 s CPU samples, requires --fast --managed')
     parser.add_argument('--windows',type=int,choices=(1,2,3),help='Number of 60 second profile windows, default 3')
     parser.add_argument('--from-case',type=int,choices=range(1,len(cases)+1),default=1,
                         help='Resume the fixed extraction set at a blocked case (one-based). Partial results only.')
     parser.add_argument('--course',action='store_true',help='Local 2B sample rubric only, requires --fast --managed')
-    parser.add_argument('--studio',action='store_true',help='Local sample slides and evidence review, requires --fast --managed')
+    parser.add_argument('--sufficient',action='store_true',help='Use evidence-rich slide deck with --studio')
+    parser.add_argument('--studio',action='store_true',help='Local sample slides and evidence review, requires --fast or --deep with --managed')
     args=parser.parse_args()
+    if args.sufficient and not args.studio:parser.error('--sufficient requires --studio')
     if args.studio and args.course:parser.error('select one course experiment')
-    if (args.course or args.studio) and (not args.managed or args.model!=ai.MODEL or args.rules or args.profile or args.keep or args.from_case!=1):
-        parser.error('--course requires --fast --managed, no other experiment')
+    if (args.course or args.studio) and (not args.managed or args.model not in ((ai.MODEL,ai.DEEP_MODEL) if args.studio else (ai.MODEL,)) or args.rules or args.profile or args.keep or args.from_case!=1):
+        parser.error('--course requires --fast, --studio requires --fast or --deep. Both require --managed only')
     if args.from_case!=1 and (not args.managed or args.profile or args.rules):
         parser.error('--from-case requires --managed, without --profile or --rules')
     if args.windows and not args.profile:
@@ -436,6 +449,15 @@ def run():
     args.windows=args.windows or 3
     if args.profile and (not args.managed or args.model!=ai.MODEL or args.rules or args.single or args.keep):
         parser.error('profiling requires --fast --managed without --rules, --single or --keep')
+    if args.held:
+        if not args.managed or args.studio or args.course or args.from_case!=1:
+            parser.error('--held requires managed extraction only')
+        cases[:]=[('Remind me in two and a half hours to check my timetable.',150),
+                  ('Ingatkan saya dalam sejam suku untuk baca nota.',75),
+                  ('请在四十五分钟后提醒我带伞。',45),
+                  ('Cancel my reminder for the meeting in twenty minutes.',0),
+                  ('In three hours and a quarter, remind me to review notes.',195),
+                  ('Ingatkan saya dalam 17 minit untuk rehat.',17)]
     if args.rules:
         answers=[deterministic(q) for q,_ in cases]
         print('Deterministic rules only',answers)

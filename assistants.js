@@ -103,3 +103,17 @@ export function safeSpeech(text){
 export function interruption(text){
   return text.trim().match(/^(?:停(?:一下|止)?|stop|berhenti)[，,。.!！\s]+(.+)$/i)?.[1]?.trim()||'';
 }
+
+export function holdKey(e,code='Space'){
+  if(e.isComposing||e.keyCode===229||e.repeat||e.metaKey||e.altKey||e.shiftKey)return false;
+  return code==='F8'?e.code==='F8'&&!e.ctrlKey:code==='Space'&&e.code==='Space'&&!!e.ctrlKey;
+}
+
+// Continuous engines advance the index. Some engines reuse zero across phrases.
+export function finalPacket(){
+  let last=-1,previous;
+  return (index,phrase)=>{
+    if(!Number.isInteger(index)||index<0||index<last||(index===last&&phrase===previous))return false;
+    last=index;previous=phrase;return true;
+  };
+}

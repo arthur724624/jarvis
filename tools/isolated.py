@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import argparse
 import json
 import platform
+import hashlib
 import os
 import shutil
 import subprocess
@@ -11,9 +12,9 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = {'intent_cases.json','OFL.txt','reminder_cases.json','routing_200.tsv','routing_extra.tsv',
+ASSETS = {'course245.txt','time245.json','intent_cases.json','OFL.txt','reminder_cases.json','routing_200.tsv','routing_extra.tsv',
           'tools/project/package-lock.json','tools/project/package.json','tools/round3_tasks.jsonl'}
-EXTRA = {'intent_cases.json','tools/isolated.py','test_genesis1524.py','tools/check_studio.mjs',
+EXTRA = {'tools/blind245.py','course245.txt','test_245.py','test_245.mjs','time245.json','intent_cases.json','tools/isolated.py','test_genesis1524.py','tools/check_studio.mjs',
          'studio.py','studio.js','studio.css','advice.py','test_genesis1524.mjs'}
 VOICE = ('campplus.onnx','hey_jarvis_v0.1.onnx','embedding_model.onnx','melspectrogram.onnx',
          'whisper/model.bin','whisper/config.json','whisper/tokenizer.json','whisper/vocabulary.txt')
@@ -83,14 +84,30 @@ def prepare(dst, browser=False, voice=False):
     return env
 
 
+def fingerprint(folder):
+    # Only include the copied checkout, never user profiles/dependencies.
+    digest=hashlib.sha256()
+    def walk(current):
+        for item in sorted(current.iterdir()):
+            if item.name in {'.local-ai','node_modules','profile','scratch','__pycache__'}:continue
+            if item.is_dir():walk(item)
+            elif item.is_file():
+                digest.update(item.relative_to(folder).as_posix().encode()+b'\0')
+                digest.update(hashlib.sha256(item.read_bytes()).digest())
+    walk(folder)
+    return digest.hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('suite',nargs='?',choices=['quick','coverage','voice','integration','android','hud',
         'genesis','studio','ui','adjacent','round','check','commands','all','cold','soak','eco','background','scenes','collab','profile'],default='quick')
     parser.add_argument('--smoke',action='store_true',help='short HUD check, never a sustained benchmark')
-    parser.add_argument('--baseline',action='store_true',help='only for HUD performance, read clean reference from Git')
+    parser.add_argument('--baseline',action='store_true',help='only for cold or HUD performance, read clean reference from Git')
+    parser.add_argument('--scene',choices=['reading','sleep','command','space','joint','eco','audio'],help='isolate one HUD scene with profile')
     args = parser.parse_args()
-    if (args.baseline or args.smoke) and args.suite not in ('profile','eco','collab','background','scenes'):
+    if args.scene and args.suite!='profile':parser.error('--scene requires profile')
+    if ((args.baseline and args.suite!='cold') or args.smoke) and args.suite not in ('profile','eco','collab','background','scenes'):
         parser.error('performance flags require a HUD suite')
     suite = args.suite
     if suite=='check':
@@ -119,7 +136,7 @@ def main():
         'all':py+['tools/regress.py','--integration','--voice','--voice-python',voice,'--android'],
         'ui':py+['tools/check_ui.py'],'commands':['node','test_commands.mjs'],
         'adjacent':py+['-m','unittest','test_genesis914','test_round3','test_round45','test_round678'],
-        'round':py+['-m','unittest','-v','test_genesis1524'],
+        'round':py+['-m','unittest','-v','test_genesis1524','test_245'],
         **{k:py+['tools/check_flight.py','--'+k] for k in ('hud','genesis','studio')}}
     start=time.monotonic()
     git=['git','-c','safe.directory='+ROOT.as_posix()]
@@ -127,8 +144,10 @@ def main():
     dirty=bool(subprocess.check_output(git+['status','--porcelain'],cwd=ROOT))
     browser=suite in {'integration','ui','genesis','studio','hud','all','scenes','profile','eco','background','collab'}
     if args.smoke:commands[suite].append('--smoke')
-    reference='5de7edaa2d8867bb18d1a26b395f976cc50667dc'
+    if args.scene:commands[suite].append('--scene='+args.scene)
+    reference='dae2c4b06964844e64405e8243dc7f944f3020fa'
     code=2
+    digest=None
     reason='missing prerequisite'
     try:
         with TemporaryDirectory(prefix='genesis-') as tmp:
@@ -139,16 +158,18 @@ def main():
                         inside(Path(tmp).resolve(),name).write_bytes(subprocess.check_output(git+['show',reference+':'+name],cwd=ROOT))
             if browser and not (Path(tmp)/'tools/project/node_modules/playwright-core').is_dir():
                 raise FileNotFoundError('playwright-core')
+            digest=fingerprint(Path(tmp))
             code=subprocess.run(commands[suite],cwd=tmp,env=env,timeout=1250).returncode
             reason='child failure' if code else ''
-    except FileNotFoundError:
-        print('Missing fixture, dependency or interpreter')
+    except FileNotFoundError as exc:
+        reason='missing dependency: '+(Path(exc.filename).name if exc.filename else 'playwright-core' if str(exc)=='playwright-core' else 'interpreter or fixture')
+        print(reason)
     except (ValueError,OSError,subprocess.SubprocessError) as exc:
         code=1
         reason=type(exc).__name__
     elapsed=round(time.monotonic()-start,2)
     print(suite,'exit',code,'seconds',elapsed)
-    print(json.dumps(dict(suite=suite,commit=reference if args.baseline else sha,dirty=not args.baseline and dirty,smoke=args.smoke or suite in ('scenes','soak'),os=platform.system(),
+    print(json.dumps(dict(suite=suite,code=code,tree=digest,scene=args.scene,commit=reference if args.baseline else sha,dirty=not args.baseline and dirty,smoke=args.smoke or suite in ('scenes','soak'),os=platform.system(),
         python=platform.python_version(),elapsed=elapsed,status='FAIL' if code and code!=2 else 'BLOCKED' if code else 'PASS',
         reason=reason,hardware='SKIP: manual',models='SKIP: separate managed probe',longRun='SKIP: no consent',
         browser=browser,voice=suite in {'voice','all'},android=suite in {'all','android'})))

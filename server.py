@@ -51,12 +51,63 @@ GESTURE_ASSETS={'vision_bundle.mjs','hand_landmarker.task',
                 *('wasm/vision_wasm'+suffix+ext for suffix in ('_internal','_nosimd_internal') for ext in ('.js','.wasm'))}
 
 
-def gesture_asset(name):
+def gesture_root():
+    base=ROOT.resolve()/'.local-ai/gestures'
+    if base.resolve()!=base.absolute():raise ValueError('手势资源目录不能是链接。')
+    marker=base/'current'
+    if marker.exists():
+        if marker.resolve()!=marker or marker.stat().st_size!=32:raise ValueError('手势资源指针无效。')
+        tag=marker.read_text('ascii')
+        if not re.fullmatch('[0-9a-f]{32}',tag):raise ValueError('手势资源版本无效。')
+        base=base/tag
+        if base.resolve()!=base:raise ValueError('手势资源目录不能是链接。')
+    return base
+
+
+def import_gestures(source,pin,install=False):
+    import hashlib, tempfile, secrets
+    source=Path(source).absolute()
+    if source.resolve()!=source:raise ValueError('请使用真实目录。')
+    manifest=source/'manifest.json'
+    if manifest.resolve()!=manifest or not manifest.is_file() or manifest.stat().st_size>8192:
+        raise ValueError('资源清单不合法。')
+    raw=manifest.read_bytes()
+    if hashlib.sha256(raw).hexdigest()!=pin:
+        raise ValueError('请提供独立可信的 manifest.json SHA-256。')
+    sizes={}
+    root=ROOT.resolve()/'.local-ai/gestures'
+    if install:
+        gesture_root()
+        root.mkdir(exist_ok=True,parents=True)
+    with tempfile.TemporaryDirectory(dir=root if install else None) as tmp:
+        temp=Path(tmp).resolve()
+        pack=temp/'bundle'
+        pack.mkdir()
+        (pack/'manifest.json').write_bytes(raw)
+        for name in sorted(GESTURE_ASSETS):
+            data=gesture_asset(name,source)
+            if name.endswith('.wasm') and not data.startswith(b'\0asm\x01\0\0\0'):
+                raise ValueError('WASM 文件头无效。')
+            sizes[name]=len(data)
+            dest=pack/name
+            dest.parent.mkdir(exist_ok=True)
+            dest.write_bytes(data)
+            gesture_asset(name,pack)
+        if install:
+            tag=secrets.token_hex(16)
+            pointer=temp/'current'
+            pointer.write_bytes(tag.encode('ascii'))
+            pack.rename(root/tag)
+            pointer.replace(root/'current')
+    return sizes
+
+
+def gesture_asset(name,base=None):
     import hashlib
-    base=(ROOT/'.local-ai/gestures').resolve()
+    base=base or gesture_root()
     def read(key,limit):
         path=(base/key).resolve()
-        if not path.is_relative_to(base) or not path.is_file() or not 0<path.stat().st_size<=limit:
+        if path!=base/key or not path.is_relative_to(base) or not path.is_file() or not 0<path.stat().st_size<=limit:
             raise ValueError('离线手势资源缺失或大小不符。')
         return path.read_bytes()
     if name not in GESTURE_ASSETS:raise ValueError('未知手势资源。')
@@ -71,7 +122,7 @@ def gesture_asset(name):
 
 sys.path.insert(0, str(ROOT / '.local-ai' / 'libs'))
 DB = ROOT / 'jarvis.db'
-BUILD_ID='GENESIS R24.1'
+BUILD_ID='GENESIS R24.5'
 STATIC = {'index.html', 'style.css', 'font.css', 'OFL.txt', 'app.js', 'core.js',
           'offline.js','capture.js','monitor.js',
           'flight.js','flight.css','focus.js','space.js','space.css','studio.js','studio.css',
@@ -462,7 +513,58 @@ def direct_request(data):
         '以下是用户选中的文件内容' not in data.get('text','')
 
 
+_history_secret=os.urandom(32)
+
+
+def _guard_notes(data,stream):
+    if not data.get('share') and not data.get('library'):
+        yield from stream(data,lambda:None)
+        return
+    scope=dict(role=data.get('assistant') or 'jarvis',project=data.get('project') or '')
+    def version():
+        if not DB.is_file():return None
+        with closing(connect()) as db:
+            return (agents.memory_version(db,scope),tuple(db.execute('SELECT id FROM sources ORDER BY id').fetchall()) if data.get('library') else ())
+    def clock():
+        try:
+            stat=DB.stat()
+            return stat.st_ino,stat.st_mtime_ns,stat.st_size,int(time.time())
+        except FileNotFoundError:return None
+    tick=clock()
+    stamp=version()
+    def check():
+        nonlocal tick
+        updated=clock()
+        if updated==tick:return
+        if version()!=stamp:raise ValueError('记忆或资料已变更，本轮已停止。')
+        tick=updated
+    # Do not reintroduce deleted notes through a client-provided conversation.
+    import hmac
+    def authorize(history):
+        value=[scope,data.get('provider','local'),stamp[0] if stamp else None,history]
+        return hmac.digest(_history_secret,json.dumps(value,sort_keys=True).encode(),'sha256').hex()
+    history=data.get('history') or []
+    ticket=data.get('historyTicket')
+    reusable=bool(not data.get('library') and data.get('share') and stamp)
+    if not (reusable and isinstance(history,list) and len(history)<=12 and isinstance(ticket,str)
+            and ticket.isascii() and hmac.compare_digest(ticket,authorize(history))):
+        history=[]
+    answer=[]
+    for packet in stream(dict(data,history=history),check):
+        check()
+        if reusable:
+            if packet.get('text'):answer.append(packet['text'])
+            if packet.get('done') and answer:
+                updated=[*history,dict(role='user',content=data['text']),dict(role='assistant',content=''.join(answer).strip()[:11000])]
+                packet=dict(packet,historyTicket=authorize(updated[-12:]),historyUsed=bool(history))
+        yield packet
+
+
 def local_chat(data):
+    yield from _guard_notes(data,_local_chat)
+
+
+def _local_chat(data,revalidate):
     text = label(data['text'], 60000)
     mode = data.get('mode','auto')
     if mode not in ('auto','fast','deep'):
@@ -501,6 +603,8 @@ def local_chat(data):
     prefs=learning.advice(connect,lead,text) if not data.get('isolated') else {}
     deep=deep or (mode=='auto' and prefs.get('deepen'))
     model = (local_ai.DEEP_MODEL if data.get('attachment') else local_ai.choose()) if deep else local_ai.MODEL
+    if mode=='deep' and model==local_ai.MODEL and not data.get('_queueOwned'):
+        raise ValueError('深度模型尚未就绪。可等待资源释放，或手动选择快速模式。')
     if not model:
         raise ValueError('本地模型或资源暂不可用，请检查安装、释放内存或选择快速模式。')
     if mode=='auto' and model==local_ai.EXPERT_MODEL and pulse.constrained(model):
@@ -588,15 +692,17 @@ def local_chat(data):
             body['keep_alive']='45s'
         body['messages'][0]['content']+='\nFor voice, lead with a short spoken answer. Avoid markdown.'
         yield dict(spoken=True,lead=lead)
+    revalidate()
     if not deep:
         yield from pulse.track(body,_generate,True) if spoken else generate(body)
         return
     draft = ''
     last = time.monotonic()
     candidates=[model]
-    if model!=local_ai.MODEL and not data.get('attachment') and not data.get('_queueOwned'):
+    if model!=local_ai.MODEL and not data.get('attachment') and not data.get('_queueOwned') and (mode!='deep' or model==local_ai.EXPERT_MODEL):
         candidates.append(local_ai.DEEP_MODEL if model==local_ai.EXPERT_MODEL else local_ai.MODEL)
     for candidate in candidates:
+        revalidate()
         body['model']=candidate
         try:
             for part in (pulse.track(body,_generate,True) if spoken else generate(body)):
@@ -648,6 +754,7 @@ def local_chat(data):
                                  dict(role='assistant', content=draft), dict(role='user', content=check)])
     revised = ''
     try:
+        revalidate()
         for part in generate(review_body):
             revised += part.get('text','')
             if time.monotonic()-last>2:
@@ -730,15 +837,9 @@ def _stream_model(body):
                 if item.get('done') is True:
                     if not content:
                         raise ValueError('模型未返回有效文本。')
-                    for field in ('eval_duration','load_duration','eval_count','prompt_eval_duration'):
-                        value=item.get(field,0)
-                        if type(value) is not int or not 0<=value<2**63:
-                            raise ValueError('本机模型计时数据无效。')
+                    timing=pulse.timing(item)
                     if item.get('done_reason') == 'length':
                         yield dict(text='\n（达到本轮长度限制，可说「请继续」。）')
-                    duration=item.get('eval_duration') or 0
-                    timing=dict(prefill=round(item.get('prompt_eval_duration',0)/1e6),generate=round(duration/1e6),load=round((item.get('load_duration') or 0)/1e6),
-                                rate=round((item.get('eval_count') or 0)*1e9/duration,1) if duration else 0)
                     yield dict(done=True,_timing=timing)
                     return
     except HTTPError as e:
@@ -768,6 +869,10 @@ def chat(data):
 
 
 def claude(data):
+    yield from _guard_notes(data,_claude)
+
+
+def _claude(data,revalidate):
     if not KEY:
         raise ValueError('请先在设置中连接 Claude。')
     model = data.get('model', MODELS[0])
@@ -790,6 +895,7 @@ def claude(data):
     content = [attachment(data['attachment'])] if data.get('attachment') else []
     content.append(dict(type='text', text=label(data['text'], 60000)))
     history.append(dict(role='user', content=content))
+    revalidate()
     body = dict(model=model, max_tokens=1800, stream=True, system=system, messages=history)
     tools = []
     policy=planner.screen(data.get('text',''))
@@ -958,7 +1064,7 @@ class Handler(BaseHTTPRequestHandler):
                     sizes={name:len(gesture_asset(name)) for name in sorted(GESTURE_ASSETS)}
                     return self.send(dict(ready=True,sizes=sizes))
                 except (ValueError,OSError):
-                    return self.send(dict(ready=False))
+                    return self.send(dict(ready=False,installed=(ROOT/'.local-ai/gestures').is_dir()))
             if self.path=='/speech':
                 return self.send(speech_bridge.request(d))
             if self.path=='/studio':
@@ -995,8 +1101,13 @@ class Handler(BaseHTTPRequestHandler):
                     report['top']=awareness.top_memory()
                 return self.send(report)
             if self.path=='/intent':
+                project=d.get('project','')
+                if d.get('op')=='form':
+                    return self.send(dict(ticket=deadlines.quote(d.get('item'),project,prior=d.get('prior'),operation=d.get('operation'))))
                 text=label(d.get('text'),4000)
-                intent=planner.contract(text,datetime.now().astimezone())
+                intent=planner.contract(text,datetime.fromtimestamp(time.time(),dispatch.KL))
+                if (p:=intent.get('preview')) and d.get('preview') is True:
+                    p['ticket']=deadlines.quote(p,project,p['proof'])
                 return self.send(intent)
             if self.path=='/agents':
                 if d.get('op')=='station':
@@ -1065,6 +1176,8 @@ class Handler(BaseHTTPRequestHandler):
                 op=d.get('op','status')
                 if op=='status':
                     return self.send(background.status())
+                if op=='pauseVoice':return self.send(background.pause_voice())
+                if op=='resumeVoice' and d.get('confirmed') is True:return self.send(background.pause_voice(False))
                 if op=='heartbeat':
                     return self.send(background.heartbeat(d.get('paused') is True))
                 if op=='configure' and d.get('confirmed') is True:
@@ -1108,9 +1221,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(table_summary(d.get('text')))
             if self.path == '/entries':
                 if d.get('op')=='reminder' and d.get('confirmed') is True and isinstance(d.get('item'),dict):
-                    if 'proof' in d:
-                        planner.verify(d['proof'],d['item'],datetime.now().astimezone())
-                    deadlines.reminder(d['item'],d.get('operation'),task=d.get('task'),position=d.get('position'))
+                    deadlines.commit_quote(d['item'],d.get('ticket'),d.get('project',''),
+                                           datetime.fromtimestamp(time.time(),dispatch.KL),d.get('task'),d.get('position'))
                     return self.send(entries())
                 return self.send(modify(d))
             if self.path == '/key':
@@ -1186,11 +1298,18 @@ def safe_mode():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
+    parser.add_argument('--gesture-package',type=Path,help='离线手势包预检，不启动服务')
+    parser.add_argument('--manifest-sha256')
+    parser.add_argument('--confirm-install',action='store_true')
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--no-browser', action='store_true')
     parser.add_argument('--command-window',action='store_true',help='Open the command view in a local browser app window')
     parser.add_argument('--safe-mode',action='store_true',help='check static assets and in-memory SQLite only, then exit')
     args = parser.parse_args()
+    if args.gesture_package or args.manifest_sha256 or args.confirm_install:
+        if not args.gesture_package or not args.manifest_sha256:parser.error('缺少资源包或独立可信校验值')
+        print(import_gestures(args.gesture_package,args.manifest_sha256,args.confirm_install))
+        raise SystemExit(0)
     if args.safe_mode:
         checks=safe_mode()
         print(json.dumps(checks))
