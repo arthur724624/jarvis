@@ -112,6 +112,7 @@ def claim_main():
 
 
 def reserve(amount,available):
+    if type(amount)!=int or type(available)!=int or not 0<=amount<=available:raise ResourceLimit('内存预约越界。')
     with gate:
         state=_active.get()
         if state:

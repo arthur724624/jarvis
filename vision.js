@@ -66,7 +66,7 @@ function draw(canvas,result,items,mirror=false){
   }
 }
 
-export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,camera,cameraOff,video,attach,analyze}){
+export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,camera,cameraOff,video,attach,analyze,constrained=()=>false}){
   let job=null,timer,expiry,tracking=[],next=0;
   const inspect=(op,image,language='en',signal)=>api('vision',{op,image,language,confirmed:true},signal);
   function stop(){
@@ -226,6 +226,10 @@ export function makeVision({$,node,button,dialog,close,api,toast,failure,screen,
     };
     async function sample(){
       if(job!==controller||paused||pending||!authorized())return;
+      if(constrained()){
+        label.textContent='独显余量不足，已暂缓分析，可手动停止采集';
+        timer=setTimeout(sample,2000);return;
+      }
       pending=true;
       const current=round;
       request=new AbortController();

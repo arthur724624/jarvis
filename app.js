@@ -120,8 +120,11 @@ function greeting(){
   return (h<6?'夜深了':h<12?'早上好':h<18?'下午好':'晚上好')+'，'+(voiceProfile().title||prefs.title)+'。';
 }
 const samples=[];
+let gpuPressure=false;
 function readings(data){
-  stats=data;powerMode(data.plugged);
+  stats=data;
+  gpuPressure=Number.isFinite(data.vramFree)&&data.vramFree<(gpuPressure?1024:640);
+  powerMode(data.plugged,gpuPressure);
   for(const key of ['cpu','ram','disk','gpu']){
     $(key).textContent=data[key]==null?'—':data[key]+'%';
     if(key!=='cpu'){
@@ -263,10 +266,20 @@ function edit(kind,e={},proposal=false){
     const correction=node('input');correction.placeholder='改口，例如 不是九点，改成九点半';
     correction.setAttribute('aria-label','更正提醒时间');
     $('edits').before(correction,button('更新预览',async()=>{
-      const match=correction.value.trim().match(/^(?:不是.+?[，, ]+)?改成((?:上午|下午|晚上|凌晨|中午)?[一二三四五六七八九十两\d]+点(?:半)?)$/);
+      const match=correction.value.trim().match(/^(?:不是.+?[，, ]+)?改成(半小时后|(?:上午|下午|晚上|凌晨|中午)?[一二三四五六七八九十两\d]+点(?:半)?)$/);
       if(!match)return toast('请提供明确的新时间。');
       const next=new Date($('due').value),original=new Date(e.due*1000);
       const h=match[1];
+      if(h==='半小时后'){
+        const form=$('editor');
+        try{
+          const intent=await api('intent',{text:h+'提醒我'+$('title').value,preview:true,prior:e.ticket,project:proposalScope});
+          if(intent.preview?.ticket&&form.isConnected&&work.project()===proposalScope)
+            edit('task',intent.preview,true);
+          else toast('请重新核对时间和事项。');
+        }catch{toast('旧预览失效或状态未知，请核对后重新预览。')}
+        return;
+      }
       const prefix=/^(?:上午|下午|晚上|凌晨|中午)/.test(h)?'':original.getHours()>=12?'下午':'上午';
       const day=next.getFullYear()+'年'+(next.getMonth()+1)+'月'+next.getDate()+'日';
       const updated=reminder(day+prefix+h+'提醒我'+$('title').value);
@@ -1284,6 +1297,7 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
       if(/^(?:工作状态|查看建议|分析内存占用|通勤建议|任务安排|今天怎么安排|安排今天的任务|任务试排)$/.test(cmd))return await work.insights();
       if(/^(?:请|帮我)?(?:查看|检查|打开|运行)?(?:电脑安全|安全检查|安全状态|安全报告|安全哨兵|security check)$/i.test(cmd))return await securityDialog();
       const intent=await api('intent',{text:cmd,preview:true,project:work.project()},signal);
+      if(/^改成半小时后[。.]?$/.test(cmd))return answer('你要修改哪条提醒？请先打开唯一的提醒预览，再更正时间。',false);
       if(intent.contract?.replacement)return answer('要修改哪一条提醒？请在对应提醒里核对时间。',false);
       signal.throwIfAborted();
       if(intent.code==='N'&&!intent.reference&&/^(?:课表|生成课表|timetable)$|(?:开发|制作|做|生成|创建|设计|build|create|generate).*(?:课表|时间表系统|timetable)/i.test(cmd))return await work.open(cmd);
@@ -1445,6 +1459,8 @@ const video=document.querySelector('video');
 function release(s){s?.getTracks().forEach(t=>t.stop())}
 function cameraOff(){
   eyes.stop();
+  if(frame)space.gesture(null);
+  gesturePaused=false;pending=false;
   camVersion++;shareGuard=null;release(stream);release(shareStream);shareStream=stream=null;video.srcObject=null;
   $('camera').hidden=true;frame?.remove();frame=null;clearInterval(frameTimer);
 }
@@ -1510,29 +1526,50 @@ async function camera(gestures,detect=false){
   frame=node('iframe');frame.sandbox='allow-scripts';frame.hidden=true;frame.src='gestures.html';document.body.append(frame);
   setTimeout(()=>{if(frame&&token===camVersion&&$('gesture').textContent==='加载手势模型…')$('gesture').textContent='手势模型未就绪'},20000);
 }
-let pending=false;
+let pending=false,gesturePaused=false;
 window.addEventListener('message',e=>{
   if(!frame||e.source!==frame.contentWindow||e.origin!=='null')return;
   const m=e.data;
   if(m.label==='模型加载失败'){cameraOff();toast('手势模型加载失败，摄像头已关闭。');return}
   if(m.ready){
     const source=frame;pending=false;
+    const pause=$('pauseFrame');
+    pause.hidden=false;pause.textContent='暂停';
+    pause.onclick=()=>{
+      if(source!==frame)return;
+      gesturePaused=!gesturePaused;
+      stream?.getVideoTracks().forEach(track=>{track.enabled=!gesturePaused});
+      pause.textContent=gesturePaused?'继续':'暂停';
+      $('capture').disabled=gesturePaused;
+      $('gesture').textContent=gesturePaused?'手势已暂停':'正在恢复手势';
+      space.gesture(null);
+      frame.contentWindow.postMessage('reset','*');
+    };
     clearInterval(frameTimer);
     frameTimer=setInterval(async()=>{
-      if(pending||video.readyState<2)return;
+      if(gesturePaused||pending||video.readyState<2)return;
+      if(gpuPressure){
+        if($('gesture').textContent!=='显存紧张，手势暂缓'){
+          $('gesture').textContent='显存紧张，手势暂缓';space.gesture(null);
+          source.contentWindow.postMessage('reset','*');
+        }
+        return;
+      }
       pending=true;
       try{
         const image=await createImageBitmap(video,{resizeWidth:400,resizeHeight:300});
         if(frame!==source)return image.close();
+        if(gesturePaused||gpuPressure){pending=false;return image.close()}
         frame.contentWindow.postMessage(image,'*',[image]);
       }catch{pending=false}
     },75);
   }
+  if(gesturePaused||gpuPressure){pending=false;return}
   if($('modal').classList.contains('wideSpace'))space.gesture(m.point);
   else if(['zoom','rotate','next'].includes(m.op)&&Number.isFinite(m.x)&&Number.isFinite(m.y))control(m.op,m.x,m.y);
   $('gesture').textContent=m.label||'手势就绪';pending=false;
 });
-const eyes=makeVision({$,node,button,dialog,close,api,toast,failure,screen,camera,cameraOff,video,attach,
+const eyes=makeVision({$,node,button,dialog,close,api,toast,failure,screen,camera,cameraOff,video,attach,constrained:()=>gpuPressure,
   analyze:(file,text)=>{if(busy)return toast('请等待当前任务结束。');close();if(file===attached)detach();return submit(text,{...file,isolated:true,vision:true})}});
 $('vision').onclick=$('eyeTile').onclick=()=>eyes.prompt('menu');
 $('analyzeFrame').onclick=()=>eyes.review(attached);

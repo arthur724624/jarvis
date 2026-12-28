@@ -28,8 +28,16 @@ try{
  await ask('电脑为什么这么慢？');
  await p.locator('#response').getByText(/没有结束任何进程/).waitFor();
  await btn('查看计时').click();
- await p.getByText('页面 GENESIS R24.5 · 服务 GENESIS R24.5',{exact:true}).waitFor();
+ await p.getByText('页面 GENESIS R24.6 · 服务 GENESIS R24.6',{exact:true}).waitFor();
  await p.getByText(/网页权限 · 麦克风/).waitFor();
+ await p.getByText('推理设备与实际驻留',{exact:true}).click();
+ await p.getByText(/该模型显存驻留/).waitFor();
+ await p.getByLabel('推理设备',{exact:true}).selectOption('cpu');
+ await btn('保存到下次启动').click();
+ await p.getByText(/下次启动 仅 CPU/).waitFor();
+ await p.getByLabel('推理设备',{exact:true}).selectOption('legacy');
+ await btn('保存到下次启动').click();
+ await p.getByText(/下次启动 沿用原策略/).waitFor();
  await p.click('#close');
  await p.click('#library');
  for(const [name,data] of [['slides.pptx',await readFile('slides.pptx')],['rubric.txt','旧版本 50'],
@@ -44,6 +52,7 @@ try{
  const field=name=>p.locator('#courseCard [name='+name+']');
  await field('project').fill('UTAR A');
  assert.equal(await field('due').inputValue(),'2026-12-29T14:00');
+ await field('writerMode').selectOption('4b');await field('reviewMode').selectOption('2b');
  await field('source0').selectOption('1');await field('source1').selectOption('3');
  await btn('检查所选版本').click();
  await btn('另存为 Markdown').waitFor();
@@ -78,6 +87,7 @@ try{
  await p.locator('#courseCard h3').filter({hasText:/v3/}).waitFor();
  assert.equal(await field('due').inputValue(),'2026-12-29T15:00');
  assert.equal(await field('minutes').inputValue(),'4');
+ assert.equal(await field('writerMode').inputValue(),'4b');assert.equal(await field('reviewMode').inputValue(),'2b');
  await btn('只发布彩排待办').click();
  await p.locator('#courseCard').getByText(/已读回/).waitFor();
  await btn('核对回执').click();
@@ -106,6 +116,8 @@ try{
  await p.click('#close');
  const count=(await entries()).length;
  assert.equal(count,1);
+ const extra=JSON.parse(await readFile(new URL('../time246.json',import.meta.url)));
+ cases.push(...extra);
  for(const c of cases.filter(c=>c.now.startsWith('2026'))){
    const r=await (await post('intent',{text:c.text,preview:true})).json();
    assert.equal(r.preview?.due??null,c.expected_due?Date.parse(c.expected_due)/1000:null,c.id);
@@ -117,7 +129,7 @@ try{
    assert.equal(await p.locator('#editor').count(),0);
  }
  assert.equal((await entries()).length,count);
- for(const i of [2,7,10]){
+ for(const i of [2,7,10,cases.indexOf(extra[0]),cases.indexOf(extra[1])]){
    const c=cases[i];
    await ask(c.text);
    await p.waitForSelector('#editor');
@@ -131,14 +143,76 @@ try{
    for(const tamper of [{ticket:undefined},{project:'other'},{item:{...payload.item,effort:12}},{item:{...payload.item,due:payload.item.due+1}}])
      assert((await post('entries',{...payload,...tamper})).status()>=400);
  }
- assert.equal((await entries()).length,count+3);
+ assert.equal((await entries()).length,count+5);
  await ask('明天上午九点提醒我开会');
  await p.getByLabel('更正提醒时间').fill('不是九点，改成九点半');
  await btn('更新预览').click();
  await p.waitForFunction(()=>document.querySelector('#due')?.value.startsWith('2026-12-29T09:30'));
+ await p.getByLabel('更正提醒时间').fill('改成半小时后');
+ await btn('更新预览').click();
+ await p.waitForFunction(()=>document.querySelector('#due')?.value.startsWith('2026-12-28T20:30'));
  await p.click('#close');
- assert.equal((await entries()).length,count+3);
- console.log('HTTP preview and 3-language readback OK');
+ assert.equal((await entries()).length,count+5);
+ console.log('HTTP preview and 3-language readback OK',cases.filter(c=>c.now.startsWith('2026')).length);
+ // Exercise the real page with synthetic audio and video endpoints. No media permission.
+ const bench=await browser.newPage({permissions:[]});
+ bench.setDefaultTimeout(6000);
+ bench.on('pageerror',e=>errors.push(e.message));
+ await bench.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+ await bench.addInitScript(()=>{
+   if(window!==top)return;
+   window.playing=false;
+   Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class {constructor(line){this.text=line}}});
+   Object.defineProperty(window,'speechSynthesis',{value:{
+     addEventListener(){},getVoices:()=>[{name:'local-test',lang:'zh-CN',localService:true}],
+     speak(u){window.playing=true;u.onstart?.()},cancel(){window.playing=false}
+   }});
+   navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('fixture','NotAllowedError')};
+   localStorage.setItem('jarvis.preferences',JSON.stringify({sound:true}));
+ });
+ await bench.goto(url+'#command');
+ await bench.waitForFunction(()=>!!document.querySelector('#displayMode').onchange);
+ const times=[];
+ for(let i=0;i<30;i++){
+   await bench.fill('#message','现在几点');
+   await bench.press('#message','Enter');
+   await bench.waitForFunction(()=>window.playing);
+   times.push(await bench.evaluate(()=>{
+     const start=performance.now();
+     document.querySelector('#stop').click();
+     if(window.playing)throw Error('Playback not interrupted');
+     return performance.now()-start;
+   }));
+ }
+ const p95=times.sort((a,b)=>a-b)[28];
+ console.log('synthetic software stop n=30 p95_ms',p95);assert(p95<=150);
+ await bench.click('#vision');
+ await bench.getByRole('button',{name:/打开摄像头预览/}).click();
+ await bench.waitForFunction(()=>document.querySelector('#notice').innerText.includes('未授权'));
+ assert(await bench.locator('#camera').isHidden());
+ await bench.evaluate(()=>{
+   navigator.mediaDevices.getUserMedia=async()=>{
+     const c=document.createElement('canvas');c.width=160;c.height=90;
+     c.getContext('2d').fillRect(0,0,80,60);
+     window.fakeVideo=c.captureStream(10);
+     return window.fakeVideo;
+   };
+ });
+ await bench.route('**/gesture-assets',r=>r.fulfill({json:{ready:true}}));
+ await bench.route('**/gestures.js',r=>r.fulfill({contentType:'text/javascript',body:
+   "onmessage=e=>{if(e.data instanceof ImageBitmap){e.data.close();parent.postMessage({label:'frame',point:null},'*')}};parent.postMessage({ready:true},'*')"}));
+ await bench.click('#vision');
+ await bench.getByRole('button',{name:/开启摄像头与手势/}).click();
+ await bench.waitForFunction(()=>document.querySelector('#gesture').textContent==='frame');
+ await bench.click('#pauseFrame');
+ assert.equal(await bench.evaluate(()=>fakeVideo.getTracks()[0].enabled),false);
+ await bench.click('#pauseFrame');
+ await bench.waitForFunction(()=>document.querySelector('#gesture').textContent==='frame');
+ await bench.click('#closeCam');
+ assert.equal(await bench.evaluate(()=>fakeVideo.getTracks()[0].readyState),'ended');
+ assert.equal(await bench.locator('iframe[src="gestures.html"]').count(),0);
+ await bench.close();
+ console.log('synthetic camera denial, pause, resume and teardown OK');
  const coverage=(await p.coverage.stopJSCoverage()).filter(x=>x.url.startsWith(url)&&x.url.endsWith('.js'));
  for(const match of [()=>true,x=>x.url.endsWith('/studio.js')]){
    const group=coverage.filter(match);
@@ -153,6 +227,6 @@ try{
    }
    assert(used>0&&used<=total);console.log('V8 covered character ranges',group.length,used,total);
  }
- assert.deepEqual(writes,['reminder','reminder','reminder']);assert.deepEqual(errors,[]);
+ assert.deepEqual(writes,Array(5).fill('reminder'));assert.deepEqual(errors,[]);
  console.log('Studio UI, source versions, revision, Markdown readback, receipt OK',external.length,'external requests blocked');
 }finally{await browser.close()}

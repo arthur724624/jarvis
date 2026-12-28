@@ -20,7 +20,7 @@ voice='--voice' in sys.argv
 if voice:
     modules=['voice_worker','local_speech','duplex']
 else:
-    modules.extend(['availability','studio','advice'])
+    modules.extend(['availability','studio','advice','engine246'])
 paths={str(ROOT/(m+'.py')):m for m in modules}
 
 def lines(code):
@@ -63,7 +63,7 @@ def measure():
             print('Uncovered',name,','.join(map(str,sorted(source-covered[name]))))
     print('Approx. monitored lines:',count,'/',total,round(count*100/total,2),'%')
     if not voice:
-        extra=('availability','studio','advice')
+        extra=('availability','studio','advice','engine246')
         old=count-sum(len(covered[k]&totals[k]) for k in extra)
         base=total-sum(len(totals[k]) for k in extra)
         n=sum(len(covered[k]&totals[k]) for k in extra[1:])

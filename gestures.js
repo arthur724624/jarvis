@@ -14,14 +14,25 @@
   };
   try{
     const {FilesetResolver,HandLandmarker}=await import(cdn+'/vision_bundle.mjs');
-    const vision=await FilesetResolver.forVisionTasks(cdn+'/wasm');
-    const detector=await HandLandmarker.createFromOptions(vision,{
+    const fallback={wasmLoaderPath:cdn+'/wasm/vision_wasm_nosimd_internal.js',
+      wasmBinaryPath:cdn+'/wasm/vision_wasm_nosimd_internal.wasm'};
+    const vision=location.hash==='#nosimd'?fallback:await FilesetResolver.forVisionTasks(cdn+'/wasm');
+    const create=files=>HandLandmarker.createFromOptions(files,{
       baseOptions:{modelAssetPath:cdn+'/hand_landmarker.task'},
       runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.6,minHandPresenceConfidence:.6,minTrackingConfidence:.6
     });
+    let detector;
+    try{detector=await create(vision)}
+    catch(error){
+      if(vision.wasmBinaryPath===fallback.wasmBinaryPath)throw error;
+      detector=await create(fallback);
+    }
+    addEventListener('pagehide',()=>{window.onmessage=null;detector.close()},{once:true});
     let start=0,grab=null,zoom=0;
     window.onmessage=e=>{
-      if(e.source!==parent||!(e.data instanceof ImageBitmap))return;
+      if(e.source!==parent)return;
+      if(e.data==='reset'){previous=grab=point=null;held=false;zoom=start=0;return}
+      if(!(e.data instanceof ImageBitmap))return;
       point=null;
       try{
         const now=performance.now(),result=detector.detectForVideo(e.data,now),hands=result.landmarks.map(analyze);

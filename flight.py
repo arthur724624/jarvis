@@ -59,7 +59,7 @@ def route(mode):
     if mode not in ['auto',*choices]:
         raise ValueError('未知规划模式。')
     names=local_ai.installed() or set()
-    ceiling=local_ai.MODEL if mode=='fast' or names.intersection(models)=={local_ai.MODEL} else local_ai.choose()
+    ceiling=local_ai.MODEL if mode=='fast' or names.intersection(models)=={local_ai.MODEL} else (local_ai.choose(expert=True) if mode=='expert' else local_ai.choose())
     if ceiling not in models:
         raise ValueError('当前无法确认本地模型容量，请释放内存并检查服务。')
     constrained=mode=='auto' and ceiling==models[2] and pulse.constrained(ceiling)
@@ -197,19 +197,22 @@ def design(goal,review=None,mode='auto',evidence=None,*,correction=False):
         chunks=[]
         done=False
         request_id=format(time.monotonic_ns(),'x')
-        with pulse.slot(model) as delay,local_ai.infer(body,timeout=110) as res:
-            queue=pulse.queued_ms(delay)
-            for raw in res:
-                pulse.check()
-                packet=json.loads(raw)
-                if packet['model']!=model or time.monotonic()-start>110:
-                    raise ValueError
-                piece=packet['message']['content']
-                if not isinstance(piece,str):raise ValueError
-                if piece.strip() and first is None:
-                    first=round((time.monotonic()-start)*1000)
-                chunks.append(piece)
-                done=packet.get('done') is True
+        with pulse.slot(model) as delay:
+            with local_ai.infer(body,timeout=110) as res:
+                queue=pulse.queued_ms(delay)
+                for raw in res:
+                    pulse.check()
+                    packet=json.loads(raw)
+                    if packet['model']!=model or time.monotonic()-start>110:
+                        raise ValueError
+                    piece=packet['message']['content']
+                    if not isinstance(piece,str):raise ValueError
+                    if piece.strip() and first is None:
+                        first=round((time.monotonic()-start)*1000)
+                    chunks.append(piece)
+                    done=packet.get('done') is True
+            if done and not packet.get('error'):
+                local_ai.release_after_stage(model)
         if not done:
             raise ValueError
         data=json.loads(''.join(chunks))

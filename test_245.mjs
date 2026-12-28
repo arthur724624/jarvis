@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {reminder} from './commands.js';
 process.env.TZ='Asia/Kuala_Lumpur';
 const cases=JSON.parse(readFileSync(new URL('./time245.json',import.meta.url)));
+cases.push(...JSON.parse(readFileSync(new URL('./time246.json',import.meta.url))));
 for(const c of cases){
  const r=reminder(c.text,new Date(c.now));
  assert.equal(r?.due??null,c.expected_due?Date.parse(c.expected_due)/1000:null,c.id);

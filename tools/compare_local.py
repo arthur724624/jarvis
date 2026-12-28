@@ -1,9 +1,11 @@
-"""Optional local extraction experiment. No user prompts, tools, GPU or downloads."""
+"""Optional local extraction experiment. No user prompts, tool actions or downloads."""
 from pathlib import Path
 import json, os, socket, subprocess, sys, tempfile, time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import local_ai as ai
-import pulse
+import pulse, engine246
+from contextlib import contextmanager
+from unittest.mock import patch
 import argparse, http.client, re, threading
 from collections import deque
 from urllib.error import HTTPError, URLError
@@ -164,12 +166,14 @@ def sample(model,role,query,detail=None,cancel=None,timeout=55):
                 if row.get('error'): return result('STREAM_ERROR')
                 if row['model']!=model: return result('WRONG_MODEL')
                 piece=row['message']['content']
-                if piece and first is None:
+                if piece.strip() and first is None:
                     first=round(time.monotonic()-start,3)
                 content+=piece
                 if row.get('done') is True: break
             if row is None: return result('EMPTY')
             if not row.get('done'): return result('DISCONNECT' if getattr(response,'length',0) else 'NO_DONE')
+            detail['timing']=pulse.timing(row)
+            if pulse._active.get() is not None:pulse._active.get()['benchmarkTiming']=detail['timing']
             detail['phase']='parse'
             value=json.loads(content)['minutes']
             return result(value if type(value)==int else 'SCHEMA')
@@ -192,8 +196,12 @@ def profile_extraction(child, model, windows=3):
             if time.monotonic()>due+5: continue
             time.sleep(max(0,due-time.monotonic()))
             query,expected=cases[i%len(cases)]
-            with pulse.slot(model,lane='main'):
-                value,first,_=sample(model,'Planner.' if i%2==0 else 'Independent verifier.',query)
+            details={}
+            with pulse.slot(model,lane='main') as queue:
+                value,first,total=sample(model,'Planner.' if i%2==0 else 'Independent verifier.',query)
+                details['timing']=pulse._active.get().get('benchmarkTiming',{})
+            print(json.dumps(dict(stage='hot',window=window+1,first=first,total=total,queue=queue,
+                                  correct=value==expected,**details)),flush=True)
             if type(value)!=int or first is None:
                 print('profile interrupted',window+1,i+1,value,flush=True)
                 return 2 if value=='RESOURCE_BLOCKED' else 1
@@ -215,7 +223,7 @@ def profile_extraction(child, model, windows=3):
     return int(wrong>0)
 
 
-def studio_probe(child,model,home,sufficient=False):
+def studio_probe(child,model,home,sufficient=False,split=False):
     """An independent local worker, synthetic slides and no publishing."""
     from unittest.mock import patch
     import sqlite3
@@ -223,9 +231,10 @@ def studio_probe(child,model,home,sufficient=False):
     from test_genesis1524 import fixture
     if sufficient:from test_245 import sufficient as fixture
     actual=ai.installed
+    reviewer=(ai.MODEL if model==ai.DEEP_MODEL else ai.DEEP_MODEL) if split else model
     def installed():
         if child.poll() is not None:return set()
-        return {model}.intersection(actual() or ())
+        return {model,reviewer}.intersection(actual() or ())
     def check():
         if model not in installed():raise ValueError('probe unavailable')
     try:
@@ -233,14 +242,26 @@ def studio_probe(child,model,home,sufficient=False):
             sqlite3.connect(server.DB).close()
             server.setup()
             due=int(time.time()//60+720)*60
-            data=studio.handle(server.connect,dict(fixture(),due=due))
+            options={'writerMode':model[-2:],'reviewMode':reviewer[-2:]} if split else {}
+            data=studio.handle(server.connect,dict(fixture(),due=due,**options))
+            print(json.dumps(dict(stage='source',versions=[f['version'] for f in data['refs']],target=data['report']['target'],
+                                 available=data['report']['words'])),flush=True)
             params={k:data[k] for k in ('id','ticket','project')}
             complete=True
+            last=None
             for stage in ('audit','draft','compare'):
+                target=model if stage=='draft' else reviewer
+                if last and target!=last:
+                    if child.poll() is not None or unload(last)!='OK':return 2
+                    time.sleep(2)
+                last=target
                 print('before',stage,snapshot(child),flush=True)
                 result=studio.enrich(server.connect,dict(params,confirmed=True,stage=stage))
-                if result['model']!=model:return 1
+                if result['model']!=target:return 1
                 reply=result['content']
+                print(json.dumps(dict(stage='studio',step=stage,model=result['model'],ms=result['ms'],pages=len(reply) if stage!='audit' else None,
+                                      words=result.get('words') if stage=='draft' else None,
+                                      matches=sum(v=='可核对原文' for v in reply.values()) if stage=='compare' else None)),flush=True)
                 if stage=='audit':
                     print('review',result['ms'],'ms',reply,flush=True)
                     hit='3' in reply['basis'] and any(k in reply['finding'].lower() for k in ('来源','引用','source'))
@@ -283,7 +304,7 @@ def course_probe(child,model,home):
     source=flight.handle(connect,dict(op='source',source=sid))
     if not any('页码' in q['body'] and q['location'] for q in source['quotes']):
         return 1
-    args=dict(confirmed=True,mode='fast',goal='按照评分表准备课程实验汇报',source=sid,version=source['version'])
+    args=dict(confirmed=True,mode='fast' if model==ai.MODEL else 'deep',goal='按照评分表准备课程实验汇报',source=sid,version=source['version'])
     try:
         with patch.object(ai,'start',require_child):
             plan=flight.handle(connect,dict(op='design',**args))
@@ -331,7 +352,7 @@ def experiment(child,args,events,service_home=None):
             print('startup PROCESS_EXIT')
             return 1
         names=ai.installed()
-        if names is not None: break
+        if names is not None and (not args.model or args.model in names or _==14):break
         time.sleep(.25)
     else:
         print('startup NOT_READY')
@@ -349,12 +370,20 @@ def experiment(child,args,events,service_home=None):
         try: ram=ai.resources()[0]
         except Exception: ram=0
         if model not in names or ram<need:
-            print('BLOCKED',model,ram,need,flush=True)
+            print('BLOCKED',model,ram,need,'MISSING_OR_INACCESSIBLE' if model not in names else 'LOW_RAM',flush=True)
+            if model not in names and args.diagnostic:print('access',probe_access(model,service_home),flush=True)
             blocked+=1
             continue
         if getattr(args,'course',False) or getattr(args,'studio',False):
-            code=studio_probe(child,model,service_home,args.sufficient) if args.studio else course_probe(child,model,service_home)
-            released=unload(model)
+            split=getattr(args,'split_review',False)
+            code=studio_probe(child,model,service_home,args.sufficient,split) if args.studio else course_probe(child,model,service_home)
+            if child.poll() is not None:return 2
+            if split:
+                with ai.endpoint('/api/ps',timeout=2) as response:
+                    live=[m.get('name') for m in json.load(response)['models']]
+                if any(m not in (ai.MODEL,ai.DEEP_MODEL) for m in live):return 2
+                released='OK' if all(unload(m)=='OK' for m in live) else 'UNCONFIRMED'
+            else:released=unload(model)
             print('unload',released,flush=True)
             return code if released=='OK' else 1
         if args.warm:
@@ -375,7 +404,7 @@ def experiment(child,args,events,service_home=None):
                 queue=0
                 if args.managed:
                     with pulse.slot(model,lane='main') as queue:
-                        value,first,elapsed=sample(model,role,query,detail)
+                        value,first,elapsed=sample(model,role,query,detail,timeout=args.cold_limit if index==1 else 55)
                 else:
                     value,first,elapsed=sample(model,role,query,detail)
                 found.append(value)
@@ -422,26 +451,98 @@ def experiment(child,args,events,service_home=None):
     return exit_status(completed,failures,blocked)
 
 
+def backend_env(mode,env,source):
+    for key in ('CUDA_VISIBLE_DEVICES','NVIDIA_VISIBLE_DEVICES','GPU_DEVICE_ORDINAL','HIP_VISIBLE_DEVICES','ROCR_VISIBLE_DEVICES'):
+        if key in source:env[key]=source[key]
+    if mode=='cpu':env['CUDA_VISIBLE_DEVICES']='-1'
+
+
+def measured(child,args,events,home):
+    original=ai.infer
+    seen=[]
+    @contextmanager
+    def observe(body,timeout):
+        if child.poll() is not None:raise OSError('probe stopped')
+        model=body['model']
+        if model!=args.model and not (getattr(args,'split_review',False) and model in (ai.MODEL,ai.DEEP_MODEL)):
+            raise ValueError('unexpected model')
+        with ai.endpoint('/api/tags',timeout=2) as tags:
+            entry=next((m for m in json.load(tags)['models'] if m.get('name')==model),{})
+        digest=entry.get('digest')
+        if not digest:raise ValueError('unverified model')
+        stop=threading.Event()
+        reads=[]
+        def check():
+            return engine246.owned(ai._client,ai.BASE,child,model,digest)
+        def watch():
+            while not stop.wait(.4):
+                reads.append((check(),engine246.memory()[1]))
+        sampler=threading.Thread(target=watch,daemon=True)
+        sampler.start()
+        try:
+            with original(body,timeout) as response:yield response
+        finally:
+            stop.set()
+            sampler.join(2)
+            state=check()
+            paths={r['path'] for r,_ in reads}
+            seen.append(state['path'])
+            print(json.dumps(dict(stage='residency',requested=args.backend,digest=digest,
+                during=sorted(paths),n=len(reads),ramMin=min((n for _,n in reads if n),default=None),
+                contextRequest=body.get('options',{}).get('num_ctx'),**state)),flush=True)
+    with patch.object(ai,'infer',observe),patch.object(ai,'_process',child):
+        code=experiment(child,args,events,home)
+    allowed={'cpu':{'cpu'},'gpu':{'gpu','mixed'},'auto':{'cpu','gpu','mixed'}}
+    if not seen or set(seen)-allowed[args.backend]:
+        print('BACKEND_UNVERIFIED',args.backend,sorted(set(seen)),flush=True)
+        return 2
+    print('BACKEND_VERIFIED',args.backend,sorted(set(seen)),flush=True)
+    return code
+
+
+@contextmanager
+def managed_home():
+    """A Windows runner may release its current directory after the server exits."""
+    home=tempfile.TemporaryDirectory(prefix='jarvis-compare-')
+    try:
+        yield home.name
+    finally:
+        for delay in (0,.25,.75,1.5,3,5):
+            time.sleep(delay)
+            try:
+                home.cleanup()
+                break
+            except PermissionError as exc:
+                if getattr(exc,'winerror',None)!=32 or delay==5:raise
+
+
 def run():
     parser=argparse.ArgumentParser()
+    parser.add_argument('--cold-limit',type=int,choices=[55,180],default=55,help='Bound only the first extraction, seconds')
+    parser.add_argument('--backend',choices=('cpu','gpu','auto'),help='Managed comparison only. Default CPU, gpu requires residency evidence.')
     choice=parser.add_mutually_exclusive_group()
     for key,model in zip(('fast','deep','expert'),BUDGET):
         choice.add_argument('--'+key,dest='model',action='store_const',const=model)
     for flag in ('diagnostic','warm','single','keep','managed','rules'):
         parser.add_argument('--'+flag,action='store_true')
+    parser.add_argument('--fresh',action='store_true',help='Separate four-case extraction set')
     parser.add_argument('--held',action='store_true',help='Separate variant probes, no tuning or writes')
-    parser.add_argument('--profile',action='store_true',help='After the normal cases run 3 x 60 s CPU samples, requires --fast --managed')
+    parser.add_argument('--profile',action='store_true',help='After the normal cases run 3 x 60 s samples, requires --fast --managed')
     parser.add_argument('--windows',type=int,choices=(1,2,3),help='Number of 60 second profile windows, default 3')
     parser.add_argument('--from-case',type=int,choices=range(1,len(cases)+1),default=1,
                         help='Resume the fixed extraction set at a blocked case (one-based). Partial results only.')
-    parser.add_argument('--course',action='store_true',help='Local 2B sample rubric only, requires --fast --managed')
+    parser.add_argument('--course',action='store_true',help='Local sample rubric, --fast or --deep with --managed')
+    parser.add_argument('--split-review',action='store_true',help='Use the other installed model for audit/compare, with --studio')
     parser.add_argument('--sufficient',action='store_true',help='Use evidence-rich slide deck with --studio')
     parser.add_argument('--studio',action='store_true',help='Local sample slides and evidence review, requires --fast or --deep with --managed')
     args=parser.parse_args()
+    if args.backend and (not args.managed or args.rules):parser.error('--backend requires --managed inference')
+    args.backend=args.backend or 'cpu'
+    if args.split_review and not args.studio:parser.error('--split-review requires --studio')
     if args.sufficient and not args.studio:parser.error('--sufficient requires --studio')
     if args.studio and args.course:parser.error('select one course experiment')
-    if (args.course or args.studio) and (not args.managed or args.model not in ((ai.MODEL,ai.DEEP_MODEL) if args.studio else (ai.MODEL,)) or args.rules or args.profile or args.keep or args.from_case!=1):
-        parser.error('--course requires --fast, --studio requires --fast or --deep. Both require --managed only')
+    if (args.course or args.studio) and (not args.managed or args.model not in ((ai.MODEL,ai.DEEP_MODEL)) or args.rules or args.profile or args.keep or args.from_case!=1):
+        parser.error('--course and --studio require --fast or --deep. Both require --managed only')
     if args.from_case!=1 and (not args.managed or args.profile or args.rules):
         parser.error('--from-case requires --managed, without --profile or --rules')
     if args.windows and not args.profile:
@@ -449,6 +550,12 @@ def run():
     args.windows=args.windows or 3
     if args.profile and (not args.managed or args.model!=ai.MODEL or args.rules or args.single or args.keep):
         parser.error('profiling requires --fast --managed without --rules, --single or --keep')
+    if args.fresh:
+        if not args.managed or args.studio or args.course or args.held or args.from_case!=1:parser.error('fresh requires managed extraction only')
+        cases[:]=[('Ingatkan saya dalam empat jam suku untuk semak kelas.',255),
+                  ('Remind me in five and a half hours to check my draft.',330),
+                  ('两小时二十分后提醒我提交报告',140),
+                  ('Remind me in 43 minutes to 打印 nota.',43)]
     if args.held:
         if not args.managed or args.studio or args.course or args.from_case!=1:
             parser.error('--held requires managed extraction only')
@@ -464,7 +571,10 @@ def run():
         return int(answers!=[v for _,v in cases])
     if args.managed and not args.model:
         parser.error('--managed requires one model')
-    os.environ.pop('JARVIS_GPU',None)
+    if not args.managed:parser.error('Inference requires --managed')
+    if args.backend=='gpu' and engine246.gpu().get('freeMiB',0)<1024:
+        print('BLOCKED GPU unavailable or low VRAM')
+        return 2
     if not ai.EXE.is_file():
         print('BLOCKED missing runtime')
         return 2
@@ -472,11 +582,20 @@ def run():
         s.bind(('127.0.0.1',0))
         host='127.0.0.1:'+str(s.getsockname()[1])
     original=ai.BASE
-    with tempfile.TemporaryDirectory() as tmp:
-        env={k:v for k,v in os.environ.items() if k.upper() in ('PATH','SYSTEMROOT','WINDIR','COMSPEC','NUMBER_OF_PROCESSORS')}
+    with managed_home() as tmp:
+        env={k:v for k,v in os.environ.items() if k.upper() in ('PATH','SYSTEMROOT','WINDIR','COMSPEC','NUMBER_OF_PROCESSORS','PROGRAMFILES','PROGRAMW6432')}
         env.update(OLLAMA_HOST=host,OLLAMA_MODELS=str(ai.HOME/'models'),OLLAMA_NO_CLOUD='1',
-                   OLLAMA_NUM_PARALLEL='1',OLLAMA_MAX_LOADED_MODELS='1',CUDA_VISIBLE_DEVICES='-1',
+                   OLLAMA_NUM_PARALLEL='1',OLLAMA_MAX_LOADED_MODELS='1',CUDA_CACHE_PATH=tmp,
                    HOME=tmp,USERPROFILE=tmp,TEMP=tmp,TMP=tmp)
+        backend_env(args.backend,env,os.environ)
+        env.update(LOCALAPPDATA=tmp,APPDATA=tmp)
+        # Optional shared driver cache only inside a dedicated temporary benchmark session.
+        if os.environ.get('GENESIS_BENCH_SESSION'):
+            cache=Path(os.environ['GENESIS_BENCH_SESSION']).absolute()
+            if (cache.parent!=Path(tempfile.gettempdir()).resolve() or cache.resolve()!=cache
+                    or not re.fullmatch('genesis-cuda-[a-z0-9_]+',cache.name) or not cache.is_dir()):
+                parser.error('invalid temporary session')
+            env['CUDA_CACHE_PATH']=str(cache)
         with subprocess.Popen([str(ai.EXE),'serve'],env=env,cwd=tmp,stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as child:
             ai.BASE='http://'+host
@@ -484,13 +603,15 @@ def run():
             reader=threading.Thread(target=drain,args=(child.stdout,events),daemon=True)
             reader.start()
             try:
-                return experiment(child,args,events,Path(tmp))
+                return measured(child,args,events,Path(tmp))
             finally:
                 ai.BASE=original
                 if child.poll() is None:
                     child.terminate()
                     try: child.wait(8)
-                    except subprocess.TimeoutExpired: child.kill()
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait(3)
                 reader.join(2)
 
 

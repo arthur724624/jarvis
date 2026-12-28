@@ -41,6 +41,44 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
       (client&&data.build===client?'':' · 请先核对旧窗口与服务，再重启并刷新'));
     const permissions=node('small','正在核对浏览器权限…');
     panel.append(build,permissions);
+    const devices=node('details'),status=node('p'),choice=node('select');
+    const modes={legacy:'沿用原策略',cpu:'仅 CPU',auto:'自动加速',gpu:'GPU 优先'};
+    choice.setAttribute('aria-label','推理设备');
+    for(const [key,name] of Object.entries(modes))choice.add(new Option(name,key));
+    let sample=0;
+    const refresh=async()=>{
+      const id=++sample;
+      status.textContent='正在读取本机硬件…';
+      try{
+        const d=await api('pulse',{op:'device'});
+        if(id!==sample||!devices.isConnected)return;
+        const gpu=d.gpu||{},path={cpu:'CPU',gpu:'全部 GPU 驻留',mixed:'CPU + GPU 混合',idle:'空闲',
+          offline:'服务未连接',unavailable:'读取失败',stale:'已过期','not-loaded':'模型已卸载'};
+        choice.value=d.pending;
+        status.textContent=[
+          new Date(d.at*1000).toLocaleTimeString()+' · 当前 '+modes[d.mode]+' · 下次启动 '+modes[d.pending],
+          (d.service==='accelerator'?'加速服务':d.service==='main'?'主服务':'尚无服务请求')+' · '+(path[d.path]||'未知')+
+          (d.model?' · '+d.model+' · '+(d.quant||'未知')+' · 上下文 '+(d.context??'未知'):''),
+          '上次请求 '+(d.role||'角色未知')+' · '+(d.lastModel||'—')+' · Ollama '+(d.version||'未知'),
+          '可用内存 '+(d.freeMiB??'未知')+' / '+(d.totalMiB??'未知')+' MiB',
+          (gpu.name||gpu.reason||'独显未知')+' · 已用 '+(gpu.usedMiB??'未知')+' / '+(gpu.totalMiB??'未知')+' MiB',
+          '该模型显存驻留 '+(d.vramBytes==null?'未知':Math.round(d.vramBytes/1048576)+' MiB'),
+          '推理中 '+d.active+' · 排队 '+d.queued,
+          '最近一次计时 '+(d.generation.model||'—')+' · 首字 '+ms(d.generation.first)+' · '+(d.generation.rate??'—')+' tok/s',
+          '最近暂缓或降级 '+(d.reason||'无记录')].join(' · ');
+        setTimeout(()=>{if(id===sample&&status.isConnected)status.textContent='采样已过期，请刷新。'},30000);
+      }catch{if(id===sample)status.textContent='无法读取，请核对本机服务版本。'}
+    };
+    const apply=button('保存到下次启动',async()=>{
+      const selected=choice.value;
+      if(!confirm('下次启动使用「'+modes[selected]+'」？自动与 GPU 优先在余量不足时可使用 CPU。当前推理 '+data.active+'，排队 '+data.queued+'。本次不重启，请先核对任务。'))return;
+      try{await api('pulse',{op:'compute',mode:selected,confirmed:true});await refresh()}
+      catch{status.textContent='保存状态未知，请刷新核对。'}
+    });
+    devices.append(node('summary','推理设备与实际驻留'),status,choice,button('刷新设备',refresh),apply,
+      node('small','模型驻留取自上一次请求的服务。整机显存包含其他应用。切换设置后需手动退出本机服务再启动。'));
+    devices.ontoggle=()=>{if(devices.open)refresh()};
+    panel.append(devices);
     async function readAccess(name){
       try{
         const {state}=await navigator.permissions.query({name});

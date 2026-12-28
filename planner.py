@@ -304,7 +304,8 @@ def spoken_hours(text):
     match=prefix or front
     if not match or re.search(r'\b(?:actually|instead|cancel|jangan|rather|not)\b|改成|取消',s):
         return None
-    duration=match[1]
+    duration=match[1].rstrip('，,')
+    if duration in ('setengah jam','suku jam'):return {'setengah jam':30,'suku jam':15}[duration]
     words='zero one two three four five six seven eight nine ten eleven twelve'.split()
     values=dict(zip(words,range(len(words))))
     values.update(zip('satu dua tiga empat lima enam tujuh lapan sembilan sepuluh'.split(),range(1,11)))
@@ -372,7 +373,7 @@ def explicit_time(text,now,title=''):
     if re.search(r'晚一点|早一点|迟一点|晚点|早点|稍后|一会儿?|等会|过会|左右|大概|差不多',s):
         return None
     try:
-        match=CLOCK.fullmatch(s)
+        match=CLOCK.fullmatch(re.sub('^今晚','今天晚上',s))
         if match:
             return _clock_time(match,now)
         duration=_duration(re.sub(r'(?:以后|之后|后)$','',s))
@@ -527,7 +528,7 @@ def contract(text,now):
         preview=word_reminder(text,now)
         match=re.fullmatch(r'(?:.+?提醒我\s*|(?:please )?remind me in \d+ (?:seconds?|minutes?|hours?|days?) (?:to )?)(.{1,150})',text,re.I)
         if not preview and match and match[1].strip().lower() not in ('','to','untuk') and (due:=explicit_time(text,now)):
-            preview=dict(tool='reminder',title=match[1].strip(),due=due)
+            if value:=match[1].strip().rstrip('。.').strip():preview=dict(tool='reminder',title=value,due=due)
     title=(preview or {}).get('title')
     due=(preview or {}).get('due')
     correction=re.search(r'改成|改为|instead|actually|tukar',text,re.I)

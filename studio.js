@@ -43,6 +43,15 @@ export function courseDesk({$,api,dialog,node,button,answer,toast,refresh,projec
     const date=field('due','汇报时间 · 本地','datetime-local',prior?.date);
     const duration=field('minutes','讲稿目标 · 分钟','number',prior?.minutes);
     const speed=field('wpm','估计词速 · 词/分钟','number',prior?.wpm||125);
+    function modelField(name,label){
+      const wrapper=node('label',label),select=node('select');
+      select.name=name;
+      for(const [value,text] of [['auto','自动'],['2b','2B'],['4b','4B']])select.add(new Option(text,value));
+      select.value=prior?.[name]||'auto';
+      wrapper.append(select);form.append(wrapper);return select;
+    }
+    const writer=modelField('writerMode','JARVIS 写稿'),reviewer=modelField('reviewMode','FRIDAY 审阅');
+    form.append(node('small','仅用已安装模型。指定档位资源不足时暂停，换档需重新预览。'));
     duration.min=1;duration.max=60;speed.min=60;speed.max=220;
     const clock=cmd.match(/(今天|明天|后天)?(早上|上午|下午|晚上)?([一二两三四五六七八九十\d]+)点(半)?/);
     const number=v=>/^\d+$/.test(v)?+v:v==='两'?2:'零一二三四五六七八九十'.indexOf(v);
@@ -69,6 +78,8 @@ export function courseDesk({$,api,dialog,node,button,answer,toast,refresh,projec
           if(saved.refs.length!==2||saved.refs.some(ref=>!files.some(f=>f.id===ref.source&&f.version===ref.version)))throw Error('所选版本已变更。');
           course.value=saved.project;date.value=dateValue(new Date(saved.due*1000));
           duration.value=saved.minutes;speed.value=saved.wpm;
+          writer.value=['2b','4b'].includes(saved.writerMode)?saved.writerMode:'auto';
+          reviewer.value=['2b','4b'].includes(saved.reviewMode)?saved.reviewMode:'auto';
           chosen.forEach((c,i)=>c.value=saved.refs[i].source);
           resume=saved;
           form.requestSubmit();
@@ -229,7 +240,7 @@ export function courseDesk({$,api,dialog,node,button,answer,toast,refresh,projec
     form.onsubmit=async e=>{
       e.preventDefault();if(run.disabled)return;
       const input={project:course.value.trim(),date:date.value,due:Date.parse(date.value)/1000,
-        minutes:+duration.value,wpm:+speed.value,refs:chosen.map(c=>{
+        minutes:+duration.value,wpm:+speed.value,writerMode:writer.value,reviewMode:reviewer.value,refs:chosen.map(c=>{
           const f=files.find(x=>x.id===+c.value);return {source:f.id,version:f.version};
         })};
       run.disabled=true;

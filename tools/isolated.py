@@ -12,9 +12,9 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = {'course245.txt','time245.json','intent_cases.json','OFL.txt','reminder_cases.json','routing_200.tsv','routing_extra.tsv',
+ASSETS = {'time246.json','course245.txt','time245.json','intent_cases.json','OFL.txt','reminder_cases.json','routing_200.tsv','routing_extra.tsv',
           'tools/project/package-lock.json','tools/project/package.json','tools/round3_tasks.jsonl'}
-EXTRA = {'tools/blind245.py','course245.txt','test_245.py','test_245.mjs','time245.json','intent_cases.json','tools/isolated.py','test_genesis1524.py','tools/check_studio.mjs',
+EXTRA = {'tools/gestures_246.py','tools/gesture_offline.mjs','tools/daily246.py','time246.json','engine246.py','tools/hardware_246.py','test_246.py','tools/blind245.py','course245.txt','test_245.py','test_245.mjs','time245.json','intent_cases.json','tools/isolated.py','test_genesis1524.py','tools/check_studio.mjs',
          'studio.py','studio.js','studio.css','advice.py','test_genesis1524.mjs'}
 VOICE = ('campplus.onnx','hey_jarvis_v0.1.onnx','embedding_model.onnx','melspectrogram.onnx',
          'whisper/model.bin','whisper/config.json','whisper/tokenizer.json','whisper/vocabulary.txt')
@@ -136,7 +136,7 @@ def main():
         'all':py+['tools/regress.py','--integration','--voice','--voice-python',voice,'--android'],
         'ui':py+['tools/check_ui.py'],'commands':['node','test_commands.mjs'],
         'adjacent':py+['-m','unittest','test_genesis914','test_round3','test_round45','test_round678'],
-        'round':py+['-m','unittest','-v','test_genesis1524','test_245'],
+        'round':py+['-m','unittest','-v','test_genesis1524','test_245','test_246'],
         **{k:py+['tools/check_flight.py','--'+k] for k in ('hud','genesis','studio')}}
     start=time.monotonic()
     git=['git','-c','safe.directory='+ROOT.as_posix()]
@@ -145,7 +145,7 @@ def main():
     browser=suite in {'integration','ui','genesis','studio','hud','all','scenes','profile','eco','background','collab'}
     if args.smoke:commands[suite].append('--smoke')
     if args.scene:commands[suite].append('--scene='+args.scene)
-    reference='dae2c4b06964844e64405e8243dc7f944f3020fa'
+    reference='f3cf0b437d351617df39c6d1cc088a91d7601116'
     code=2
     digest=None
     reason='missing prerequisite'

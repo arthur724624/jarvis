@@ -82,6 +82,8 @@ function localClock(s,now){
 export function reminder(text,now=new Date()){
   text=text.trim().replace(/[。.]+$/,'').trim();
   if(/\b(?:jangan|batal|tukar|cancel|instead|actually|rather|not)\b|改成|改为|取消/i.test(text))return null;
+  const fraction=text.match(/^ingatkan (?:saya|aku) dalam (setengah|suku) jam[,，]? untuk (.+)$/i);
+  if(fraction)return {title:fraction[2],due:Math.floor(+now/1000)+(fraction[1].toLowerCase()==='suku'?900:1800)};
   const single=text.match(/^ingatkan (saya|aku) dalam sejam( (?:suku|setengah))? untuk (.+)$/i);
   if(single)text='ingatkan '+single[1]+' dalam satu jam'+(single[2]||'')+' untuk '+single[3];
   const malay=text.trim().match(/^ingatkan (?:saya|aku) dalam (satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh) jam(?: (suku|setengah))? untuk (.+)$/i);
@@ -125,7 +127,7 @@ export function reminder(text,now=new Date()){
     return {title,due:seconds>0&&seconds<=366*86400?Math.ceil(+now/1000+seconds):null};
   }
   // Only convert numerals belonging to time fields. Never strip date qualifiers.
-  const normalized=s.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})(?=[早上下午晚凌夜]|\d{1,2}[:：点时])/, '$1年$2月$3日')
+  const normalized=s.replace(/^今晚/,'今天晚上').replace(/^(\d{4})-(\d{1,2})-(\d{1,2})(?=[早上下午晚凌夜]|\d{1,2}[:：点时])/, '$1年$2月$3日')
     .replace(/[零〇一二两三四五六七八九十]+(?=月|日|号|点|时|分)/g,n=>String(timeNumber(n)));
   const due=localClock(normalized,now);
   if(due!=null)return {title,due};

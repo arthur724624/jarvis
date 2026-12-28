@@ -1,5 +1,7 @@
 """Private Ollama runtime for JARVIS. Downloads only on explicit setup."""
 import atexit
+import engine246
+import tempfile
 from contextlib import contextmanager
 from contextvars import ContextVar
 import http.client
@@ -35,9 +37,64 @@ _policy='按需调度'
 _scheduled=False
 
 
+_mode='legacy'
+_last_device=None
+_last_denial=''
+_recover_at=0
+_actor=ContextVar('actor',default=None)
+_MODEL_DIR=HOME/'models'
+
+
+def preference():
+    try:
+        mode=(HOME/'compute-mode').read_text('ascii').strip()
+        return mode if mode in ('cpu','auto','gpu','legacy') else 'legacy'
+    except (OSError,UnicodeError):return 'legacy'
+
+
+def set_preference(mode,confirmed):
+    if confirmed is not True or mode not in ('cpu','auto','gpu','legacy'):
+        raise ValueError('请确认新的推理设备策略。')
+    HOME.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=HOME) as t:
+        p=Path(t)/'mode'
+        p.write_text(mode,encoding='ascii')
+        p.replace(HOME/'compute-mode')
+    return dict(pending=mode,restart=mode!=_mode)
+
+
+def diagnostics():
+    data=engine246.inspect()
+    with pulse.gate:
+        last=pulse.samples[-1] if pulse.samples else {}
+        data.update(mode=_mode,pending=preference(),reason=_last_denial,path='idle',
+                    active=len(pulse.running),queued=len(pulse.waiting),
+                    generation={k:last.get(k) for k in ('first','rate','model')})
+    prev=_last_device
+    if prev:
+        lane,url,child,model,role,stamp=prev
+        data.update(service=lane,role=role,lastModel=model,lastAt=int(stamp))
+        data.update(engine246.owned(_client,url,child,model))
+        if data['path'] in ('cpu','mixed','gpu'):
+            try:
+                with _client.open(url+'/api/version',timeout=1) as r:
+                    data['version']=json.load(r)['version']
+            except (ValueError,OSError,KeyError,TypeError):pass
+        if _last_device is not prev or (child is not (_process if lane=='main' else _accelerator)):
+            data.update(path='stale',vramBytes=None)
+    return data
+
+
+def accelerator_allowed():
+    keys=('CUDA_VISIBLE_DEVICES','NVIDIA_VISIBLE_DEVICES','GPU_DEVICE_ORDINAL')
+    return os.getenv('JARVIS_DUAL','1')!='0' and all(
+        os.getenv(k,'1').strip().lower() not in ('','-1','none','void') for k in keys)
+
+
 def schedule(enabled=True):
-    global _scheduled
-    _scheduled=enabled and os.getenv('JARVIS_DUAL','1')!='0' and os.getenv('JARVIS_GPU')!='1'
+    global _scheduled,_mode
+    _mode=preference() if enabled else 'legacy'
+    _scheduled=enabled and _mode=='legacy' and accelerator_allowed() and os.getenv('JARVIS_GPU')!='1'
 
 
 def stopping():
@@ -58,11 +115,11 @@ def resources():
     info[0]=ctypes.sizeof(info)
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(info)):
         return 0,0
-    return info[2]//1048576,gpu.get('vramTotal',0)-gpu.get('vram',0)
+    return info[2]//1048576,gpu.get('vramFree',0)
 
 
 def runtime():
-    return dict(policy=_policy,dual=_scheduled,second=bool(_accelerator and _accelerator.poll() is None))
+    return dict(mode=_mode,policy=_policy,dual=_scheduled,second=bool(_accelerator and _accelerator.poll() is None))
 
 
 BUDGET={EXPERT_MODEL:8900,DEEP_MODEL:4500,MODEL:2400,EMBED_MODEL:1500}
@@ -87,12 +144,13 @@ def budget(ram,loaded,vram=0):
             gpu=gpu_size//1048576
             cpu=size-gpu
             break
-    ram+=cpu
-    return ram+(max(0,vram+gpu-768) if ram>=5000 and vram else 0)
+    return ram+cpu
 
 
 def capacity(names,ram,loaded,vram=0):
     available=budget(ram,loaded,vram)
+    # Legacy sizing estimate (not admission). Runtime never borrows this headroom.
+    if available>=5000 and type(vram)==int and 0<vram<=2**20:available+=max(0,vram-768)
     return next((m for m in (EXPERT_MODEL,DEEP_MODEL,MODEL) if m in (names or ()) and available>=BUDGET[m]),None)
 
 
@@ -103,20 +161,33 @@ def inventory():
     return ram,loaded,vram if os.environ.get('JARVIS_GPU')=='1' else 0
 
 
-def choose():
+def available_for(model,ram,loaded):
+    # Reuse only resident CPU bytes for the same model. A different model
+    # can be reclaimed only by the owner, after its generation has ended.
+    if not isinstance(loaded,(list,tuple)):return 0
+    same=[row for row in loaded if isinstance(row,dict) and row.get('name')==model and 'size_vram' in row]
+    return budget(ram,same)
+
+
+def choose(*,expert=False):
     global _last_choice
     names=installed()
     if not names:
         return None
     try:
         ram,loaded,vram=inventory()
+        # This credit is for selection only. The selected service must independently
+        # validate its own residency and budget at dispatch, including CPU fallback.
+        if _mode in ('auto','gpu') and _accelerator and accelerator_allowed():
+            resident=engine246.owned(_client,_accelerator_url,_accelerator,DEEP_MODEL)
+            if resident['path'] in ('gpu','mixed') and resident.get('context')==4096:
+                loaded=[*loaded,dict(name=DEEP_MODEL,size=resident['bytes'],size_vram=resident['vramBytes'])]
         with pulse.gate:
             # A main-lane caller will wait for its predecessor. Only the
             # separate accelerator may remain active at dispatch time.
             ram-=pulse.reservations.get('fast',0)
-            available=budget(ram,loaded,vram)
             now=time.monotonic()
-            eligible=[m for m in (EXPERT_MODEL,DEEP_MODEL,MODEL) if m in names and available>=REQUEST_BUDGET[m]
+            eligible=[m for m in ((EXPERT_MODEL,DEEP_MODEL,MODEL) if expert else (DEEP_MODEL,MODEL)) if m in names and available_for(m,ram,loaded)>=REQUEST_BUDGET[m]
                       and pulse.failures.get(m,(0,0))[1]<=now]
             best=next(iter(eligible),None)
             old,stamp=_last_choice
@@ -135,6 +206,7 @@ def _context_extra(body):
 
 
 def admit(body):
+    global _last_denial
     model=body['model']
     names=installed()
     if availability(names,model)=='unavailable':
@@ -148,12 +220,13 @@ def admit(body):
         raise ValueError('无法确认所选模型已安装，请检查本地服务或更换模型。')
     try:
         ram,loaded,vram=inventory()
-        available=budget(ram,loaded,vram)
+        available=available_for(model,ram,loaded)
         need=REQUEST_BUDGET[model]+_context_extra(body)
     except (OSError,KeyError,ValueError,TypeError,AttributeError):
         raise pulse.ResourceLimit('无法读取本机资源，暂缓推理。') from None
     if available<need:
-        raise pulse.ResourceLimit('本机余量不足，请选择较小模型或释放内存。')
+        _last_denial=f'可用 {ram} MiB，含可复用部分 {available} MiB，最低要求 {need} MiB，请等待或选较小模型。'
+        raise pulse.ResourceLimit(_last_denial)
     reserved=max(0,need-(available-ram))
     pulse.reserve(reserved,ram)
     state=pulse._active.get()
@@ -165,21 +238,62 @@ def admit(body):
             beforeCpuMiB=(size-gpu)//1048576 if valid else None,beforeGpuMiB=gpu//1048576 if valid else None)
 
 
+_forced=ContextVar('forced_model',default=None)
 _single=ContextVar('single_generation',default=False)
 
 
 @contextmanager
-def single_generation():
+def single_generation(mode='auto',actor=None):
+    if mode not in ('2b','4b','auto'):raise ValueError('未知模型档位。')
     token=_single.set(True)
+    role=_actor.set(actor or _actor.get())
+    force=_forced.set({'2b':MODEL,'4b':DEEP_MODEL}.get(mode))
     try:yield
-    finally:_single.reset(token)
+    finally:
+        _forced.reset(force)
+        _actor.reset(role)
+        _single.reset(token)
+
+
+def release_after_stage(model):
+    """Only the completed, exclusively held inference stage can release its own runner."""
+    lane=(pulse._active.get() or {}).get('lane')
+    prev=_last_device
+    if not prev or lane!='main' or model!=DEEP_MODEL or prev[3]!=model:return
+    service,url,child,*_=prev
+    if child is None or child is not (_process if service=='main' else _accelerator):return
+    try:
+        total,free=engine246.memory()
+        if not free or not total or free>=REQUEST_BUDGET[model]:return
+        row=engine246.owned(_client,url,child,model)
+        if row['path'] not in ('mixed','cpu','gpu'):return
+        cpu=max(0,row['bytes']-row['vramBytes'])//1048576
+        if free+min(cpu,BUDGET[model])>=REQUEST_BUDGET[model]+192:return
+        pulse.check()
+        if prev is not _last_device or child.poll() is not None or stopping():return
+        req=request.Request(url+'/api/generate',json.dumps(dict(model=model,keep_alive=0)).encode(),
+                            {'Content-Type':'application/json'})
+        with _open(req,8) as res:
+            if json.load(res).get('done') is not True:return
+        # Recheck RAM for the next stage. Never count an unload receipt as free RAM.
+        for delay in (.15,.35,.75,1.25):
+            pulse.check()
+            if (engine246.memory()[1] or 0)>=REQUEST_BUDGET[model]:break
+            time.sleep(delay)
+    except pulse.Cancelled:raise
+    except (OSError,ValueError,TypeError,KeyError,AttributeError):
+        # A maintenance failure must not lose a finished draft or replay its generation.
+        pulse.fault('MODEL')
 
 
 def structured(prompt,schema,limit=640):
     """One local schema-bound response. No actions, documents or conversation history."""
     import pulse
     start()
-    initial=choose()
+    forced=_forced.get()
+    if forced and forced not in (installed() or ()):
+        raise ValueError('指定模型未安装或未就绪，本次不会换档。')
+    initial=forced or choose()
     choices=[EXPERT_MODEL,DEEP_MODEL,MODEL]
     if _single.get() and not initial:
         # Only re-probe readiness before a generation starts, never repeat inference.
@@ -192,15 +306,18 @@ def structured(prompt,schema,limit=640):
         if not initial:raise pulse.ResourceLimit('等待后仍无可用模型。已暂停，请检查内存和安装清单。')
     if not initial:
         raise ValueError('无可用模型，请检查内存和安装清单。')
-    options=[m for m in choices[choices.index(initial):] if m in (installed() or ())][:2]
+    options=[forced] if forced else [m for m in choices[choices.index(initial):] if m in (installed() or ())][:2]
     for model in (options[:1] if _single.get() else options):
         body=dict(model=model,format=schema,stream=False,think=False,keep_alive='1m',
                   options=dict(num_ctx=4096,num_predict=limit,temperature=.1),
                   messages=[dict(role='user',content=prompt)])
         try:
-            with pulse.slot(model),infer(body,timeout=240) as response:
-                data=json.load(response)
-            if _single.get() and data.get('model')!=model:raise ValueError('模型回执不匹配。')
+            with pulse.slot(model):
+                with infer(body,timeout=240) as response:
+                    data=json.load(response)
+                if _single.get() and data.get('model')!=model:raise ValueError('模型回执不匹配。')
+                if _single.get() and data.get('done') is True and not data.get('error'):
+                    release_after_stage(model)
             return json.loads(data['message']['content']),model
         except (pulse.Cancelled,AccessDenied):
             raise
@@ -210,7 +327,7 @@ def structured(prompt,schema,limit=640):
     raise ValueError('本机模型未返回有效结构，请检查模型安装和可用内存。')
 
 
-def _gpu_service():
+def _gpu_service(model=MODEL,managed=False):
     global _accelerator,_accelerator_url,_retry_after,_policy
     with _lane_lock:
         pulse.check()
@@ -221,8 +338,8 @@ def _gpu_service():
         if _accelerator and _accelerator.poll() is None:
             try:
                 with _client.open(_accelerator_url+'/api/ps',timeout=1) as response:
-                    loaded=any(m.get('name')==MODEL for m in json.load(response)['models'])
-                if loaded:
+                    loaded=any(m.get('name')==model for m in json.load(response)['models'])
+                if loaded or managed:
                     return _accelerator_url
                 if ram>=2800 and vram>=3000:
                     return _accelerator_url
@@ -230,7 +347,7 @@ def _gpu_service():
                 _retry_after=time.monotonic()+30
             _policy='加速服务暂缓 · 主服务接管'
             return ''
-        if ram<2800 or vram<3000:
+        if not managed and (ram<2800 or vram<3000):
             _policy='资源紧张 · 单服务排队'
             return ''
         with socket.socket() as probe:
@@ -238,7 +355,7 @@ def _gpu_service():
             host='127.0.0.1:'+str(probe.getsockname()[1])
         cache=HOME/'cuda-cache'
         cache.mkdir(exist_ok=True)
-        env=dict(os.environ,OLLAMA_HOST=host,OLLAMA_MODELS=str(HOME/'models'),OLLAMA_NO_CLOUD='1',
+        env=dict(os.environ,OLLAMA_HOST=host,OLLAMA_MODELS=str(_MODEL_DIR),OLLAMA_NO_CLOUD='1',
                  OLLAMA_KEEP_ALIVE='45s',OLLAMA_NUM_PARALLEL='1',OLLAMA_MAX_LOADED_MODELS='1',
                  USERPROFILE=str(HOME),HOME=str(HOME),CUDA_CACHE_PATH=str(cache))
         for key in ('ANTHROPIC_API_KEY','JARVIS_HA_TOKEN','OLLAMA_API_KEY','OLLAMA_ORIGINS','GOOGLE_ROUTES_API_KEY'):
@@ -257,7 +374,7 @@ def _gpu_service():
             try:
                 with _client.open(_accelerator_url+'/api/tags',timeout=.5) as r:
                     names={m['name'] for m in json.load(r)['models']}
-                if MODEL in names and _accelerator.poll() is None:
+                if model in names and _accelerator.poll() is None:
                     return _accelerator_url
             except (OSError,ValueError,KeyError):
                 pass
@@ -269,36 +386,74 @@ def _gpu_service():
         return ''
 
 
+def adaptive(body):
+    global _last_denial,_recover_at,_policy
+    model=body['model']
+    if not accelerator_allowed():
+        _last_denial='外部设备限制'
+        return ''
+    total,free=engine246.memory()
+    gpu=engine246.gpu()
+    state=engine246.owned(_client,_accelerator_url,_accelerator,model)
+    extra=_context_extra(body)
+    reusable=state['path'] in ('mixed','gpu') and state.get('context')==body.get('options',{}).get('num_ctx',4096)
+    credit=(state['bytes']-state['vramBytes'])//1048576 if reusable else 0
+    choice=engine246.select(_mode,model==DEEP_MODEL,min(total,free+min(credit,BUDGET[model])) if free and total else None,
+        total,gpu.get('freeMiB'),extra,reusable,gpu.get('load'),bool((pulse._active.get() or {}).get('voice')))
+    if not choice['gpu']:
+        _last_denial=choice['reason']
+        _recover_at=time.monotonic()+10
+        return ''
+    if time.monotonic()<_recover_at and not reusable:
+        _last_denial='等待资源稳定后恢复加速'
+        return ''
+    pulse.reserve(max(0,REQUEST_BUDGET[model]+extra-min(credit,BUDGET[model])),free)
+    _policy=choice['reason']
+    url=_gpu_service(model,True)
+    if not url:_last_denial='加速服务正在冷却或未就绪'
+    return url
+
+
 def infer(body,timeout):
     """Dispatch inference only. Never replay streamed tokens or actions."""
-    global _policy,_retry_after
+    global _policy,_retry_after,_last_device,_last_denial
     pulse.ready(body['model'])
-    if _scheduled and body['model']==MODEL and HOST.endswith(':11439'):
+    managed=_mode in ('auto','gpu') and body['model'] in (MODEL,DEEP_MODEL)
+    if managed or (_scheduled and body['model']==MODEL):
         try:
-            url=_gpu_service()
+            url=adaptive(body) if managed else _gpu_service()
         except pulse.Cancelled:
             raise
         except (ValueError,OSError):
             url=''
             _retry_after=time.monotonic()+60
-            _policy='加速服务未就绪 · 转入主服务队列'
+            _policy=_last_denial='加速服务未就绪 · 转入主服务队列'
         try:
             if url and time.monotonic()>=_retry_after:
-                data={**body,'keep_alive':'45s'}
+                # expire under pressure through Ollama's idle timer, never evict live generations
+                ttl='15s' if managed and (engine246.memory()[1] or 0)<4096 else '45s'
+                data={**body,'keep_alive':ttl}
                 req=request.Request(url+'/api/chat',json.dumps(data).encode(),{'Content-Type':'application/json'})
-                pulse.reserve(1200+_context_extra(body),resources()[0])
+                if not managed:pulse.reserve(1200+_context_extra(body),resources()[0])
                 pulse.check()
                 res=_open(req,timeout)
-                _policy='2B 加速服务 · 4B 主服务'
+                _last_device=('accelerator',url,_accelerator,body['model'],_actor.get(),time.time())
+                if not managed:_policy='2B 加速服务 · 4B 主服务'
                 return res
         except pulse.Cancelled:
             raise
-        except (OSError,ValueError):
+        except (OSError,ValueError) as exc:
             _retry_after=time.monotonic()+60
-            _policy='加速请求失败 · 后续请求由主服务接管'
-            raise
+            _policy=_last_denial='加速请求失败 · 后续请求由主服务接管'
+            # A refused TCP connection cannot have delivered the request. Never
+            # replay a timeout, partial stream, 500, or another unknown outcome.
+            if not isinstance(getattr(exc,'reason',exc),ConnectionRefusedError):raise
+            pulse.check()
+            _policy=_last_denial='加速端口拒绝连接 · 本次改用主服务'
     pulse.claim_main()
-    return endpoint('/api/chat',body,timeout=timeout)
+    response=endpoint('/api/chat',body,timeout=timeout)
+    _last_device=('main',BASE,_process,body['model'],_actor.get(),time.time())
+    return response
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -403,13 +558,13 @@ def start():
             return
         if not EXE.is_file():
             raise ValueError('未找到便携版 Ollama，请检查 .local-ai 文件夹。')
-        env = dict(os.environ, OLLAMA_HOST=HOST, OLLAMA_MODELS=str(HOME / 'models'),
+        env = dict(os.environ, OLLAMA_HOST=HOST, OLLAMA_MODELS=str(_MODEL_DIR),
                    OLLAMA_NO_CLOUD='1', OLLAMA_NUM_PARALLEL='1', OLLAMA_MAX_LOADED_MODELS='1',
                    OLLAMA_KEEP_ALIVE='2m', OLLAMA_CONTEXT_LENGTH='4096',
                    USERPROFILE=str(HOME), HOME=str(HOME))
         for key in ('ANTHROPIC_API_KEY', 'JARVIS_HA_TOKEN', 'OLLAMA_API_KEY', 'OLLAMA_ORIGINS','GOOGLE_ROUTES_API_KEY'):
             env.pop(key, None)
-        if os.environ.get('JARVIS_GPU') == '1':
+        if _mode=='legacy' and os.environ.get('JARVIS_GPU') == '1':
             cache = HOME / 'cuda-cache'
             cache.mkdir(exist_ok=True)
             env['CUDA_CACHE_PATH'] = str(cache)

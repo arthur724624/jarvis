@@ -276,7 +276,7 @@ class Book:
             now=time.monotonic()
             self.quotes={k:v for k,v in self.quotes.items() if v[0]>now}
             if prior is not None:
-                previous=self.quotes.get(prior)
+                previous=self.quotes.get(prior) if isinstance(prior,str) else None
                 if not previous or previous[1]!=project:raise ValueError('旧预览已失效。')
                 del self.quotes[prior]
                 operation=previous[4]

@@ -340,7 +340,9 @@ def enrich(connect,d):
                 return outline(a,b,draft['wpm'],draft['plan']['steps'][0]['minutes'])
         report=read()
         pulse.check()
-        with local_ai.single_generation():
+        writer=stage=='draft'
+        mode=draft.get('writerMode' if writer else 'reviewMode','auto')
+        with local_ai.single_generation(mode,'jarvis' if writer else 'friday'):
             result=compare(report,d['content'],cache['audit']['content'],cache['draft'].get('links')) if stage=='compare' else propose(report,stage)
         pulse.check()
         with _lock:
@@ -402,6 +404,9 @@ def handle(connect,d):
         raise ValueError('未知的课程操作。')
     start=time.monotonic()
     project=flight.clean(d.get('project'),64)
+    modes={k:d.get(k,'auto') for k in ('writerMode','reviewMode')}
+    if any(m not in ('auto','2b','4b') for m in modes.values()):
+        raise ValueError('请选择已支持的本机模型档位。')
     minutes=flight.number(d.get('minutes'),1,60)
     wpm=flight.number(d.get('wpm'),60,220)
     due=flight.number(d.get('due'),int(time.time())+60,4102444800)
@@ -443,8 +448,8 @@ def handle(connect,d):
             key=restored
         key=key or 's'+secrets.token_hex(16)[1:]
         ticket=secrets.token_hex(16)
-        _pending[key]=dict(wpm=wpm,project=project,refs=refs,plan=plan,layout=layout,ticket=ticket,revision=version,expires=now+300)
-    return dict(id=key,ticket=ticket,revision=version,project=project,plan=plan,refs=refs,report=report,
+        _pending[key]=dict(**modes,wpm=wpm,project=project,refs=refs,plan=plan,layout=layout,ticket=ticket,revision=version,expires=now+300)
+    return dict(**modes,id=key,ticket=ticket,revision=version,project=project,plan=plan,refs=refs,report=report,
                 names=[deck[0]['title'],rubric[0]['title']],due=layout['slots'][0]['end'],
                 ready=layout['slack']>=0 and plan['start']>time.time(),
                 retrievalMs=round((t-start)*1000,2),toolMs=round((now-t)*1000,2))

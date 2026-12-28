@@ -48,6 +48,21 @@ try{
    const frame=await pixels();
    await page.waitForTimeout(540);
    assert.equal((await pixels())===frame,true,'reduced motion should settle');
+   const stableAcrossIdle=await page.evaluate(async()=>{
+     const {renderCore,control}=await import('./core.js');
+     control('reset');
+     const frameAt=t=>{
+       document.dispatchEvent(new Event('visibilitychange'));
+       renderCore(t);
+       return document.querySelector('#core').toDataURL();
+     };
+     const early=frameAt(100);
+     control('rotate',.2,.1);
+     const moved=frameAt(400);
+     control('reset');
+     return early!==moved&&early===frameAt(3500);
+   });
+   assert.equal(stableAcrossIdle,true,'static rendering changed across idle threshold');
    assert(await page.locator('#phase').getAttribute('role')==='status');
    assert(await page.locator('#core').getAttribute('aria-label'));
    if(await page.locator('#taskStation').isVisible()){

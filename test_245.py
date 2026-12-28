@@ -9,6 +9,8 @@ from test_genesis1524 import NOW,fixture,publish
 
 CASES=json.loads(Path(__file__).with_name('time245.json').read_text('utf8'))
 
+CASES.extend(json.loads(Path(__file__).with_name('time246.json').read_text('utf8')))
+
 class Time(unittest.TestCase):
     def test_contract(self):
         for v in CASES:
@@ -26,7 +28,7 @@ class Binding(Fixture):
     def test_scope_and_anchor(self):
         self.today=NOW
         book=self.book
-        for i in (2,7,10):
+        for i in (2,7,10,41,42):
             v=CASES[i]
             result=planner.contract(v['text'],NOW)
             item={k:result['preview'][k] for k in ('title','due')}
@@ -38,7 +40,7 @@ class Binding(Fixture):
             book.commit_quote(item,old,'A',self.today)
             self.assertIn(item['due'],[t['due'] for t in server.entries()])
             self.today=NOW
-        self.assertEqual(len(server.entries()),3)
+        self.assertEqual(len(server.entries()),5)
 
     def test_metadata_tamper(self):
         item=dict(title='lab',due=int(NOW.timestamp())+2000)

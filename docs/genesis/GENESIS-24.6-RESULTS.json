@@ -1,0 +1,6125 @@
+{
+  "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+  "date": "2026-12-28",
+  "os": "Windows",
+  "cpu": "i5-12500H",
+  "ramMiB": 16004,
+  "nvidia": "RTX 3050 Laptop GPU",
+  "driver": "616.56",
+  "dedicatedMiB": 4096,
+  "ollama": "0.40.25",
+  "units": "MiB unless specified. elapsed/ready.seconds/daily times in seconds, sample queue, first, total, prefill, load, generate, p50, p95 and studio.ms in ms, rate in tokens/s. Nearest rank. vramMiB on ready = free, not model allocation.",
+  "design": "Real isolated weights. Three unique fixed prompts, six held prompts, four new prompts. Two role responses per prompt. Each hot window has six prompts repeated twice, alternating roles across prompts. Uncached inference calls, not independent trials. Cleanup failures retained. Profile totals sum calls only, exclude pacing.",
+  "benchmarks": [
+    {
+      "key": "q6fast cpu",
+      "cmd": "--fast --managed --diagnostic --backend cpu",
+      "code": 1,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED cpu ['cpu']",
+      "ready": {
+        "trial": 1798464763655229200,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 2.628,
+        "alive": true,
+        "ramMiB": 5870,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 4987,
+        "p95": 4987,
+        "rateMedian": 8.4,
+        "totalMs": 6417
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 5,
+        "correct": 3,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 1020,
+        "p95": 1033,
+        "rateMedian": 8.5,
+        "totalMs": 11425
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 6,
+        "correct": 4,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 1020,
+        "p95": 4987,
+        "rateMedian": 8.4,
+        "totalMs": 17842
+      },
+      "samples": [
+        {"firstMs":4987,"totalMs":6417,"queueMs":0,"generate":1437,"load":4110,"prefill":750,"rate":8.4,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":1020,"totalMs":2445,"queueMs":0,"generate":1425,"load":19,"prefill":789,"rate":8.4,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":972,"totalMs":2265,"queueMs":0,"generate":1293,"load":11,"prefill":788,"rate":8.5,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":922,"totalMs":1763,"queueMs":0,"generate":840,"load":6,"prefill":748,"rate":9.5,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":1030,"totalMs":2653,"queueMs":0,"generate":1622,"load":10,"prefill":909,"rate":7.4,"expected":75,"answer":90,"correct":false,"result":"OK"},
+        {"firstMs":1033,"totalMs":2299,"queueMs":0,"generate":1267,"load":5,"prefill":818,"rate":9.5,"expected":75,"answer":90,"correct":false,"result":"OK"}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "cpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "cpu",
+          "idle"
+        ],
+        "n": 15,
+        "ramMin": 3224,
+        "contextRequest": 2048,
+        "model": "qwen3.5:2b",
+        "path": "cpu",
+        "bytes": 2342403438,
+        "vramBytes": 0,
+        "context": 2048,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "cpu"
+        ],
+        "observedDuring": [
+          "cpu",
+          "idle"
+        ],
+        "ramMinMiB": 3123,
+        "vramMaxBytes": 0,
+        "n": 40,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "q6fast gpu",
+      "cmd": "--fast --managed --diagnostic --backend gpu",
+      "code": 1,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_UNVERIFIED gpu ['idle', 'mixed']",
+      "ready": {
+        "trial": 1798464789287537400,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 2.404,
+        "alive": true,
+        "ramMiB": 5944,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 0,
+        "correct": 0,
+        "timeout": 1,
+        "blocked": 0,
+        "p50": null,
+        "p95": null,
+        "rateMedian": null,
+        "totalMs": 55096
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 4,
+        "correct": 2,
+        "timeout": 1,
+        "blocked": 0,
+        "p50": 352,
+        "p95": 8030,
+        "rateMedian": 22.4,
+        "totalMs": 66070
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 4,
+        "correct": 2,
+        "timeout": 2,
+        "blocked": 0,
+        "p50": 352,
+        "p95": 8030,
+        "rateMedian": 22.4,
+        "totalMs": 121166
+      },
+      "samples": [
+        {"firstMs":null,"totalMs":55096,"queueMs":0,"expected":37,"answer":"TIMEOUT","correct":false,"result":"TIMEOUT"},
+        {"firstMs":null,"totalMs":55151,"queueMs":0,"expected":37,"answer":"TIMEOUT","correct":false,"result":"TIMEOUT"},
+        {"firstMs":8030,"totalMs":8507,"queueMs":0,"generate":477,"load":6,"prefill":344,"rate":23.1,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":352,"totalMs":730,"queueMs":0,"generate":378,"load":5,"prefill":172,"rate":21.2,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":345,"totalMs":795,"queueMs":0,"generate":449,"load":13,"prefill":163,"rate":26.7,"expected":75,"answer":90,"correct":false,"result":"OK"},
+        {"firstMs":352,"totalMs":887,"queueMs":0,"generate":535,"load":10,"prefill":169,"rate":22.4,"expected":75,"answer":90,"correct":false,"result":"OK"}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 131,
+        "ramMin": 4110,
+        "contextRequest": 2048,
+        "model": "qwen3.5:2b",
+        "path": "mixed",
+        "bytes": 2941203245,
+        "vramBytes": 1895877834,
+        "context": 2048,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "idle",
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3937,
+        "vramMaxBytes": 1895877834,
+        "n": 286,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "r6deep cpu",
+      "cmd": "--deep --managed --diagnostic --backend cpu --cold-limit 180",
+      "code": 2,
+      "elapsed": 17.95,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED cpu ['cpu']",
+      "ready": {
+        "trial": 1798464962468963800,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 1.802,
+        "alive": true,
+        "ramMiB": 5830,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 7117,
+        "p95": 7117,
+        "rateMedian": 6.9,
+        "totalMs": 8851
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 4,
+        "p50": 988,
+        "p95": 988,
+        "rateMedian": 5.4,
+        "totalMs": 3772
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 2,
+        "correct": 2,
+        "timeout": 0,
+        "blocked": 4,
+        "p50": 988,
+        "p95": 7117,
+        "rateMedian": 5.4,
+        "totalMs": 12623
+      },
+      "samples": [
+        {"firstMs":7117,"totalMs":8851,"queueMs":0,"generate":1735,"load":6236,"prefill":752,"rate":6.9,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":988,"totalMs":3223,"queueMs":0,"generate":2235,"load":7,"prefill":811,"rate":5.4,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":null,"totalMs":185,"queueMs":0,"expected":0,"answer":"RESOURCE_BLOCKED","correct":false,"result":"RESOURCE_BLOCKED"},
+        {"firstMs":null,"totalMs":153,"queueMs":0,"expected":0,"answer":"RESOURCE_BLOCKED","correct":false,"result":"RESOURCE_BLOCKED"},
+        {"firstMs":null,"totalMs":109,"queueMs":0,"expected":75,"answer":"RESOURCE_BLOCKED","correct":false,"result":"RESOURCE_BLOCKED"},
+        {"firstMs":null,"totalMs":102,"queueMs":0,"expected":75,"answer":"RESOURCE_BLOCKED","correct":false,"result":"RESOURCE_BLOCKED"}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "cpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "cpu",
+          "idle"
+        ],
+        "n": 21,
+        "ramMin": 2413,
+        "contextRequest": 2048,
+        "model": "qwen3.5:4b",
+        "path": "cpu",
+        "bytes": 3077528615,
+        "vramBytes": 0,
+        "context": 2048,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "cpu"
+        ],
+        "observedDuring": [
+          "cpu",
+          "idle"
+        ],
+        "ramMinMiB": 2240,
+        "vramMaxBytes": 0,
+        "n": 28,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "r6deep gpu",
+      "cmd": "--deep --managed --diagnostic --backend gpu --cold-limit 180",
+      "code": 1,
+      "elapsed": 144.31,
+      "locked": true,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798464981402381000,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.11,
+        "alive": true,
+        "ramMiB": 5902,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 135611,
+        "p95": 135611,
+        "rateMedian": 10.4,
+        "totalMs": 136765
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 0,
+        "correct": 0,
+        "timeout": 0,
+        "blocked": 5,
+        "p50": null,
+        "p95": null,
+        "rateMedian": null,
+        "totalMs": 677
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 5,
+        "p50": 135611,
+        "p95": 135611,
+        "rateMedian": 10.4,
+        "totalMs": 137442
+      },
+      "samples": [
+        {"firstMs":135611,"totalMs":136765,"queueMs":0,"generate":1159,"load":73513,"prefill":61986,"rate":10.4,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":null,"totalMs":153,"queueMs":0,"expected":37,"answer":"RESOURCE_BLOCKED","correct":false,"result":"RESOURCE_BLOCKED"},
+        {"firstMs":null,"totalMs":137,"queueMs":0,"expected":0,"answer":"RESOURCE_BLOCKED","correct":false,"result":"RESOURCE_BLOCKED"},
+        {"firstMs":null,"totalMs":156,"queueMs":0,"expected":0,"answer":"RESOURCE_BLOCKED","correct":false,"result":"RESOURCE_BLOCKED"},
+        {"firstMs":null,"totalMs":123,"queueMs":0,"expected":75,"answer":"RESOURCE_BLOCKED","correct":false,"result":"RESOURCE_BLOCKED"},
+        {"firstMs":null,"totalMs":108,"queueMs":0,"expected":75,"answer":"RESOURCE_BLOCKED","correct":false,"result":"RESOURCE_BLOCKED"}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 327,
+        "ramMin": 3165,
+        "contextRequest": 2048,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3676275994,
+        "vramBytes": 1898551703,
+        "context": 2048,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3165,
+        "vramMaxBytes": 1898551703,
+        "n": 327,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "r6fast gpu",
+      "cmd": "--fast --managed --diagnostic --backend gpu --cold-limit 180",
+      "code": 1,
+      "elapsed": 18.92,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798465124903811600,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 2.326,
+        "alive": true,
+        "ramMiB": 5773,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 8032,
+        "p95": 8032,
+        "rateMedian": 20.3,
+        "totalMs": 8623
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 5,
+        "correct": 3,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 366,
+        "p95": 389,
+        "rateMedian": 23.5,
+        "totalMs": 4153
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 6,
+        "correct": 4,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 366,
+        "p95": 8032,
+        "rateMedian": 21.5,
+        "totalMs": 12776
+      },
+      "samples": [
+        {"firstMs":8032,"totalMs":8623,"queueMs":0,"generate":591,"load":7684,"prefill":244,"rate":20.3,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":368,"totalMs":973,"queueMs":0,"generate":605,"load":12,"prefill":194,"rate":19.8,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":389,"totalMs":857,"queueMs":0,"generate":467,"load":8,"prefill":210,"rate":23.5,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":337,"totalMs":709,"queueMs":0,"generate":372,"load":6,"prefill":159,"rate":21.5,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":366,"totalMs":827,"queueMs":0,"generate":461,"load":5,"prefill":171,"rate":26,"expected":75,"answer":90,"correct":false,"result":"OK"},
+        {"firstMs":289,"totalMs":787,"queueMs":0,"generate":498,"load":5,"prefill":164,"rate":24.1,"expected":75,"answer":90,"correct":false,"result":"OK"}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 20,
+        "ramMin": 4241,
+        "contextRequest": 2048,
+        "model": "qwen3.5:2b",
+        "path": "mixed",
+        "bytes": 2941203245,
+        "vramBytes": 1895877834,
+        "context": 2048,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 4122,
+        "vramMaxBytes": 1895877834,
+        "n": 26,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "r6fast cpu",
+      "cmd": "--fast --managed --diagnostic --backend cpu --cold-limit 180",
+      "code": 1,
+      "elapsed": 22.27,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED cpu ['cpu']",
+      "ready": {
+        "trial": 1798465143742703400,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 1.8,
+        "alive": true,
+        "ramMiB": 5778,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 4137,
+        "p95": 4137,
+        "rateMedian": 8,
+        "totalMs": 5643
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 5,
+        "correct": 3,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 927,
+        "p95": 1005,
+        "rateMedian": 8.9,
+        "totalMs": 11101
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 6,
+        "correct": 4,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 927,
+        "p95": 4137,
+        "rateMedian": 8.6,
+        "totalMs": 16744
+      },
+      "samples": [
+        {"firstMs":4137,"totalMs":5643,"queueMs":0,"generate":1507,"load":3096,"prefill":876,"rate":8,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":910,"totalMs":2311,"queueMs":0,"generate":1402,"load":5,"prefill":754,"rate":8.6,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":921,"totalMs":2160,"queueMs":0,"generate":1239,"load":4,"prefill":756,"rate":8.9,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":927,"totalMs":1790,"queueMs":0,"generate":863,"load":11,"prefill":757,"rate":9.3,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":972,"totalMs":2556,"queueMs":0,"generate":1584,"load":7,"prefill":857,"rate":7.6,"expected":75,"answer":90,"correct":false,"result":"OK"},
+        {"firstMs":1005,"totalMs":2284,"queueMs":0,"generate":1279,"load":8,"prefill":812,"rate":9.4,"expected":75,"answer":90,"correct":false,"result":"OK"}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "cpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "cpu",
+          "idle"
+        ],
+        "n": 13,
+        "ramMin": 3093,
+        "contextRequest": 2048,
+        "model": "qwen3.5:2b",
+        "path": "cpu",
+        "bytes": 2342403438,
+        "vramBytes": 0,
+        "context": 2048,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "cpu"
+        ],
+        "observedDuring": [
+          "cpu",
+          "idle"
+        ],
+        "ramMinMiB": 3093,
+        "vramMaxBytes": 0,
+        "n": 38,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "r6fast auto",
+      "cmd": "--fast --managed --diagnostic --backend auto --cold-limit 180",
+      "code": 1,
+      "elapsed": 17.22,
+      "locked": true,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED auto ['mixed']",
+      "ready": {
+        "trial": 1798465165969707000,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.137,
+        "alive": true,
+        "ramMiB": 6160,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 6758,
+        "p95": 6758,
+        "rateMedian": 20.2,
+        "totalMs": 7353
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 5,
+        "correct": 3,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 326,
+        "p95": 352,
+        "rateMedian": 23.5,
+        "totalMs": 3957
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 6,
+        "correct": 4,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 326,
+        "p95": 6758,
+        "rateMedian": 22.5,
+        "totalMs": 11310
+      },
+      "samples": [
+        {"firstMs":6758,"totalMs":7353,"queueMs":0,"generate":596,"load":6412,"prefill":244,"rate":20.2,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":326,"totalMs":861,"queueMs":0,"generate":534,"load":10,"prefill":177,"rate":22.5,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":296,"totalMs":789,"queueMs":0,"generate":493,"load":10,"prefill":160,"rate":22.3,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":332,"totalMs":672,"queueMs":0,"generate":341,"load":4,"prefill":155,"rate":23.5,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":352,"totalMs":810,"queueMs":0,"generate":457,"load":7,"prefill":161,"rate":26.2,"expected":75,"answer":90,"correct":false,"result":"OK"},
+        {"firstMs":314,"totalMs":825,"queueMs":0,"generate":510,"load":6,"prefill":165,"rate":23.5,"expected":75,"answer":90,"correct":false,"result":"OK"}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "auto",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 17,
+        "ramMin": 4618,
+        "contextRequest": 2048,
+        "model": "qwen3.5:2b",
+        "path": "mixed",
+        "bytes": 2941203245,
+        "vramBytes": 1895877834,
+        "context": 2048,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 4618,
+        "vramMaxBytes": 1895877834,
+        "n": 22,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "r6deep auto",
+      "cmd": "--deep --managed --diagnostic --backend auto --cold-limit 180",
+      "code": 1,
+      "elapsed": 24.31,
+      "locked": true,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED auto ['mixed']",
+      "ready": {
+        "trial": 1798465183145443300,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.133,
+        "alive": true,
+        "ramMiB": 6182,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 10182,
+        "p95": 10182,
+        "rateMedian": 11.9,
+        "totalMs": 11189
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 5,
+        "correct": 5,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 515,
+        "p95": 534,
+        "rateMedian": 13,
+        "totalMs": 7015
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 6,
+        "correct": 6,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 515,
+        "p95": 10182,
+        "rateMedian": 13,
+        "totalMs": 18204
+      },
+      "samples": [
+        {"firstMs":10182,"totalMs":11189,"queueMs":0,"generate":1008,"load":9560,"prefill":502,"rate":11.9,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":517,"totalMs":1448,"queueMs":0,"generate":931,"load":6,"prefill":339,"rate":12.9,"expected":37,"answer":37,"correct":true,"result":"OK"},
+        {"firstMs":534,"totalMs":1374,"queueMs":0,"generate":840,"load":5,"prefill":323,"rate":13.1,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":515,"totalMs":1359,"queueMs":0,"generate":844,"load":9,"prefill":332,"rate":13,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":495,"totalMs":1407,"queueMs":0,"generate":912,"load":5,"prefill":307,"rate":13.2,"expected":75,"answer":75,"correct":true,"result":"OK"},
+        {"firstMs":502,"totalMs":1427,"queueMs":0,"generate":924,"load":7,"prefill":319,"rate":13,"expected":75,"answer":75,"correct":true,"result":"OK"}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "auto",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 26,
+        "ramMin": 3965,
+        "contextRequest": 2048,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3676275994,
+        "vramBytes": 1898551703,
+        "context": 2048,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3853,
+        "vramMaxBytes": 1898551703,
+        "n": 41,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "r6fast gpu held profile",
+      "cmd": "--fast --managed --diagnostic --backend gpu --cold-limit 180 --held --profile",
+      "code": 1,
+      "elapsed": 205.85,
+      "locked": true,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798465207632163800,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.028,
+        "alive": true,
+        "ramMiB": 6256,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 7985,
+        "p95": 7985,
+        "rateMedian": 22.4,
+        "totalMs": 8565
+      },
+      "rest": {
+        "attempts": 11,
+        "usable": 11,
+        "correct": 7,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 368,
+        "p95": 511,
+        "rateMedian": 21.1,
+        "totalMs": 10883
+      },
+      "extraction": {
+        "attempts": 12,
+        "usable": 12,
+        "correct": 8,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 368,
+        "p95": 7985,
+        "rateMedian": 21.1,
+        "totalMs": 19448
+      },
+      "profile": {
+        "attempts": 36,
+        "usable": 36,
+        "correct": 24,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 534,
+        "p95": 702,
+        "rateMedian": 21.9,
+        "totalMs": 39040
+      },
+      "windows": [
+        {
+          "attempts": 12,
+          "usable": 12,
+          "correct": 8,
+          "timeout": 0,
+          "blocked": 0,
+          "p50": 534,
+          "p95": 772,
+          "rateMedian": 21.1,
+          "totalMs": 13267
+        },
+        {
+          "attempts": 12,
+          "usable": 12,
+          "correct": 8,
+          "timeout": 0,
+          "blocked": 0,
+          "p50": 500,
+          "p95": 690,
+          "rateMedian": 21.9,
+          "totalMs": 12650
+        },
+        {
+          "attempts": 12,
+          "usable": 12,
+          "correct": 8,
+          "timeout": 0,
+          "blocked": 0,
+          "p50": 584,
+          "p95": 680,
+          "rateMedian": 22.4,
+          "totalMs": 13123
+        }
+      ],
+      "samples": [
+        {"firstMs":7985,"totalMs":8565,"queueMs":0,"generate":581,"load":7631,"prefill":251,"rate":22.4,"expected":150,"answer":150,"correct":true,"result":"OK"},
+        {"firstMs":368,"totalMs":977,"queueMs":0,"generate":609,"load":6,"prefill":191,"rate":21.4,"expected":150,"answer":150,"correct":true,"result":"OK"},
+        {"firstMs":358,"totalMs":917,"queueMs":0,"generate":560,"load":11,"prefill":178,"rate":21.4,"expected":75,"answer":60,"correct":false,"result":"OK"},
+        {"firstMs":341,"totalMs":851,"queueMs":0,"generate":509,"load":6,"prefill":176,"rate":23.6,"expected":75,"answer":60,"correct":false,"result":"OK"},
+        {"firstMs":341,"totalMs":911,"queueMs":0,"generate":570,"load":5,"prefill":175,"rate":21.1,"expected":45,"answer":45,"correct":true,"result":"OK"},
+        {"firstMs":336,"totalMs":892,"queueMs":0,"generate":556,"load":4,"prefill":171,"rate":21.6,"expected":45,"answer":45,"correct":true,"result":"OK"},
+        {"firstMs":380,"totalMs":978,"queueMs":0,"generate":599,"load":10,"prefill":178,"rate":18.4,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":358,"totalMs":803,"queueMs":0,"generate":446,"load":5,"prefill":196,"rate":17.9,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":417,"totalMs":1007,"queueMs":0,"generate":589,"load":5,"prefill":219,"rate":22.1,"expected":195,"answer":150,"correct":false,"result":"OK"},
+        {"firstMs":427,"totalMs":1078,"queueMs":0,"generate":650,"load":5,"prefill":211,"rate":20,"expected":195,"answer":150,"correct":false,"result":"OK"},
+        {"firstMs":466,"totalMs":1285,"queueMs":0,"generate":819,"load":7,"prefill":257,"rate":14.7,"expected":17,"answer":17,"correct":true,"result":"OK"},
+        {"firstMs":511,"totalMs":1184,"queueMs":0,"generate":674,"load":10,"prefill":239,"rate":17.8,"expected":17,"answer":17,"correct":true,"result":"OK"},
+        {"firstMs":385,"totalMs":1129,"queueMs":0,"generate":744,"load":5,"prefill":234,"rate":17.5,"window":1,"correct":true},
+        {"firstMs":530,"totalMs":1054,"queueMs":0,"generate":523,"load":5,"prefill":303,"rate":22.9,"window":1,"correct":false},
+        {"firstMs":513,"totalMs":1044,"queueMs":0,"generate":530,"load":6,"prefill":327,"rate":22.6,"window":1,"correct":true},
+        {"firstMs":545,"totalMs":967,"queueMs":0,"generate":422,"load":5,"prefill":382,"rate":19,"window":1,"correct":true},
+        {"firstMs":551,"totalMs":1058,"queueMs":0,"generate":506,"load":5,"prefill":316,"rate":25.7,"window":1,"correct":false},
+        {"firstMs":532,"totalMs":1100,"queueMs":0,"generate":568,"load":6,"prefill":358,"rate":21.1,"window":1,"correct":true},
+        {"firstMs":554,"totalMs":1165,"queueMs":0,"generate":613,"load":5,"prefill":361,"rate":21.2,"window":1,"correct":true},
+        {"firstMs":772,"totalMs":1482,"queueMs":0,"generate":710,"load":11,"prefill":515,"rate":16.9,"window":1,"correct":false},
+        {"firstMs":543,"totalMs":1117,"queueMs":0,"generate":574,"load":9,"prefill":379,"rate":20.9,"window":1,"correct":true},
+        {"firstMs":534,"totalMs":919,"queueMs":0,"generate":386,"load":6,"prefill":365,"rate":20.7,"window":1,"correct":true},
+        {"firstMs":702,"totalMs":1210,"queueMs":0,"generate":507,"load":6,"prefill":448,"rate":25.6,"window":1,"correct":false},
+        {"firstMs":494,"totalMs":1022,"queueMs":0,"generate":528,"load":8,"prefill":332,"rate":22.7,"window":1,"correct":true},
+        {"firstMs":504,"totalMs":1053,"queueMs":0,"generate":549,"load":6,"prefill":308,"rate":23.7,"window":2,"correct":true},
+        {"firstMs":658,"totalMs":1142,"queueMs":0,"generate":484,"load":6,"prefill":415,"rate":24.8,"window":2,"correct":false},
+        {"firstMs":477,"totalMs":999,"queueMs":0,"generate":523,"load":5,"prefill":315,"rate":23,"window":2,"correct":true},
+        {"firstMs":509,"totalMs":892,"queueMs":0,"generate":383,"load":5,"prefill":375,"rate":20.9,"window":2,"correct":true},
+        {"firstMs":690,"totalMs":1179,"queueMs":0,"generate":489,"load":5,"prefill":452,"rate":26.6,"window":2,"correct":false},
+        {"firstMs":490,"totalMs":1059,"queueMs":0,"generate":569,"load":6,"prefill":329,"rate":21.1,"window":2,"correct":true},
+        {"firstMs":500,"totalMs":1103,"queueMs":0,"generate":603,"load":5,"prefill":339,"rate":21.6,"window":2,"correct":true},
+        {"firstMs":626,"totalMs":1137,"queueMs":0,"generate":512,"load":5,"prefill":417,"rate":23.4,"window":2,"correct":false},
+        {"firstMs":472,"totalMs":1051,"queueMs":0,"generate":580,"load":6,"prefill":331,"rate":20.7,"window":2,"correct":true},
+        {"firstMs":486,"totalMs":863,"queueMs":0,"generate":378,"load":6,"prefill":328,"rate":21.2,"window":2,"correct":true},
+        {"firstMs":676,"totalMs":1163,"queueMs":0,"generate":486,"load":6,"prefill":434,"rate":26.7,"window":2,"correct":false},
+        {"firstMs":461,"totalMs":1009,"queueMs":0,"generate":547,"load":5,"prefill":321,"rate":21.9,"window":2,"correct":true},
+        {"firstMs":680,"totalMs":1255,"queueMs":0,"generate":575,"load":6,"prefill":485,"rate":22.6,"window":3,"correct":true},
+        {"firstMs":446,"totalMs":919,"queueMs":0,"generate":473,"load":6,"prefill":327,"rate":25.4,"window":3,"correct":false},
+        {"firstMs":631,"totalMs":1179,"queueMs":0,"generate":547,"load":6,"prefill":379,"rate":21.9,"window":3,"correct":true},
+        {"firstMs":613,"totalMs":991,"queueMs":0,"generate":378,"load":5,"prefill":424,"rate":21.2,"window":3,"correct":true},
+        {"firstMs":456,"totalMs":962,"queueMs":0,"generate":506,"load":5,"prefill":322,"rate":25.7,"window":3,"correct":false},
+        {"firstMs":628,"totalMs":1198,"queueMs":0,"generate":569,"load":6,"prefill":416,"rate":21.1,"window":3,"correct":true},
+        {"firstMs":659,"totalMs":1531,"queueMs":0,"generate":872,"load":14,"prefill":481,"rate":14.9,"window":3,"correct":true},
+        {"firstMs":584,"totalMs":1083,"queueMs":0,"generate":499,"load":4,"prefill":422,"rate":24,"window":3,"correct":false},
+        {"firstMs":632,"totalMs":1168,"queueMs":0,"generate":536,"load":5,"prefill":412,"rate":22.4,"window":3,"correct":true},
+        {"firstMs":439,"totalMs":808,"queueMs":0,"generate":369,"load":5,"prefill":286,"rate":21.7,"window":3,"correct":true},
+        {"firstMs":455,"totalMs":917,"queueMs":0,"generate":462,"load":6,"prefill":302,"rate":28.1,"window":3,"correct":false},
+        {"firstMs":577,"totalMs":1112,"queueMs":0,"generate":535,"load":5,"prefill":418,"rate":22.4,"window":3,"correct":true}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 20,
+        "ramMin": 4727,
+        "contextRequest": 2048,
+        "model": "qwen3.5:2b",
+        "path": "mixed",
+        "bytes": 2941203245,
+        "vramBytes": 1895877834,
+        "context": 2048,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3756,
+        "vramMaxBytes": 1895877834,
+        "n": 112,
+        "postReads": 48
+      }
+    },
+    {
+      "key": "r6fast cpu held profile",
+      "cmd": "--fast --managed --diagnostic --backend cpu --cold-limit 180 --held --profile",
+      "code": 1,
+      "elapsed": 219.56,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED cpu ['cpu']",
+      "ready": {
+        "trial": 1798465413308809500,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 1.766,
+        "alive": true,
+        "ramMiB": 6206,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 4153,
+        "p95": 4153,
+        "rateMedian": 9.2,
+        "totalMs": 5559
+      },
+      "rest": {
+        "attempts": 11,
+        "usable": 11,
+        "correct": 7,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 1016,
+        "p95": 1086,
+        "rateMedian": 9.1,
+        "totalMs": 25497
+      },
+      "extraction": {
+        "attempts": 12,
+        "usable": 12,
+        "correct": 8,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 1016,
+        "p95": 4153,
+        "rateMedian": 9.1,
+        "totalMs": 31056
+      },
+      "profile": {
+        "attempts": 36,
+        "usable": 36,
+        "correct": 24,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 1035,
+        "p95": 2014,
+        "rateMedian": 8.9,
+        "totalMs": 95512
+      },
+      "windows": [
+        {
+          "attempts": 12,
+          "usable": 12,
+          "correct": 8,
+          "timeout": 0,
+          "blocked": 0,
+          "p50": 1029,
+          "p95": 2050,
+          "rateMedian": 9.2,
+          "totalMs": 30983
+        },
+        {
+          "attempts": 12,
+          "usable": 12,
+          "correct": 8,
+          "timeout": 0,
+          "blocked": 0,
+          "p50": 1092,
+          "p95": 2014,
+          "rateMedian": 8.7,
+          "totalMs": 32565
+        },
+        {
+          "attempts": 12,
+          "usable": 12,
+          "correct": 8,
+          "timeout": 0,
+          "blocked": 0,
+          "p50": 1033,
+          "p95": 1968,
+          "rateMedian": 8.8,
+          "totalMs": 31964
+        }
+      ],
+      "samples": [
+        {"firstMs":4153,"totalMs":5559,"queueMs":0,"generate":1407,"load":3100,"prefill":946,"rate":9.2,"expected":150,"answer":150,"correct":true,"result":"OK"},
+        {"firstMs":1013,"totalMs":2420,"queueMs":0,"generate":1408,"load":5,"prefill":872,"rate":9.2,"expected":150,"answer":150,"correct":true,"result":"OK"},
+        {"firstMs":1024,"totalMs":2343,"queueMs":0,"generate":1319,"load":10,"prefill":857,"rate":9.1,"expected":75,"answer":60,"correct":false,"result":"OK"},
+        {"firstMs":1060,"totalMs":2484,"queueMs":0,"generate":1425,"load":7,"prefill":874,"rate":8.4,"expected":75,"answer":60,"correct":false,"result":"OK"},
+        {"firstMs":953,"totalMs":2288,"queueMs":0,"generate":1334,"load":5,"prefill":810,"rate":9,"expected":45,"answer":45,"correct":true,"result":"OK"},
+        {"firstMs":964,"totalMs":2296,"queueMs":0,"generate":1331,"load":10,"prefill":815,"rate":9,"expected":45,"answer":45,"correct":true,"result":"OK"},
+        {"firstMs":1016,"totalMs":2314,"queueMs":0,"generate":1298,"load":4,"prefill":823,"rate":8.5,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":963,"totalMs":1841,"queueMs":0,"generate":878,"load":5,"prefill":818,"rate":9.1,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":1021,"totalMs":2333,"queueMs":0,"generate":1312,"load":7,"prefill":875,"rate":9.9,"expected":195,"answer":150,"correct":false,"result":"OK"},
+        {"firstMs":1086,"totalMs":2492,"queueMs":0,"generate":1407,"load":6,"prefill":875,"rate":9.2,"expected":195,"answer":150,"correct":false,"result":"OK"},
+        {"firstMs":1013,"totalMs":2312,"queueMs":0,"generate":1298,"load":4,"prefill":868,"rate":9.2,"expected":17,"answer":17,"correct":true,"result":"OK"},
+        {"firstMs":1055,"totalMs":2374,"queueMs":0,"generate":1320,"load":10,"prefill":872,"rate":9.1,"expected":17,"answer":17,"correct":true,"result":"OK"},
+        {"firstMs":1030,"totalMs":2483,"queueMs":0,"generate":1453,"load":6,"prefill":884,"rate":8.9,"window":1,"correct":true},
+        {"firstMs":1002,"totalMs":2257,"queueMs":0,"generate":1255,"load":7,"prefill":831,"rate":9.6,"window":1,"correct":false},
+        {"firstMs":1947,"totalMs":3251,"queueMs":0,"generate":1304,"load":6,"prefill":857,"rate":9.2,"window":1,"correct":true},
+        {"firstMs":987,"totalMs":1922,"queueMs":0,"generate":935,"load":6,"prefill":834,"rate":8.6,"window":1,"correct":true},
+        {"firstMs":1019,"totalMs":2321,"queueMs":0,"generate":1302,"load":6,"prefill":863,"rate":10,"window":1,"correct":false},
+        {"firstMs":2050,"totalMs":3383,"queueMs":0,"generate":1333,"load":5,"prefill":923,"rate":9,"window":1,"correct":true},
+        {"firstMs":1029,"totalMs":2475,"queueMs":0,"generate":1446,"load":5,"prefill":891,"rate":9,"window":1,"correct":true},
+        {"firstMs":972,"totalMs":2212,"queueMs":0,"generate":1241,"load":6,"prefill":838,"rate":9.7,"window":1,"correct":false},
+        {"firstMs":1888,"totalMs":3192,"queueMs":0,"generate":1304,"load":7,"prefill":796,"rate":9.2,"window":1,"correct":true},
+        {"firstMs":986,"totalMs":1924,"queueMs":0,"generate":938,"load":6,"prefill":856,"rate":8.5,"window":1,"correct":true},
+        {"firstMs":1054,"totalMs":2352,"queueMs":0,"generate":1299,"load":5,"prefill":882,"rate":10,"window":1,"correct":false},
+        {"firstMs":1922,"totalMs":3211,"queueMs":0,"generate":1289,"load":5,"prefill":860,"rate":9.3,"window":1,"correct":true},
+        {"firstMs":1092,"totalMs":2526,"queueMs":0,"generate":1434,"load":6,"prefill":937,"rate":9.1,"window":2,"correct":true},
+        {"firstMs":1015,"totalMs":2303,"queueMs":0,"generate":1288,"load":5,"prefill":870,"rate":9.3,"window":2,"correct":false},
+        {"firstMs":2014,"totalMs":3456,"queueMs":0,"generate":1442,"load":6,"prefill":903,"rate":8.3,"window":2,"correct":true},
+        {"firstMs":1140,"totalMs":2161,"queueMs":0,"generate":1022,"load":6,"prefill":960,"rate":7.8,"window":2,"correct":true},
+        {"firstMs":1051,"totalMs":2545,"queueMs":0,"generate":1494,"load":7,"prefill":908,"rate":8.7,"window":2,"correct":false},
+        {"firstMs":1958,"totalMs":3333,"queueMs":0,"generate":1375,"load":5,"prefill":880,"rate":8.7,"window":2,"correct":true},
+        {"firstMs":1095,"totalMs":2847,"queueMs":0,"generate":1751,"load":5,"prefill":944,"rate":7.4,"window":2,"correct":true},
+        {"firstMs":983,"totalMs":2361,"queueMs":0,"generate":1379,"load":7,"prefill":835,"rate":8.7,"window":2,"correct":false},
+        {"firstMs":1933,"totalMs":3523,"queueMs":0,"generate":1589,"load":6,"prefill":865,"rate":7.5,"window":2,"correct":true},
+        {"firstMs":957,"totalMs":1854,"queueMs":0,"generate":897,"load":5,"prefill":828,"rate":8.9,"window":2,"correct":true},
+        {"firstMs":1032,"totalMs":2356,"queueMs":0,"generate":1324,"load":5,"prefill":875,"rate":9.8,"window":2,"correct":false},
+        {"firstMs":1963,"totalMs":3300,"queueMs":0,"generate":1337,"load":5,"prefill":900,"rate":9,"window":2,"correct":true},
+        {"firstMs":1035,"totalMs":2450,"queueMs":0,"generate":1416,"load":6,"prefill":877,"rate":9.2,"window":3,"correct":true},
+        {"firstMs":995,"totalMs":2683,"queueMs":0,"generate":1688,"load":5,"prefill":836,"rate":7.1,"window":3,"correct":false},
+        {"firstMs":1882,"totalMs":3187,"queueMs":0,"generate":1305,"load":6,"prefill":807,"rate":9.2,"window":3,"correct":true},
+        {"firstMs":1033,"totalMs":1960,"queueMs":0,"generate":927,"load":6,"prefill":873,"rate":8.6,"window":3,"correct":true},
+        {"firstMs":1050,"totalMs":2378,"queueMs":0,"generate":1328,"load":6,"prefill":902,"rate":9.8,"window":3,"correct":false},
+        {"firstMs":1930,"totalMs":3330,"queueMs":0,"generate":1400,"load":6,"prefill":861,"rate":8.6,"window":3,"correct":true},
+        {"firstMs":1025,"totalMs":2691,"queueMs":0,"generate":1666,"load":6,"prefill":903,"rate":7.8,"window":3,"correct":true},
+        {"firstMs":1027,"totalMs":2292,"queueMs":0,"generate":1265,"load":6,"prefill":917,"rate":9.5,"window":3,"correct":false},
+        {"firstMs":1871,"totalMs":3213,"queueMs":0,"generate":1341,"load":6,"prefill":810,"rate":8.9,"window":3,"correct":true},
+        {"firstMs":984,"totalMs":1895,"queueMs":0,"generate":911,"load":5,"prefill":850,"rate":8.8,"window":3,"correct":true},
+        {"firstMs":1032,"totalMs":2352,"queueMs":0,"generate":1320,"load":6,"prefill":851,"rate":9.8,"window":3,"correct":false},
+        {"firstMs":1968,"totalMs":3533,"queueMs":0,"generate":1565,"load":5,"prefill":888,"rate":7.7,"window":3,"correct":true}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "cpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "cpu",
+          "idle"
+        ],
+        "n": 13,
+        "ramMin": 3458,
+        "contextRequest": 2048,
+        "model": "qwen3.5:2b",
+        "path": "cpu",
+        "bytes": 2342403438,
+        "vramBytes": 0,
+        "context": 2048,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "cpu"
+        ],
+        "observedDuring": [
+          "cpu",
+          "idle"
+        ],
+        "ramMinMiB": 3028,
+        "vramMaxBytes": 0,
+        "n": 274,
+        "postReads": 48
+      }
+    },
+    {
+      "key": "r6fast auto held profile",
+      "cmd": "--fast --managed --diagnostic --backend auto --cold-limit 180 --held --profile",
+      "code": 1,
+      "elapsed": 205.94,
+      "locked": true,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED auto ['mixed']",
+      "ready": {
+        "trial": 1798465632907627000,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.126,
+        "alive": true,
+        "ramMiB": 6012,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 8419,
+        "p95": 8419,
+        "rateMedian": 20.6,
+        "totalMs": 9050
+      },
+      "rest": {
+        "attempts": 11,
+        "usable": 11,
+        "correct": 7,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 394,
+        "p95": 448,
+        "rateMedian": 20,
+        "totalMs": 10662
+      },
+      "extraction": {
+        "attempts": 12,
+        "usable": 12,
+        "correct": 8,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 394,
+        "p95": 8419,
+        "rateMedian": 20,
+        "totalMs": 19712
+      },
+      "profile": {
+        "attempts": 36,
+        "usable": 36,
+        "correct": 24,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 547,
+        "p95": 687,
+        "rateMedian": 23,
+        "totalMs": 38163
+      },
+      "windows": [
+        {
+          "attempts": 12,
+          "usable": 12,
+          "correct": 8,
+          "timeout": 0,
+          "blocked": 0,
+          "p50": 561,
+          "p95": 601,
+          "rateMedian": 22.3,
+          "totalMs": 13096
+        },
+        {
+          "attempts": 12,
+          "usable": 12,
+          "correct": 8,
+          "timeout": 0,
+          "blocked": 0,
+          "p50": 542,
+          "p95": 582,
+          "rateMedian": 23.2,
+          "totalMs": 12461
+        },
+        {
+          "attempts": 12,
+          "usable": 12,
+          "correct": 8,
+          "timeout": 0,
+          "blocked": 0,
+          "p50": 530,
+          "p95": 742,
+          "rateMedian": 23.3,
+          "totalMs": 12606
+        }
+      ],
+      "samples": [
+        {"firstMs":8419,"totalMs":9050,"queueMs":0,"generate":630,"load":8035,"prefill":238,"rate":20.6,"expected":150,"answer":150,"correct":true,"result":"OK"},
+        {"firstMs":345,"totalMs":990,"queueMs":0,"generate":646,"load":13,"prefill":185,"rate":20.1,"expected":150,"answer":150,"correct":true,"result":"OK"},
+        {"firstMs":408,"totalMs":1009,"queueMs":0,"generate":601,"load":5,"prefill":165,"rate":20,"expected":75,"answer":60,"correct":false,"result":"OK"},
+        {"firstMs":401,"totalMs":918,"queueMs":0,"generate":516,"load":6,"prefill":173,"rate":23.2,"expected":75,"answer":60,"correct":false,"result":"OK"},
+        {"firstMs":415,"totalMs":1037,"queueMs":0,"generate":623,"load":6,"prefill":188,"rate":19.3,"expected":45,"answer":45,"correct":true,"result":"OK"},
+        {"firstMs":389,"totalMs":1014,"queueMs":0,"generate":624,"load":6,"prefill":179,"rate":19.2,"expected":45,"answer":45,"correct":true,"result":"OK"},
+        {"firstMs":351,"totalMs":908,"queueMs":0,"generate":557,"load":5,"prefill":193,"rate":19.8,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":422,"totalMs":848,"queueMs":0,"generate":425,"load":5,"prefill":199,"rate":18.8,"expected":0,"answer":0,"correct":true,"result":"OK"},
+        {"firstMs":394,"totalMs":978,"queueMs":0,"generate":583,"load":5,"prefill":186,"rate":22.3,"expected":195,"answer":150,"correct":false,"result":"OK"},
+        {"firstMs":448,"totalMs":1078,"queueMs":0,"generate":630,"load":9,"prefill":170,"rate":20.6,"expected":195,"answer":150,"correct":false,"result":"OK"},
+        {"firstMs":342,"totalMs":943,"queueMs":0,"generate":601,"load":10,"prefill":176,"rate":20,"expected":17,"answer":17,"correct":true,"result":"OK"},
+        {"firstMs":363,"totalMs":939,"queueMs":0,"generate":576,"load":10,"prefill":192,"rate":20.8,"expected":17,"answer":17,"correct":true,"result":"OK"},
+        {"firstMs":353,"totalMs":1021,"queueMs":0,"generate":668,"load":6,"prefill":204,"rate":19.5,"window":1,"correct":true},
+        {"firstMs":599,"totalMs":1145,"queueMs":0,"generate":546,"load":9,"prefill":330,"rate":22,"window":1,"correct":false},
+        {"firstMs":582,"totalMs":1352,"queueMs":0,"generate":769,"load":10,"prefill":359,"rate":15.6,"window":1,"correct":true},
+        {"firstMs":570,"totalMs":987,"queueMs":0,"generate":418,"load":4,"prefill":428,"rate":19.2,"window":1,"correct":true},
+        {"firstMs":601,"totalMs":1086,"queueMs":0,"generate":485,"load":5,"prefill":337,"rate":26.8,"window":1,"correct":false},
+        {"firstMs":558,"totalMs":1088,"queueMs":0,"generate":530,"load":5,"prefill":414,"rate":22.6,"window":1,"correct":true},
+        {"firstMs":557,"totalMs":1107,"queueMs":0,"generate":549,"load":5,"prefill":371,"rate":23.7,"window":1,"correct":true},
+        {"firstMs":567,"totalMs":1089,"queueMs":0,"generate":523,"load":10,"prefill":323,"rate":23,"window":1,"correct":false},
+        {"firstMs":552,"totalMs":1078,"queueMs":0,"generate":526,"load":6,"prefill":406,"rate":22.8,"window":1,"correct":true},
+        {"firstMs":547,"totalMs":951,"queueMs":0,"generate":405,"load":6,"prefill":406,"rate":19.8,"window":1,"correct":true},
+        {"firstMs":597,"totalMs":1092,"queueMs":0,"generate":495,"load":6,"prefill":341,"rate":26.2,"window":1,"correct":false},
+        {"firstMs":561,"totalMs":1100,"queueMs":0,"generate":539,"load":5,"prefill":378,"rate":22.3,"window":1,"correct":true},
+        {"firstMs":548,"totalMs":1109,"queueMs":0,"generate":560,"load":7,"prefill":404,"rate":23.2,"window":2,"correct":true},
+        {"firstMs":559,"totalMs":1049,"queueMs":0,"generate":489,"load":5,"prefill":301,"rate":24.5,"window":2,"correct":false},
+        {"firstMs":544,"totalMs":1069,"queueMs":0,"generate":525,"load":6,"prefill":387,"rate":22.8,"window":2,"correct":true},
+        {"firstMs":527,"totalMs":918,"queueMs":0,"generate":390,"load":7,"prefill":402,"rate":20.5,"window":2,"correct":true},
+        {"firstMs":582,"totalMs":1061,"queueMs":0,"generate":479,"load":5,"prefill":324,"rate":27.2,"window":2,"correct":false},
+        {"firstMs":547,"totalMs":1076,"queueMs":0,"generate":529,"load":6,"prefill":368,"rate":22.7,"window":2,"correct":true},
+        {"firstMs":539,"totalMs":1086,"queueMs":0,"generate":547,"load":5,"prefill":420,"rate":23.8,"window":2,"correct":true},
+        {"firstMs":542,"totalMs":1015,"queueMs":0,"generate":473,"load":6,"prefill":337,"rate":25.4,"window":2,"correct":false},
+        {"firstMs":539,"totalMs":1073,"queueMs":0,"generate":533,"load":5,"prefill":363,"rate":22.5,"window":2,"correct":true},
+        {"firstMs":538,"totalMs":910,"queueMs":0,"generate":371,"load":6,"prefill":375,"rate":21.6,"window":2,"correct":true},
+        {"firstMs":569,"totalMs":1047,"queueMs":0,"generate":478,"load":6,"prefill":311,"rate":27.2,"window":2,"correct":false},
+        {"firstMs":532,"totalMs":1048,"queueMs":0,"generate":515,"load":5,"prefill":362,"rate":23.3,"window":2,"correct":true},
+        {"firstMs":539,"totalMs":1098,"queueMs":0,"generate":559,"load":5,"prefill":360,"rate":23.3,"window":3,"correct":true},
+        {"firstMs":687,"totalMs":1168,"queueMs":0,"generate":481,"load":7,"prefill":414,"rate":25,"window":3,"correct":false},
+        {"firstMs":530,"totalMs":1107,"queueMs":0,"generate":577,"load":5,"prefill":370,"rate":20.8,"window":3,"correct":true},
+        {"firstMs":525,"totalMs":895,"queueMs":0,"generate":370,"load":6,"prefill":360,"rate":21.6,"window":3,"correct":true},
+        {"firstMs":742,"totalMs":1218,"queueMs":0,"generate":477,"load":6,"prefill":462,"rate":27.3,"window":3,"correct":false},
+        {"firstMs":531,"totalMs":1068,"queueMs":0,"generate":537,"load":6,"prefill":372,"rate":22.4,"window":3,"correct":true},
+        {"firstMs":525,"totalMs":1066,"queueMs":0,"generate":541,"load":5,"prefill":338,"rate":24,"window":3,"correct":true},
+        {"firstMs":534,"totalMs":1002,"queueMs":0,"generate":469,"load":6,"prefill":320,"rate":25.6,"window":3,"correct":false},
+        {"firstMs":508,"totalMs":1021,"queueMs":0,"generate":514,"load":5,"prefill":389,"rate":23.4,"window":3,"correct":true},
+        {"firstMs":520,"totalMs":905,"queueMs":0,"generate":385,"load":6,"prefill":358,"rate":20.8,"window":3,"correct":true},
+        {"firstMs":561,"totalMs":1017,"queueMs":0,"generate":456,"load":5,"prefill":303,"rate":28.5,"window":3,"correct":false},
+        {"firstMs":522,"totalMs":1041,"queueMs":0,"generate":519,"load":6,"prefill":369,"rate":23.1,"window":3,"correct":true}
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "auto",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 21,
+        "ramMin": 4294,
+        "contextRequest": 2048,
+        "model": "qwen3.5:2b",
+        "path": "mixed",
+        "bytes": 2941203245,
+        "vramBytes": 1895877834,
+        "context": 2048,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3692,
+        "vramMaxBytes": 1895877834,
+        "n": 115,
+        "postReads": 48
+      }
+    }
+  ],
+  "mediapipe": {
+    "verifiedOfficial": true,
+    "archiveBytes": 6077665,
+    "files": {
+      "hand_landmarker.task": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+      "vision_bundle.mjs": "e77f281f9619150d937023c355bae170e9120e3b9e43f1e23a2a7bee07197669",
+      "wasm/vision_wasm_internal.js": "9440cf0cc0cea21800e31581ec32aeedcc5fbf9df4509796bbc7d3f99e52ab9c",
+      "wasm/vision_wasm_internal.wasm": "f82a8e6c05e08a44cc9f9e7ec5f845935bcbb1b1500ebe8c2f4812fb4e2917dc",
+      "wasm/vision_wasm_nosimd_internal.js": "abe9b6fbeaf86fcb53a5edce3926c82ccb0619e18fed4d9d9ce561ee7f55e054",
+      "wasm/vision_wasm_nosimd_internal.wasm": "38b61feab2fd7934e05cbe9f68baa308978a5e3b7f85c1913bb8ae89b8ef8b97"
+    },
+    "manifest": "991f462f21a2b09b7fa601384f2678546d7de3a4ad27975f80ee94d56e57b63f",
+    "version": "0.10.14",
+    "modelGeneration": "1682480004222387",
+    "installExit": 0,
+    "selfTestExit": 0,
+    "offlineExit": 0,
+    "frames": [
+      {
+        "simd": true,
+        "fetched": [
+          "/gestures.html",
+          "/gestures.js",
+          "/gesture-assets/vision_bundle.mjs",
+          "/gesture-assets/wasm/vision_wasm_internal.js",
+          "/gesture-assets/wasm/vision_wasm_internal.wasm",
+          "/gesture-assets/hand_landmarker.task"
+        ],
+        "external": [],
+        "errors": [],
+        "result": {
+          "label": "手势就绪",
+          "op": "",
+          "x": 0,
+          "y": 0,
+          "ready": false,
+          "point": null
+        }
+      },
+      {
+        "simd": false,
+        "fetched": [
+          "/gestures.html",
+          "/gestures.js",
+          "/gesture-assets/vision_bundle.mjs",
+          "/gesture-assets/wasm/vision_wasm_nosimd_internal.js",
+          "/gesture-assets/wasm/vision_wasm_nosimd_internal.wasm",
+          "/gesture-assets/hand_landmarker.task"
+        ],
+        "external": [],
+        "errors": [],
+        "result": {
+          "label": "手势就绪",
+          "op": "",
+          "x": 0,
+          "y": 0,
+          "ready": false,
+          "point": null
+        }
+      }
+    ]
+  },
+  "phase2": [
+    {
+      "key": "b6#0",
+      "cmd": "compare_local.py --fast --managed --diagnostic --backend cpu --cold-limit 180 --fresh",
+      "code": 1,
+      "elapsed": 32.1,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED cpu ['cpu']",
+      "ready": {
+        "trial": 1798465982933059600,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 1.828,
+        "alive": true,
+        "ramMiB": 5348,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 0,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 4818,
+        "p95": 4818,
+        "rateMedian": 8.6,
+        "totalMs": 6325
+      },
+      "rest": {
+        "attempts": 7,
+        "usable": 7,
+        "correct": 3,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 1004,
+        "p95": 1047,
+        "rateMedian": 8.6,
+        "totalMs": 17306
+      },
+      "extraction": {
+        "attempts": 8,
+        "usable": 8,
+        "correct": 3,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 1004,
+        "p95": 4818,
+        "rateMedian": 8.6,
+        "totalMs": 23631
+      },
+      "samples": [
+        {
+          "firstMs": 4818,
+          "totalMs": 6325,
+          "queueMs": 0,
+          "generate": 1511,
+          "load": 3862,
+          "prefill": 782,
+          "rate": 8.6,
+          "expected": 255,
+          "answer": 240,
+          "correct": false,
+          "result": "OK"
+        },
+        {
+          "firstMs": 1047,
+          "totalMs": 2530,
+          "queueMs": 0,
+          "generate": 1484,
+          "load": 6,
+          "prefill": 901,
+          "rate": 8.8,
+          "expected": 255,
+          "answer": 240,
+          "correct": false,
+          "result": "OK"
+        },
+        {
+          "firstMs": 1041,
+          "totalMs": 2621,
+          "queueMs": 0,
+          "generate": 1580,
+          "load": 11,
+          "prefill": 835,
+          "rate": 8.2,
+          "expected": 330,
+          "answer": 330,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": 942,
+          "totalMs": 2379,
+          "queueMs": 0,
+          "generate": 1437,
+          "load": 6,
+          "prefill": 824,
+          "rate": 9,
+          "expected": 330,
+          "answer": 300,
+          "correct": false,
+          "result": "OK"
+        },
+        {
+          "firstMs": 1011,
+          "totalMs": 2738,
+          "queueMs": 0,
+          "generate": 1726,
+          "load": 7,
+          "prefill": 786,
+          "rate": 7.5,
+          "expected": 140,
+          "answer": 120,
+          "correct": false,
+          "result": "OK"
+        },
+        {
+          "firstMs": 854,
+          "totalMs": 2380,
+          "queueMs": 0,
+          "generate": 1526,
+          "load": 4,
+          "prefill": 737,
+          "rate": 8.5,
+          "expected": 140,
+          "answer": 120,
+          "correct": false,
+          "result": "OK"
+        },
+        {
+          "firstMs": 1004,
+          "totalMs": 2394,
+          "queueMs": 0,
+          "generate": 1391,
+          "load": 11,
+          "prefill": 807,
+          "rate": 8.6,
+          "expected": 43,
+          "answer": 43,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": 954,
+          "totalMs": 2264,
+          "queueMs": 0,
+          "generate": 1310,
+          "load": 5,
+          "prefill": 809,
+          "rate": 9.2,
+          "expected": 43,
+          "answer": 43,
+          "correct": true,
+          "result": "OK"
+        }
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "cpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "cpu",
+          "idle"
+        ],
+        "n": 15,
+        "ramMin": 2639,
+        "contextRequest": 2048,
+        "model": "qwen3.5:2b",
+        "path": "cpu",
+        "bytes": 2342403438,
+        "vramBytes": 0,
+        "context": 2048,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "cpu"
+        ],
+        "observedDuring": [
+          "cpu",
+          "idle"
+        ],
+        "ramMinMiB": 2611,
+        "vramMaxBytes": 0,
+        "n": 53,
+        "postReads": 8
+      }
+    },
+    {
+      "key": "b6#1",
+      "cmd": "compare_local.py --fast --managed --diagnostic --backend gpu --cold-limit 180 --fresh",
+      "code": 1,
+      "elapsed": 118.34,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798466015963236000,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 2.471,
+        "alive": true,
+        "ramMiB": 5494,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 0,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 104311,
+        "p95": 104311,
+        "rateMedian": 16.6,
+        "totalMs": 105092
+      },
+      "rest": {
+        "attempts": 7,
+        "usable": 7,
+        "correct": 4,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 373,
+        "p95": 419,
+        "rateMedian": 21.7,
+        "totalMs": 6757
+      },
+      "extraction": {
+        "attempts": 8,
+        "usable": 8,
+        "correct": 4,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 373,
+        "p95": 104311,
+        "rateMedian": 21.5,
+        "totalMs": 111849
+      },
+      "samples": [
+        {
+          "firstMs": 104311,
+          "totalMs": 105092,
+          "queueMs": 0,
+          "generate": 781,
+          "load": 71304,
+          "prefill": 32891,
+          "rate": 16.6,
+          "expected": 255,
+          "answer": 240,
+          "correct": false,
+          "result": "OK"
+        },
+        {
+          "firstMs": 419,
+          "totalMs": 1019,
+          "queueMs": 0,
+          "generate": 600,
+          "load": 12,
+          "prefill": 213,
+          "rate": 21.7,
+          "expected": 255,
+          "answer": 240,
+          "correct": false,
+          "result": "OK"
+        },
+        {
+          "firstMs": 371,
+          "totalMs": 980,
+          "queueMs": 0,
+          "generate": 608,
+          "load": 6,
+          "prefill": 160,
+          "rate": 21.4,
+          "expected": 330,
+          "answer": 330,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": 415,
+          "totalMs": 1020,
+          "queueMs": 0,
+          "generate": 606,
+          "load": 6,
+          "prefill": 188,
+          "rate": 21.5,
+          "expected": 330,
+          "answer": 330,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": 349,
+          "totalMs": 882,
+          "queueMs": 0,
+          "generate": 534,
+          "load": 10,
+          "prefill": 169,
+          "rate": 24.4,
+          "expected": 140,
+          "answer": 120,
+          "correct": false,
+          "result": "OK"
+        },
+        {
+          "firstMs": 373,
+          "totalMs": 943,
+          "queueMs": 0,
+          "generate": 570,
+          "load": 7,
+          "prefill": 165,
+          "rate": 22.8,
+          "expected": 140,
+          "answer": 120,
+          "correct": false,
+          "result": "OK"
+        },
+        {
+          "firstMs": 386,
+          "totalMs": 907,
+          "queueMs": 0,
+          "generate": 521,
+          "load": 5,
+          "prefill": 165,
+          "rate": 23,
+          "expected": 43,
+          "answer": 43,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": 369,
+          "totalMs": 1006,
+          "queueMs": 0,
+          "generate": 636,
+          "load": 6,
+          "prefill": 202,
+          "rate": 18.9,
+          "expected": 43,
+          "answer": 43,
+          "correct": true,
+          "result": "OK"
+        }
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 251,
+        "ramMin": 3319,
+        "contextRequest": 2048,
+        "model": "qwen3.5:2b",
+        "path": "mixed",
+        "bytes": 2941203245,
+        "vramBytes": 1895877834,
+        "context": 2048,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3319,
+        "vramMaxBytes": 1895877834,
+        "n": 264,
+        "postReads": 8
+      }
+    },
+    {
+      "key": "b6#2",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --studio --sufficient",
+      "code": 2,
+      "elapsed": 58.91,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798466134272648700,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 2.365,
+        "alive": true,
+        "ramMiB": 5521,
+        "vramMiB": 4096,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 116,
+        "ramMin": 3031,
+        "contextRequest": 4096,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3748627738,
+        "vramBytes": 1869327890,
+        "context": 4096,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3031,
+        "vramMaxBytes": 1869327890,
+        "n": 116,
+        "postReads": 1
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "d4b6ce0a88013420dd3418d3f0935acd8b4520276b7761158d8db0e192eb3da8",
+          "005a93d6cbdd08a1ddd36ccbe6dac8573478905a810f03f926cd0bc01575085b"
+        ],
+        "target": 625,
+        "available": 587
+      },
+      "studio": [
+        {
+          "stage": "studio",
+          "step": "audit",
+          "ms": 48787,
+          "pages": null,
+          "words": null,
+          "matches": null
+        }
+      ],
+      "rejection": "studio rejected ResourceLimit "
+    },
+    {
+      "key": "b6#3",
+      "cmd": "compare_local.py --fast --managed --diagnostic --backend cpu --cold-limit 180 --course",
+      "code": 0,
+      "elapsed": 80.05,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED cpu ['cpu']",
+      "ready": {
+        "trial": 1798466192330270500,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 1.998,
+        "alive": true,
+        "ramMiB": 5487,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "cpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "cpu",
+          "idle"
+        ],
+        "n": 103,
+        "ramMin": 2626,
+        "contextRequest": 4096,
+        "model": "qwen3.5:2b",
+        "path": "cpu",
+        "bytes": 2369666414,
+        "vramBytes": 0,
+        "context": 4096,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "cpu"
+        ],
+        "observedDuring": [
+          "cpu",
+          "idle"
+        ],
+        "ramMinMiB": 2556,
+        "vramMaxBytes": 0,
+        "n": 184,
+        "postReads": 3
+      },
+      "course": [
+        {
+          "model": "qwen3.5:2b",
+          "firstMs": 9559,
+          "elapsedMs": 42997,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 33422,
+          "load": 4361,
+          "prefill": 5071,
+          "rate": 8.9
+        },
+        {
+          "model": "qwen3.5:2b",
+          "firstMs": 8598,
+          "elapsedMs": 19277,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 10666,
+          "load": 10,
+          "prefill": 7560,
+          "rate": 8.9
+        },
+        {
+          "model": "qwen3.5:2b",
+          "firstMs": 5168,
+          "elapsedMs": 14699,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 9514,
+          "load": 6,
+          "prefill": 5034,
+          "rate": 8.3
+        }
+      ],
+      "checks": "[True, True, True, True, True, True, True, True, True, True, True]",
+      "threeElapsed": 76973
+    },
+    {
+      "key": "b6#4",
+      "cmd": "compare_local.py --fast --managed --diagnostic --backend gpu --cold-limit 180 --course",
+      "code": 0,
+      "elapsed": 42.3,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798466273957454300,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 4.239,
+        "alive": true,
+        "ramMiB": 5237,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 53,
+        "ramMin": 3411,
+        "contextRequest": 4096,
+        "model": "qwen3.5:2b",
+        "path": "mixed",
+        "bytes": 2966882872,
+        "vramBytes": 1915266005,
+        "context": 4096,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3411,
+        "vramMaxBytes": 1915266005,
+        "n": 82,
+        "postReads": 4
+      },
+      "course": [
+        {
+          "model": "qwen3.5:2b",
+          "firstMs": 10156,
+          "elapsedMs": 22149,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 11979,
+          "load": 9638,
+          "prefill": 333,
+          "rate": 23.8
+        },
+        {
+          "model": "qwen3.5:2b",
+          "firstMs": 689,
+          "elapsedMs": 5090,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 4379,
+          "load": 7,
+          "prefill": 468,
+          "rate": 24.4
+        },
+        {
+          "model": "qwen3.5:2b",
+          "firstMs": 401,
+          "elapsedMs": 7631,
+          "priorMs": 4074,
+          "queueMs": 0,
+          "generate": 3153,
+          "load": 5,
+          "prefill": 276,
+          "rate": 21.6
+        }
+      ],
+      "checks": "[True, True, True, True, True, True, True, True, True, True, True]",
+      "threeElapsed": 34870
+    },
+    {
+      "key": "b6#5",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend cpu --cold-limit 180 --course",
+      "code": 0,
+      "elapsed": 95.22,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED cpu ['cpu']",
+      "ready": {
+        "trial": 1798466314803186400,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 1.896,
+        "alive": true,
+        "ramMiB": 5363,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "cpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "cpu",
+          "idle"
+        ],
+        "n": 123,
+        "ramMin": 1729,
+        "contextRequest": 4096,
+        "model": "qwen3.5:4b",
+        "path": "cpu",
+        "bytes": 3146734631,
+        "vramBytes": 0,
+        "context": 4096,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "cpu"
+        ],
+        "observedDuring": [
+          "cpu",
+          "idle"
+        ],
+        "ramMinMiB": 1729,
+        "vramMaxBytes": 0,
+        "n": 213,
+        "postReads": 3
+      },
+      "course": [
+        {
+          "model": "qwen3.5:4b",
+          "firstMs": 12839,
+          "elapsedMs": 51353,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 38518,
+          "load": 7667,
+          "prefill": 5018,
+          "rate": 6.4
+        },
+        {
+          "model": "qwen3.5:4b",
+          "firstMs": 6779,
+          "elapsedMs": 21125,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 14333,
+          "load": 9,
+          "prefill": 6586,
+          "rate": 6.7
+        },
+        {
+          "model": "qwen3.5:4b",
+          "firstMs": 4722,
+          "elapsedMs": 16927,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 12178,
+          "load": 6,
+          "prefill": 4545,
+          "rate": 6.5
+        }
+      ],
+      "checks": "[True, True, True, True, True, True, True, True, True, True, True]",
+      "threeElapsed": 89405
+    },
+    {
+      "key": "b6#6",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --course",
+      "code": 2,
+      "elapsed": 5.6,
+      "locked": false,
+      "preflight": "BLOCKED qwen3.5:4b 5942 5200",
+      "verified": "BACKEND_UNVERIFIED gpu []",
+      "ready": {
+        "trial": 1798466411500310800,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.371,
+        "alive": true,
+        "ramMiB": 5943,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "course": []
+    },
+    {
+      "key": "b6#7",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --studio --sufficient",
+      "code": 2,
+      "elapsed": 4.5,
+      "locked": false,
+      "preflight": "BLOCKED qwen3.5:4b 5901 5200",
+      "verified": "BACKEND_UNVERIFIED gpu []",
+      "ready": {
+        "trial": 1798466416357515500,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.034,
+        "alive": true,
+        "ramMiB": 5901,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "studio": []
+    },
+    {
+      "key": "b6#8",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --studio --sufficient",
+      "code": 2,
+      "elapsed": 4.52,
+      "locked": false,
+      "preflight": "BLOCKED qwen3.5:4b 5854 5200",
+      "verified": "BACKEND_UNVERIFIED gpu []",
+      "ready": {
+        "trial": 1798466420834240500,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.069,
+        "alive": true,
+        "ramMiB": 5854,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "studio": []
+    },
+    {
+      "key": "b6#9",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180",
+      "code": 2,
+      "elapsed": 4.48,
+      "locked": false,
+      "preflight": "BLOCKED qwen3.5:4b 5849 5200",
+      "verified": "BACKEND_UNVERIFIED gpu []",
+      "ready": {
+        "trial": 1798466425367193600,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.023,
+        "alive": true,
+        "ramMiB": 5849,
+        "vramMiB": 3962,
+        "weights": []
+      }
+    },
+    {
+      "key": "b6#10",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend cpu --cold-limit 180",
+      "code": 2,
+      "elapsed": 2.1,
+      "locked": false,
+      "preflight": "BLOCKED qwen3.5:4b 5850 5200",
+      "verified": "BACKEND_UNVERIFIED cpu []",
+      "ready": {
+        "trial": 1798466428953610500,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 1.671,
+        "alive": true,
+        "ramMiB": 5850,
+        "vramMiB": 3962,
+        "weights": []
+      }
+    },
+    {
+      "key": "b6#11",
+      "cmd": "daily246.py --managed --mode legacy",
+      "code": 1,
+      "elapsed": 4.69,
+      "locked": false,
+      "preflight": null,
+      "verified": null,
+      "daily": [
+        {
+          "stage": "daily",
+          "result": "SCHEMA",
+          "first": null,
+          "total": 0.004,
+          "request": "qwen3.5:4b",
+          "dual": true,
+          "sample": {
+            "totalMiB": 16004,
+            "freeMiB": 5870,
+            "gpu": {
+              "reason": "CalledProcessError"
+            },
+            "visibility": "inherited",
+            "mode": "legacy",
+            "pending": "legacy",
+            "reason": "",
+            "path": "idle",
+            "active": 0,
+            "queued": 0,
+            "generation": {
+              "first": null,
+              "rate": null,
+              "model": null
+            }
+          }
+        },
+        {
+          "stage": "daily",
+          "result": "SCHEMA",
+          "first": null,
+          "total": 0.069,
+          "request": "qwen3.5:2b",
+          "dual": true,
+          "sample": {
+            "totalMiB": 16004,
+            "freeMiB": 5867,
+            "gpu": {
+              "reason": "CalledProcessError"
+            },
+            "visibility": "inherited",
+            "mode": "legacy",
+            "pending": "legacy",
+            "reason": "",
+            "path": "idle",
+            "active": 0,
+            "queued": 0,
+            "generation": {
+              "first": null,
+              "rate": null,
+              "model": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "key": "b6#12",
+      "cmd": "daily246.py --managed --mode auto",
+      "code": 1,
+      "elapsed": 4.82,
+      "locked": false,
+      "preflight": null,
+      "verified": null,
+      "daily": [
+        {
+          "stage": "daily",
+          "result": "SCHEMA",
+          "first": null,
+          "total": 0.04,
+          "request": "qwen3.5:4b",
+          "dual": false,
+          "sample": {
+            "totalMiB": 16004,
+            "freeMiB": 5847,
+            "gpu": {
+              "reason": "CalledProcessError"
+            },
+            "visibility": "inherited",
+            "mode": "auto",
+            "pending": "auto",
+            "reason": "独显余量不足或未知",
+            "path": "idle",
+            "active": 0,
+            "queued": 0,
+            "generation": {
+              "first": null,
+              "rate": null,
+              "model": null
+            }
+          }
+        },
+        {
+          "stage": "daily",
+          "result": "SCHEMA",
+          "first": null,
+          "total": 0.047,
+          "request": "qwen3.5:2b",
+          "dual": false,
+          "sample": {
+            "totalMiB": 16004,
+            "freeMiB": 5851,
+            "gpu": {
+              "reason": "CalledProcessError"
+            },
+            "visibility": "inherited",
+            "mode": "auto",
+            "pending": "auto",
+            "reason": "独显余量不足或未知",
+            "path": "idle",
+            "active": 0,
+            "queued": 0,
+            "generation": {
+              "first": null,
+              "rate": null,
+              "model": null
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "suitesEarly": [
+    {
+      "key": "fin6check",
+      "code": 0,
+      "cases": []
+    },
+    {
+      "key": "fin6commands",
+      "suite": "commands",
+      "code": 0,
+      "tree": "f99ef9b52af9e38ae98476ce9eab0bd85658453cd1f8dcc6b155bc90ee5d5e6c",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 8.05,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "cases": []
+    },
+    {
+      "key": "fin6round",
+      "suite": "round",
+      "code": 0,
+      "tree": "f99ef9b52af9e38ae98476ce9eab0bd85658453cd1f8dcc6b155bc90ee5d5e6c",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 17.7,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "n": "84",
+      "cases": []
+    },
+    {
+      "key": "fin6adjacent",
+      "suite": "adjacent",
+      "code": 0,
+      "tree": "f99ef9b52af9e38ae98476ce9eab0bd85658453cd1f8dcc6b155bc90ee5d5e6c",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 11.02,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "n": "70",
+      "cases": []
+    },
+    {
+      "key": "fin6quick",
+      "suite": "quick",
+      "code": 0,
+      "tree": "f99ef9b52af9e38ae98476ce9eab0bd85658453cd1f8dcc6b155bc90ee5d5e6c",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 54.74,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "n": "287",
+      "skipped": "5",
+      "cases": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "code": 0,
+          "options": [],
+          "seconds": 48.775,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.123,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.088,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_245.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.08,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.22,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "code": 0,
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.246,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.877,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "key": "fin6coverage",
+      "suite": "coverage",
+      "code": 0,
+      "tree": "f99ef9b52af9e38ae98476ce9eab0bd85658453cd1f8dcc6b155bc90ee5d5e6c",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 56.02,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "n": "287",
+      "skipped": "5",
+      "cases": []
+    },
+    {
+      "key": "fin6voice",
+      "suite": "voice",
+      "code": 0,
+      "tree": "f99ef9b52af9e38ae98476ce9eab0bd85658453cd1f8dcc6b155bc90ee5d5e6c",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 20.57,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": true,
+      "android": false,
+      "n": "5",
+      "cases": []
+    },
+    {
+      "key": "fin6ui",
+      "suite": "ui",
+      "code": 0,
+      "tree": "5af9f959989cb35eadf37beb2d63356e8b228a257d30b0b9434de0c776f46697",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 47.39,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": []
+    },
+    {
+      "key": "fin6genesis",
+      "suite": "genesis",
+      "code": 0,
+      "tree": "eda37405dfd46ea95957633aaf96b2003a05c12a07190423ea51787f205b5de9",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 35.74,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": []
+    },
+    {
+      "key": "fin6studio",
+      "suite": "studio",
+      "code": 0,
+      "tree": "eda37405dfd46ea95957633aaf96b2003a05c12a07190423ea51787f205b5de9",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 29.88,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": []
+    },
+    {
+      "key": "fin6soak",
+      "suite": "soak",
+      "code": 0,
+      "tree": "eda37405dfd46ea95957633aaf96b2003a05c12a07190423ea51787f205b5de9",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 10.44,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "cases": []
+    }
+  ],
+  "phase3": [
+    {
+      "key": "c6#0",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend cpu --cold-limit 180",
+      "code": 2,
+      "elapsed": 27.85,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED cpu ['cpu']",
+      "ready": {
+        "trial": 1798466493372250000,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 2.453,
+        "alive": true,
+        "ramMiB": 5825,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 6628,
+        "p95": 6628,
+        "rateMedian": 6,
+        "totalMs": 8618
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 4,
+        "correct": 4,
+        "timeout": 0,
+        "blocked": 1,
+        "p50": 1035,
+        "p95": 1199,
+        "rateMedian": 5.6,
+        "totalMs": 12535
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 5,
+        "correct": 5,
+        "timeout": 0,
+        "blocked": 1,
+        "p50": 1041,
+        "p95": 6628,
+        "rateMedian": 5.9,
+        "totalMs": 21153
+      },
+      "samples": [
+        {
+          "firstMs": 6628,
+          "totalMs": 8618,
+          "queueMs": 0,
+          "generate": 1995,
+          "load": 5617,
+          "prefill": 859,
+          "rate": 6,
+          "expected": 37,
+          "answer": 37,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": 1199,
+          "totalMs": 3348,
+          "queueMs": 0,
+          "generate": 2150,
+          "load": 6,
+          "prefill": 976,
+          "rate": 5.6,
+          "expected": 37,
+          "answer": 37,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": 1035,
+          "totalMs": 2906,
+          "queueMs": 0,
+          "generate": 1871,
+          "load": 10,
+          "prefill": 848,
+          "rate": 5.9,
+          "expected": 0,
+          "answer": 0,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": 997,
+          "totalMs": 2654,
+          "queueMs": 0,
+          "generate": 1657,
+          "load": 10,
+          "prefill": 811,
+          "rate": 6.6,
+          "expected": 0,
+          "answer": 0,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": 1041,
+          "totalMs": 3487,
+          "queueMs": 0,
+          "generate": 2445,
+          "load": 9,
+          "prefill": 891,
+          "rate": 4.9,
+          "expected": 75,
+          "answer": 75,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": null,
+          "totalMs": 140,
+          "queueMs": 0,
+          "expected": 75,
+          "answer": "RESOURCE_BLOCKED",
+          "correct": false,
+          "result": "RESOURCE_BLOCKED"
+        }
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "cpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "cpu",
+          "idle"
+        ],
+        "n": 20,
+        "ramMin": 2459,
+        "contextRequest": 2048,
+        "model": "qwen3.5:4b",
+        "path": "cpu",
+        "bytes": 3077528615,
+        "vramBytes": 0,
+        "context": 2048,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "cpu"
+        ],
+        "observedDuring": [
+          "cpu",
+          "idle"
+        ],
+        "ramMinMiB": 1942,
+        "vramMaxBytes": 0,
+        "n": 47,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "c6#1",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180",
+      "code": 2,
+      "elapsed": 149.98,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798466522241372400,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 4.602,
+        "alive": true,
+        "ramMiB": 5288,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 137160,
+        "p95": 137160,
+        "rateMedian": 8.7,
+        "totalMs": 138532
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 4,
+        "p50": 467,
+        "p95": 467,
+        "rateMedian": 11.7,
+        "totalMs": 2031
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 2,
+        "correct": 2,
+        "timeout": 0,
+        "blocked": 4,
+        "p50": 467,
+        "p95": 137160,
+        "rateMedian": 8.7,
+        "totalMs": 140563
+      },
+      "samples": [
+        {
+          "firstMs": 137160,
+          "totalMs": 138532,
+          "queueMs": 0,
+          "generate": 1376,
+          "load": 74143,
+          "prefill": 62897,
+          "rate": 8.7,
+          "expected": 37,
+          "answer": 37,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": 467,
+          "totalMs": 1492,
+          "queueMs": 0,
+          "generate": 1024,
+          "load": 7,
+          "prefill": 346,
+          "rate": 11.7,
+          "expected": 37,
+          "answer": 37,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": null,
+          "totalMs": 157,
+          "queueMs": 0,
+          "expected": 0,
+          "answer": "RESOURCE_BLOCKED",
+          "correct": false,
+          "result": "RESOURCE_BLOCKED"
+        },
+        {
+          "firstMs": null,
+          "totalMs": 104,
+          "queueMs": 0,
+          "expected": 0,
+          "answer": "RESOURCE_BLOCKED",
+          "correct": false,
+          "result": "RESOURCE_BLOCKED"
+        },
+        {
+          "firstMs": null,
+          "totalMs": 140,
+          "queueMs": 0,
+          "expected": 75,
+          "answer": "RESOURCE_BLOCKED",
+          "correct": false,
+          "result": "RESOURCE_BLOCKED"
+        },
+        {
+          "firstMs": null,
+          "totalMs": 138,
+          "queueMs": 0,
+          "expected": 75,
+          "answer": "RESOURCE_BLOCKED",
+          "correct": false,
+          "result": "RESOURCE_BLOCKED"
+        }
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 331,
+        "ramMin": 3035,
+        "contextRequest": 2048,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3676275994,
+        "vramBytes": 1898551703,
+        "context": 2048,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3035,
+        "vramMaxBytes": 1898551703,
+        "n": 334,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "c6#2",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --course",
+      "code": 1,
+      "elapsed": 67.58,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798466672115892200,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.105,
+        "alive": true,
+        "ramMiB": 5857,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 120,
+        "ramMin": 3346,
+        "contextRequest": 4096,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3748627738,
+        "vramBytes": 1869327890,
+        "context": 4096,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3198,
+        "vramMaxBytes": 1869327890,
+        "n": 149,
+        "postReads": 2
+      },
+      "course": [
+        {
+          "model": "qwen3.5:4b",
+          "firstMs": 10761,
+          "elapsedMs": 49858,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 39098,
+          "load": 8301,
+          "prefill": 2354,
+          "rate": 8.2
+        },
+        {
+          "model": "qwen3.5:4b",
+          "firstMs": 1105,
+          "elapsedMs": 12228,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 11096,
+          "load": 6,
+          "prefill": 955,
+          "rate": 8.5
+        }
+      ],
+      "fail": "course failed ValueError [('handle', 408), ('design', 190)]",
+      "threeElapsed": 62086
+    },
+    {
+      "key": "c6#3",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --studio --sufficient",
+      "code": 2,
+      "elapsed": 25.48,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798466739741574400,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.141,
+        "alive": true,
+        "ramMiB": 5777,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 35,
+        "ramMin": 3294,
+        "contextRequest": 4096,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3748627738,
+        "vramBytes": 1869327890,
+        "context": 4096,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3294,
+        "vramMaxBytes": 1869327890,
+        "n": 35,
+        "postReads": 1
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "ed08f378aac0d6daa751d2f225277213063075914c128d21b9931df7ef9287ce",
+          "005a93d6cbdd08a1ddd36ccbe6dac8573478905a810f03f926cd0bc01575085b"
+        ],
+        "target": 625,
+        "available": 587
+      },
+      "studio": [
+        {
+          "stage": "studio",
+          "step": "audit",
+          "model": "qwen3.5:4b",
+          "ms": 14694,
+          "pages": null,
+          "words": null,
+          "matches": null
+        }
+      ],
+      "rejection": "studio rejected ResourceLimit "
+    },
+    {
+      "key": "c6#4",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --studio --sufficient",
+      "code": 2,
+      "elapsed": 25.05,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798466765159351800,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.096,
+        "alive": true,
+        "ramMiB": 5675,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 34,
+        "ramMin": 3257,
+        "contextRequest": 4096,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3748627738,
+        "vramBytes": 1869327890,
+        "context": 4096,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3257,
+        "vramMaxBytes": 1869327890,
+        "n": 34,
+        "postReads": 1
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "b24a825275933aafde7644d7ef3e0b5e1d3052dd00c7bc92161eefde6bb0071b",
+          "005a93d6cbdd08a1ddd36ccbe6dac8573478905a810f03f926cd0bc01575085b"
+        ],
+        "target": 625,
+        "available": 587
+      },
+      "studio": [
+        {
+          "stage": "studio",
+          "step": "audit",
+          "model": "qwen3.5:4b",
+          "ms": 14393,
+          "pages": null,
+          "words": null,
+          "matches": null
+        }
+      ],
+      "rejection": "studio rejected ResourceLimit "
+    },
+    {
+      "key": "c6#5",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --studio --sufficient",
+      "code": 2,
+      "elapsed": 25.48,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798466790238034700,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.073,
+        "alive": true,
+        "ramMiB": 5664,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 35,
+        "ramMin": 3183,
+        "contextRequest": 4096,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3748627738,
+        "vramBytes": 1869327890,
+        "context": 4096,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3183,
+        "vramMaxBytes": 1869327890,
+        "n": 35,
+        "postReads": 1
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "3687ee08e48914f5f4809684fad5477091e37d8f9cbeff0a29eadcc89e1b96f9",
+          "005a93d6cbdd08a1ddd36ccbe6dac8573478905a810f03f926cd0bc01575085b"
+        ],
+        "target": 625,
+        "available": 587
+      },
+      "studio": [
+        {
+          "stage": "studio",
+          "step": "audit",
+          "model": "qwen3.5:4b",
+          "ms": 14838,
+          "pages": null,
+          "words": null,
+          "matches": null
+        }
+      ],
+      "rejection": "studio rejected ResourceLimit "
+    },
+    {
+      "key": "c6#6",
+      "cmd": "compare_local.py --fast --managed --diagnostic --backend gpu --cold-limit 180 --course",
+      "code": 0,
+      "elapsed": 35.53,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798466815776316000,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.156,
+        "alive": true,
+        "ramMiB": 5810,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 53,
+        "ramMin": 4128,
+        "contextRequest": 4096,
+        "model": "qwen3.5:2b",
+        "path": "mixed",
+        "bytes": 2966882872,
+        "vramBytes": 1915266005,
+        "context": 4096,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 4052,
+        "vramMaxBytes": 1915266005,
+        "n": 72,
+        "postReads": 3
+      },
+      "course": [
+        {
+          "model": "qwen3.5:2b",
+          "firstMs": 8604,
+          "elapsedMs": 21959,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 13340,
+          "load": 8146,
+          "prefill": 315,
+          "rate": 23.2
+        },
+        {
+          "model": "qwen3.5:2b",
+          "firstMs": 709,
+          "elapsedMs": 4317,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 3606,
+          "load": 5,
+          "prefill": 486,
+          "rate": 24.7
+        },
+        {
+          "model": "qwen3.5:2b",
+          "firstMs": 395,
+          "elapsedMs": 3890,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 3493,
+          "load": 5,
+          "prefill": 265,
+          "rate": 25.2
+        }
+      ],
+      "checks": "[True, True, True, True, True, True, True, True, True, True, True]",
+      "threeElapsed": 30166
+    },
+    {
+      "key": "c6#7",
+      "cmd": "daily246.py --managed --mode legacy",
+      "code": 0,
+      "elapsed": 141.19,
+      "locked": false,
+      "preflight": null,
+      "verified": null,
+      "daily": [
+        {
+          "stage": "daily",
+          "result": 35,
+          "first": 7.145,
+          "total": 8.838,
+          "request": "qwen3.5:4b",
+          "dual": true,
+          "sample": {
+            "totalMiB": 16004,
+            "freeMiB": 2338,
+            "gpu": {
+              "name": "NVIDIA GeForce RTX 3050 Laptop GPU",
+              "driver": "616.56",
+              "totalMiB": 4096,
+              "freeMiB": 3962,
+              "usedMiB": 0,
+              "load": 0
+            },
+            "visibility": "inherited",
+            "mode": "legacy",
+            "pending": "legacy",
+            "reason": "",
+            "path": "cpu",
+            "active": 0,
+            "queued": 0,
+            "generation": {
+              "first": null,
+              "rate": null,
+              "model": null
+            },
+            "service": "main",
+            "role": "friday",
+            "lastModel": "qwen3.5:4b",
+            "lastAt": 1798466860,
+            "model": "qwen3.5:4b",
+            "bytes": 3077528615,
+            "vramBytes": 0,
+            "context": 2048,
+            "quant": "Q4_K_M",
+            "version": "0.40.25"
+          }
+        },
+        {
+          "stage": "daily",
+          "result": 35,
+          "first": 123.826,
+          "total": 124.424,
+          "request": "qwen3.5:2b",
+          "dual": true,
+          "sample": {
+            "totalMiB": 16004,
+            "freeMiB": 3133,
+            "gpu": {
+              "name": "NVIDIA GeForce RTX 3050 Laptop GPU",
+              "driver": "616.56",
+              "totalMiB": 4096,
+              "freeMiB": 1432,
+              "usedMiB": 2531,
+              "load": 19
+            },
+            "visibility": "inherited",
+            "mode": "legacy",
+            "pending": "legacy",
+            "reason": "",
+            "path": "mixed",
+            "active": 0,
+            "queued": 0,
+            "generation": {
+              "first": null,
+              "rate": null,
+              "model": null
+            },
+            "service": "accelerator",
+            "role": "jarvis",
+            "lastModel": "qwen3.5:2b",
+            "lastAt": 1798466989,
+            "model": "qwen3.5:2b",
+            "bytes": 2941203245,
+            "vramBytes": 1895877834,
+            "context": 2048,
+            "quant": "Q8_0",
+            "version": "0.40.25"
+          }
+        }
+      ]
+    },
+    {
+      "key": "c6#8",
+      "cmd": "daily246.py --managed --mode auto",
+      "code": 0,
+      "elapsed": 132.27,
+      "locked": false,
+      "preflight": null,
+      "verified": null,
+      "daily": [
+        {
+          "stage": "daily",
+          "result": 35,
+          "first": 7.788,
+          "total": 10.502,
+          "request": "qwen3.5:4b",
+          "dual": false,
+          "sample": {
+            "totalMiB": 16004,
+            "freeMiB": 1583,
+            "gpu": {
+              "name": "NVIDIA GeForce RTX 3050 Laptop GPU",
+              "driver": "616.56",
+              "totalMiB": 4096,
+              "freeMiB": 3962,
+              "usedMiB": 0,
+              "load": 0
+            },
+            "visibility": "inherited",
+            "mode": "auto",
+            "pending": "auto",
+            "reason": "深度档额外内存余量不足",
+            "path": "cpu",
+            "active": 0,
+            "queued": 0,
+            "generation": {
+              "first": null,
+              "rate": null,
+              "model": null
+            },
+            "service": "main",
+            "role": "friday",
+            "lastModel": "qwen3.5:4b",
+            "lastAt": 1798467002,
+            "model": "qwen3.5:4b",
+            "bytes": 3077528615,
+            "vramBytes": 0,
+            "context": 2048,
+            "quant": "Q4_K_M",
+            "version": "0.40.25"
+          }
+        },
+        {
+          "stage": "daily",
+          "result": 35,
+          "first": 112.876,
+          "total": 113.659,
+          "request": "qwen3.5:2b",
+          "dual": false,
+          "sample": {
+            "totalMiB": 16004,
+            "freeMiB": 4005,
+            "gpu": {
+              "name": "NVIDIA GeForce RTX 3050 Laptop GPU",
+              "driver": "616.56",
+              "totalMiB": 4096,
+              "freeMiB": 1432,
+              "usedMiB": 2531,
+              "load": 22
+            },
+            "visibility": "inherited",
+            "mode": "auto",
+            "pending": "auto",
+            "reason": "深度档额外内存余量不足",
+            "path": "mixed",
+            "active": 0,
+            "queued": 0,
+            "generation": {
+              "first": null,
+              "rate": null,
+              "model": null
+            },
+            "service": "accelerator",
+            "role": "jarvis",
+            "lastModel": "qwen3.5:2b",
+            "lastAt": 1798467121,
+            "model": "qwen3.5:2b",
+            "bytes": 2941203245,
+            "vramBytes": 1895877834,
+            "context": 2048,
+            "quant": "Q8_0",
+            "version": "0.40.25"
+          }
+        }
+      ]
+    }
+  ],
+  "rules": {
+    "fixed": [
+      37,
+      0,
+      75
+    ],
+    "held": [
+      150,
+      75,
+      45,
+      0,
+      195,
+      17
+    ],
+    "fresh": [
+      255,
+      330,
+      140,
+      43
+    ]
+  },
+  "mediaTests": {
+    "stage": "fin6studio",
+    "n": 30,
+    "softwareStopP95Ms": 1.1,
+    "sttSynthetic": true,
+    "realVoice": false,
+    "realCamera": false,
+    "workspace": {
+      "cycles": 100,
+      "media": [
+        0,
+        0
+      ],
+      "nodes": [
+        1238,
+        1238
+      ],
+      "listeners": [
+        255,
+        255
+      ],
+      "heapBytes": [
+        4416852,
+        4482620
+      ]
+    }
+  },
+  "isolatedCheckpoints": [
+    {
+      "key": "post6round",
+      "suite": "round",
+      "code": 0,
+      "tree": "eda37405dfd46ea95957633aaf96b2003a05c12a07190423ea51787f205b5de9",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 13.27,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "n": "85",
+      "cases": []
+    },
+    {
+      "key": "post6coverage",
+      "suite": "coverage",
+      "code": 0,
+      "tree": "eda37405dfd46ea95957633aaf96b2003a05c12a07190423ea51787f205b5de9",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 58.04,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "n": "288",
+      "skipped": "5",
+      "cases": []
+    },
+    {
+      "key": "post6quick",
+      "suite": "quick",
+      "code": 0,
+      "tree": "eda37405dfd46ea95957633aaf96b2003a05c12a07190423ea51787f205b5de9",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 47.34,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "n": "288",
+      "skipped": "5",
+      "cases": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "code": 0,
+          "options": [],
+          "seconds": 41.635,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.126,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.077,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_245.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.088,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.233,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "code": 0,
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.258,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.95,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    }
+  ],
+  "phase4": [
+    {
+      "key": "d6#0",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend cpu --cold-limit 180 --studio --sufficient",
+      "code": 0,
+      "elapsed": 104.28,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED cpu ['cpu']",
+      "ready": {
+        "trial": 1798467139374836500,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 2.493,
+        "alive": true,
+        "ramMiB": 5647,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "cpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "cpu",
+          "idle"
+        ],
+        "n": 52,
+        "ramMin": 1477,
+        "contextRequest": 4096,
+        "model": "qwen3.5:4b",
+        "path": "cpu",
+        "bytes": 3146734631,
+        "vramBytes": 0,
+        "context": 4096,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "cpu"
+        ],
+        "observedDuring": [
+          "cpu",
+          "idle"
+        ],
+        "ramMinMiB": 1477,
+        "vramMaxBytes": 0,
+        "n": 232,
+        "postReads": 3
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "c72df02b9754cfbf44abfd5cca9e2b9ffaad9490fc0787dd25b755dd35549426",
+          "005a93d6cbdd08a1ddd36ccbe6dac8573478905a810f03f926cd0bc01575085b"
+        ],
+        "target": 625,
+        "available": 587
+      },
+      "studio": [
+        {
+          "stage": "studio",
+          "step": "audit",
+          "model": "qwen3.5:4b",
+          "ms": 22493,
+          "pages": null,
+          "words": null,
+          "matches": null
+        },
+        {
+          "stage": "studio",
+          "step": "draft",
+          "model": "qwen3.5:4b",
+          "ms": 33771,
+          "pages": 6,
+          "words": 592,
+          "matches": null
+        },
+        {
+          "stage": "studio",
+          "step": "compare",
+          "model": "qwen3.5:4b",
+          "ms": 42150,
+          "pages": 6,
+          "words": null,
+          "matches": 6
+        }
+      ],
+      "verdict": "citation detection True target 625 writes 0"
+    },
+    {
+      "key": "d6#1",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180",
+      "code": 2,
+      "elapsed": 154.42,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798467245337445600,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.367,
+        "alive": true,
+        "ramMiB": 5777,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "cold": {
+        "attempts": 1,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 0,
+        "p50": 144216,
+        "p95": 144216,
+        "rateMedian": 7.6,
+        "totalMs": 145792
+      },
+      "rest": {
+        "attempts": 5,
+        "usable": 0,
+        "correct": 0,
+        "timeout": 0,
+        "blocked": 5,
+        "p50": null,
+        "p95": null,
+        "rateMedian": null,
+        "totalMs": 546
+      },
+      "extraction": {
+        "attempts": 6,
+        "usable": 1,
+        "correct": 1,
+        "timeout": 0,
+        "blocked": 5,
+        "p50": 144216,
+        "p95": 144216,
+        "rateMedian": 7.6,
+        "totalMs": 146338
+      },
+      "samples": [
+        {
+          "firstMs": 144216,
+          "totalMs": 145792,
+          "queueMs": 0,
+          "generate": 1581,
+          "load": 74191,
+          "prefill": 69841,
+          "rate": 7.6,
+          "expected": 37,
+          "answer": 37,
+          "correct": true,
+          "result": "OK"
+        },
+        {
+          "firstMs": null,
+          "totalMs": 139,
+          "queueMs": 0,
+          "expected": 37,
+          "answer": "RESOURCE_BLOCKED",
+          "correct": false,
+          "result": "RESOURCE_BLOCKED"
+        },
+        {
+          "firstMs": null,
+          "totalMs": 90,
+          "queueMs": 0,
+          "expected": 0,
+          "answer": "RESOURCE_BLOCKED",
+          "correct": false,
+          "result": "RESOURCE_BLOCKED"
+        },
+        {
+          "firstMs": null,
+          "totalMs": 123,
+          "queueMs": 0,
+          "expected": 0,
+          "answer": "RESOURCE_BLOCKED",
+          "correct": false,
+          "result": "RESOURCE_BLOCKED"
+        },
+        {
+          "firstMs": null,
+          "totalMs": 108,
+          "queueMs": 0,
+          "expected": 75,
+          "answer": "RESOURCE_BLOCKED",
+          "correct": false,
+          "result": "RESOURCE_BLOCKED"
+        },
+        {
+          "firstMs": null,
+          "totalMs": 86,
+          "queueMs": 0,
+          "expected": 75,
+          "answer": "RESOURCE_BLOCKED",
+          "correct": false,
+          "result": "RESOURCE_BLOCKED"
+        }
+      ],
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 348,
+        "ramMin": 2601,
+        "contextRequest": 2048,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3676275994,
+        "vramBytes": 1898551703,
+        "context": 2048,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 2601,
+        "vramMaxBytes": 1898551703,
+        "n": 348,
+        "postReads": 6
+      }
+    },
+    {
+      "key": "d6#2",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --studio --sufficient",
+      "code": 0,
+      "elapsed": 81.1,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798467398956990700,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 2.89,
+        "alive": true,
+        "ramMiB": 5830,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 47,
+        "ramMin": 2830,
+        "contextRequest": 4096,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3748627738,
+        "vramBytes": 1869327890,
+        "context": 4096,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 2830,
+        "vramMaxBytes": 1869327890,
+        "n": 163,
+        "postReads": 3
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "e57b84bb1feed619adf53d8e3f3bb5097912057648825cad00c7803905723398",
+          "005a93d6cbdd08a1ddd36ccbe6dac8573478905a810f03f926cd0bc01575085b"
+        ],
+        "target": 625,
+        "available": 587
+      },
+      "studio": [
+        {
+          "stage": "studio",
+          "step": "audit",
+          "model": "qwen3.5:4b",
+          "ms": 22399,
+          "pages": null,
+          "words": null,
+          "matches": null
+        },
+        {
+          "stage": "studio",
+          "step": "draft",
+          "model": "qwen3.5:4b",
+          "ms": 25776,
+          "pages": 6,
+          "words": 597,
+          "matches": null
+        },
+        {
+          "stage": "studio",
+          "step": "compare",
+          "model": "qwen3.5:4b",
+          "ms": 24469,
+          "pages": 6,
+          "words": null,
+          "matches": 6
+        }
+      ],
+      "verdict": "citation detection True target 625 writes 0"
+    },
+    {
+      "key": "d6#3",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --studio --sufficient",
+      "code": 0,
+      "elapsed": 50.81,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798467480133582000,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 2.358,
+        "alive": true,
+        "ramMiB": 5670,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 37,
+        "ramMin": 3520,
+        "contextRequest": 4096,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3748627738,
+        "vramBytes": 1869327890,
+        "context": 4096,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3446,
+        "vramMaxBytes": 1869327890,
+        "n": 100,
+        "postReads": 3
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "ccb7292494c81ce876c92647a7662179ea2622fb8ab90a19947c3784e9f4048c",
+          "005a93d6cbdd08a1ddd36ccbe6dac8573478905a810f03f926cd0bc01575085b"
+        ],
+        "target": 625,
+        "available": 587
+      },
+      "studio": [
+        {
+          "stage": "studio",
+          "step": "audit",
+          "model": "qwen3.5:4b",
+          "ms": 15703,
+          "pages": null,
+          "words": null,
+          "matches": null
+        },
+        {
+          "stage": "studio",
+          "step": "draft",
+          "model": "qwen3.5:4b",
+          "ms": 11215,
+          "pages": 6,
+          "words": 599,
+          "matches": null
+        },
+        {
+          "stage": "studio",
+          "step": "compare",
+          "model": "qwen3.5:4b",
+          "ms": 16883,
+          "pages": 6,
+          "words": null,
+          "matches": 6
+        }
+      ],
+      "verdict": "citation detection True target 625 writes 0"
+    },
+    {
+      "key": "d6#4",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --studio --sufficient",
+      "code": 0,
+      "elapsed": 57.71,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798467530970461400,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.176,
+        "alive": true,
+        "ramMiB": 6015,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 33,
+        "ramMin": 3493,
+        "contextRequest": 4096,
+        "model": "qwen3.5:4b",
+        "path": "mixed",
+        "bytes": 3748627738,
+        "vramBytes": 1869327890,
+        "context": 4096,
+        "quant": "Q4_K_M"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3394,
+        "vramMaxBytes": 1869327890,
+        "n": 115,
+        "postReads": 3
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "ed34f34aa74a50486119eaaceafbb31c1e52afc730ecaf2dc1105fc107789f8c",
+          "005a93d6cbdd08a1ddd36ccbe6dac8573478905a810f03f926cd0bc01575085b"
+        ],
+        "target": 625,
+        "available": 587
+      },
+      "studio": [
+        {
+          "stage": "studio",
+          "step": "audit",
+          "model": "qwen3.5:4b",
+          "ms": 14257,
+          "pages": null,
+          "words": null,
+          "matches": null
+        },
+        {
+          "stage": "studio",
+          "step": "draft",
+          "model": "qwen3.5:4b",
+          "ms": 20221,
+          "pages": 6,
+          "words": 592,
+          "matches": null
+        },
+        {
+          "stage": "studio",
+          "step": "compare",
+          "model": "qwen3.5:4b",
+          "ms": 16000,
+          "pages": 6,
+          "words": null,
+          "matches": 6
+        }
+      ],
+      "verdict": "citation detection True target 625 writes 0"
+    },
+    {
+      "key": "d6#5",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --course",
+      "code": 2,
+      "elapsed": 97.38,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_UNVERIFIED gpu ['idle']",
+      "ready": {
+        "trial": 1798467588645374200,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.251,
+        "alive": true,
+        "ramMiB": 5884,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "residency": {
+        "paths": [
+          "idle"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed",
+          "unavailable"
+        ],
+        "ramMinMiB": 2730,
+        "vramMaxBytes": null,
+        "n": 215,
+        "postReads": 3
+      },
+      "course": [
+        {
+          "model": "qwen3.5:4b",
+          "firstMs": 10845,
+          "elapsedMs": 45566,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 34162,
+          "load": 9916,
+          "prefill": 795,
+          "rate": 7.6
+        },
+        {
+          "model": "qwen3.5:4b",
+          "firstMs": 10486,
+          "elapsedMs": 21693,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 10657,
+          "load": 9112,
+          "prefill": 1232,
+          "rate": 8.4
+        },
+        {
+          "model": "qwen3.5:4b",
+          "firstMs": 11488,
+          "elapsedMs": 23160,
+          "priorMs": 0,
+          "queueMs": 0,
+          "generate": 10364,
+          "load": 10590,
+          "prefill": 768,
+          "rate": 7.5
+        }
+      ],
+      "checks": "[True, True, True, True, True, True, True, True, True, True, True]",
+      "threeElapsed": 90419
+    },
+    {
+      "key": "d6#6",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend gpu --cold-limit 180 --studio --sufficient --split-review",
+      "code": 1,
+      "elapsed": 21.19,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798467686055282400,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 3.235,
+        "alive": true,
+        "ramMiB": 5699,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 37,
+        "ramMin": 2978,
+        "contextRequest": 4096,
+        "model": "qwen3.5:2b",
+        "path": "mixed",
+        "bytes": 2966882872,
+        "vramBytes": 1915266005,
+        "context": 4096,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 2978,
+        "vramMaxBytes": 1915266005,
+        "n": 37,
+        "postReads": 1
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "c56707edbad568d1568c71c56cc71dc3355a38fed926848d60f06b289f4beb06",
+          "005a93d6cbdd08a1ddd36ccbe6dac8573478905a810f03f926cd0bc01575085b"
+        ],
+        "target": 625,
+        "available": 587
+      },
+      "studio": [],
+      "rejection": "studio rejected ValueError 模型与页内索引冲突，请人工核对引用。"
+    },
+    {
+      "key": "d6#7",
+      "cmd": "compare_local.py --fast --managed --diagnostic --backend gpu --cold-limit 180 --studio",
+      "code": 1,
+      "elapsed": 38.63,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED gpu ['mixed']",
+      "ready": {
+        "trial": 1798467707557226000,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 5.112,
+        "alive": true,
+        "ramMiB": 5307,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "gpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "idle",
+          "mixed"
+        ],
+        "n": 34,
+        "ramMin": 3248,
+        "contextRequest": 4096,
+        "model": "qwen3.5:2b",
+        "path": "mixed",
+        "bytes": 2966882872,
+        "vramBytes": 1915266005,
+        "context": 4096,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "mixed"
+        ],
+        "observedDuring": [
+          "idle",
+          "mixed"
+        ],
+        "ramMinMiB": 3120,
+        "vramMaxBytes": 1915266005,
+        "n": 73,
+        "postReads": 2
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "1bd027ea80291c4648640c1b81c45735e03ed144cc33891002317a7126493ec3",
+          "d994132adfbb23dd962c47d12be329b31fba3abbbbd431c20c7864b104de2be7"
+        ],
+        "target": 625,
+        "available": 16
+      },
+      "studio": [
+        {
+          "stage": "studio",
+          "step": "audit",
+          "model": "qwen3.5:2b",
+          "ms": 14270,
+          "pages": null,
+          "words": null,
+          "matches": null
+        }
+      ],
+      "rejection": "studio rejected ValueError 无法安全地局部修订，请核对原文。"
+    },
+    {
+      "key": "d6#8",
+      "cmd": "compare_local.py --deep --managed --diagnostic --backend cpu --cold-limit 180 --studio --sufficient --split-review",
+      "code": 0,
+      "elapsed": 113.08,
+      "locked": false,
+      "preflight": null,
+      "verified": "BACKEND_VERIFIED cpu ['cpu']",
+      "ready": {
+        "trial": 1798467745074006800,
+        "version": "0.40.25",
+        "stage": "ready",
+        "seconds": 2.005,
+        "alive": true,
+        "ramMiB": 5206,
+        "vramMiB": 3962,
+        "weights": []
+      },
+      "weights": {
+        "stage": "residency",
+        "requested": "cpu",
+        "digest": "0689d44085e06d165161a8a9a1731344278cfb5aade63a3c3dbdb48ab54b130a",
+        "during": [
+          "cpu",
+          "idle"
+        ],
+        "n": 44,
+        "ramMin": 2417,
+        "contextRequest": 4096,
+        "model": "qwen3.5:2b",
+        "path": "cpu",
+        "bytes": 2369666414,
+        "vramBytes": 0,
+        "context": 4096,
+        "quant": "Q8_0"
+      },
+      "residency": {
+        "paths": [
+          "cpu"
+        ],
+        "observedDuring": [
+          "cpu",
+          "idle"
+        ],
+        "ramMinMiB": 735,
+        "vramMaxBytes": 0,
+        "n": 239,
+        "postReads": 3
+      },
+      "source": {
+        "stage": "source",
+        "versions": [
+          "84fa010df2d62f5d407224adb2ae6e39982ffc0886b03744d07e264098e7e54c",
+          "005a93d6cbdd08a1ddd36ccbe6dac8573478905a810f03f926cd0bc01575085b"
+        ],
+        "target": 625,
+        "available": 587
+      },
+      "studio": [
+        {
+          "stage": "studio",
+          "step": "audit",
+          "model": "qwen3.5:2b",
+          "ms": 18344,
+          "pages": null,
+          "words": null,
+          "matches": null
+        },
+        {
+          "stage": "studio",
+          "step": "draft",
+          "model": "qwen3.5:4b",
+          "ms": 43922,
+          "pages": 6,
+          "words": 599,
+          "matches": null
+        },
+        {
+          "stage": "studio",
+          "step": "compare",
+          "model": "qwen3.5:2b",
+          "ms": 40446,
+          "pages": 6,
+          "words": null,
+          "matches": 6
+        }
+      ],
+      "verdict": "citation detection True target 625 writes 0"
+    }
+  ],
+  "hudAndCold": [
+    {
+      "key": "hud6cold --baseline",
+      "suite": "cold",
+      "code": 0,
+      "tree": "27c10ad8a5a636bf84d697393ed49e7a28126e83575d9ce553b17155e8ae41ef",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": false,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 24.47,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "cases": [],
+      "rows": [],
+      "cold": [
+        "listen n 20 p50/p95/max ms 415.12 457.44 807.3",
+        "serve n 20 p50/p95/max ms 482.87 527.39 920.38",
+        "cold_http n 20 p50/p95/max ms 508.85 554.7 970.27",
+        "warm_intent n 40 p50/p95/max ms 14.47 27.16 27.94",
+        "shutdown n 20 p50/p95/max ms 118.28 136.96 137.25",
+        "preview n 40 p50/p95/max ms 32.39 34.79 35.95"
+      ]
+    },
+    {
+      "key": "hud6cold",
+      "suite": "cold",
+      "code": 0,
+      "tree": "eda37405dfd46ea95957633aaf96b2003a05c12a07190423ea51787f205b5de9",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 21.53,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "cases": [],
+      "rows": [],
+      "cold": [
+        "listen n 20 p50/p95/max ms 397.33 490.33 838.34",
+        "serve n 20 p50/p95/max ms 463.37 571.63 932.1",
+        "cold_http n 20 p50/p95/max ms 490.02 602.33 977.46",
+        "warm_intent n 40 p50/p95/max ms 14.51 27.36 27.88",
+        "shutdown n 20 p50/p95/max ms 119.45 133.15 134.82",
+        "preview n 40 p50/p95/max ms 32.34 34.02 34.18"
+      ]
+    },
+    {
+      "key": "hud6scenes --baseline",
+      "suite": "scenes",
+      "code": 0,
+      "tree": "27c10ad8a5a636bf84d697393ed49e7a28126e83575d9ce553b17155e8ae41ef",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": false,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 21.16,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": [],
+      "rows": [
+        {
+          "mode": "eco",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 312,
+          "raf": [
+            286,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            31,
+            62.5,
+            69.5
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.42,
+          "n": 2,
+          "task": [
+            41,
+            51
+          ],
+          "heapMiB": 3.72,
+          "nodes": 777,
+          "listeners": 136,
+          "input": [
+            4,
+            2.1,
+            5.6
+          ]
+        },
+        {
+          "mode": "command",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 44,
+          "raf": [
+            288,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            72,
+            27.8,
+            28.6
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 1,
+          "n": 2,
+          "task": [
+            63,
+            130
+          ],
+          "heapMiB": 5.17,
+          "nodes": 768,
+          "listeners": 138,
+          "input": [
+            4,
+            2.1,
+            5.1
+          ]
+        },
+        {
+          "mode": "reading",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 48,
+          "raf": [
+            289,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            32,
+            62.5,
+            69.4
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.38,
+          "n": 2,
+          "task": [
+            42,
+            54
+          ],
+          "heapMiB": 3.68,
+          "nodes": 775,
+          "listeners": 136,
+          "input": [
+            4,
+            4.8,
+            5.6
+          ]
+        },
+        {
+          "mode": "space",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 72,
+          "raf": [
+            290,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.67,
+          "n": 2,
+          "task": [
+            47,
+            131
+          ],
+          "heapMiB": 3.55,
+          "nodes": 885,
+          "listeners": 187
+        }
+      ],
+      "cold": []
+    },
+    {
+      "key": "hud6scenes",
+      "suite": "scenes",
+      "code": 0,
+      "tree": "eda37405dfd46ea95957633aaf96b2003a05c12a07190423ea51787f205b5de9",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 18.1,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": [],
+      "rows": [
+        {
+          "mode": "eco",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": null,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 592,
+          "raf": [
+            287,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            33,
+            62.4,
+            69.6
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.44,
+          "n": 2,
+          "task": [
+            45,
+            58
+          ],
+          "heapMiB": 3.55,
+          "nodes": 777,
+          "listeners": 136,
+          "input": [
+            4,
+            3.4,
+            4.9
+          ]
+        },
+        {
+          "mode": "command",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 68,
+          "raf": [
+            288,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            72,
+            27.8,
+            29
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 0.97,
+          "n": 2,
+          "task": [
+            60,
+            143
+          ],
+          "heapMiB": 3.8,
+          "nodes": 778,
+          "listeners": 138,
+          "input": [
+            4,
+            2.5,
+            4.7
+          ]
+        },
+        {
+          "mode": "reading",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 40,
+          "raf": [
+            289,
+            7,
+            7.2
+          ],
+          "draw": [
+            32,
+            62.6,
+            69.4
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.43,
+          "n": 2,
+          "task": [
+            47,
+            61
+          ],
+          "heapMiB": 4.25,
+          "nodes": 775,
+          "listeners": 136,
+          "input": [
+            4,
+            1.9,
+            5.2
+          ]
+        },
+        {
+          "mode": "space",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 44,
+          "raf": [
+            291,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.3,
+          "n": 2,
+          "task": [
+            39,
+            42
+          ],
+          "heapMiB": 3.5,
+          "nodes": 885,
+          "listeners": 187
+        }
+      ],
+      "cold": []
+    },
+    {
+      "key": "hud6eco --smoke --baseline",
+      "suite": "eco",
+      "code": 0,
+      "tree": "27c10ad8a5a636bf84d697393ed49e7a28126e83575d9ce553b17155e8ae41ef",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": false,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 17.34,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": [],
+      "rows": [
+        {
+          "mode": "eco",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": null,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 544,
+          "raf": [
+            283,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            31,
+            62.5,
+            69.6
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 1.22,
+          "n": 2,
+          "task": [
+            145,
+            147
+          ],
+          "heapMiB": 3.78,
+          "nodes": 770,
+          "listeners": 136,
+          "input": [
+            4,
+            2.5,
+            7.4
+          ]
+        }
+      ],
+      "cold": []
+    },
+    {
+      "key": "hud6eco --smoke",
+      "suite": "eco",
+      "code": 0,
+      "tree": "eda37405dfd46ea95957633aaf96b2003a05c12a07190423ea51787f205b5de9",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 11.77,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": [],
+      "rows": [
+        {
+          "mode": "eco",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": null,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 1400,
+          "raf": [
+            209,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            24,
+            62.4,
+            63.1
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 2.14,
+          "n": 2,
+          "task": [
+            110,
+            468
+          ],
+          "heapMiB": 3.54,
+          "nodes": 777,
+          "listeners": 136,
+          "input": [
+            4,
+            7.3,
+            11.1
+          ]
+        }
+      ],
+      "cold": []
+    },
+    {
+      "key": "hud6collab --smoke --baseline",
+      "suite": "collab",
+      "code": 0,
+      "tree": "0e205748f6735df7315cf587e29ad04440ca2eb22a98b330ca0a741836fe6e27",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": false,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 33.73,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": [],
+      "rows": [
+        {
+          "mode": "joint",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": null,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 432,
+          "raf": [
+            287,
+            7,
+            7.1
+          ],
+          "draw": [
+            44,
+            48.5,
+            49.2
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 1.36,
+          "n": 2,
+          "task": [
+            121,
+            160
+          ],
+          "heapMiB": 3.59,
+          "nodes": 787,
+          "listeners": 138,
+          "input": [
+            4,
+            4.4,
+            5.3
+          ]
+        },
+        {
+          "mode": "audio",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 48,
+          "raf": [
+            289,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            44,
+            41.9,
+            49.2
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 1.05,
+          "n": 2,
+          "task": [
+            79,
+            144
+          ],
+          "heapMiB": 4.2,
+          "nodes": 778,
+          "listeners": 140
+        },
+        {
+          "mode": "sleep",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 60,
+          "raf": [
+            291,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.48,
+          "n": 2,
+          "task": [
+            67,
+            74
+          ],
+          "heapMiB": 3.53,
+          "nodes": 761,
+          "listeners": 136
+        },
+        {
+          "mode": "resume",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": null,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 64,
+          "raf": [
+            277,
+            6.9,
+            7.3
+          ],
+          "draw": [
+            72,
+            27.8,
+            32.4
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 1.37,
+          "n": 2,
+          "task": [
+            165,
+            203
+          ],
+          "heapMiB": 4.52,
+          "nodes": 783,
+          "listeners": 138,
+          "input": [
+            4,
+            1.9,
+            4.3
+          ]
+        }
+      ],
+      "cold": []
+    },
+    {
+      "key": "hud6collab --smoke",
+      "suite": "collab",
+      "code": 0,
+      "tree": "442f5fec2e064236a0fcc2c45f8723dd88da618f3857c2173001797f78304fa7",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 26.58,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": [],
+      "rows": [
+        {
+          "mode": "joint",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": null,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 396,
+          "raf": [
+            259,
+            6.9,
+            7.3
+          ],
+          "draw": [
+            43,
+            48.5,
+            50.7
+          ],
+          "longTasks": 1,
+          "renderer": "webgl",
+          "cpuSeconds": 2.08,
+          "n": 2,
+          "task": [
+            197,
+            242
+          ],
+          "heapMiB": 4.41,
+          "nodes": 789,
+          "listeners": 138,
+          "input": [
+            4,
+            5,
+            19.1
+          ]
+        },
+        {
+          "mode": "audio",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 152,
+          "raf": [
+            291,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            46,
+            41.6,
+            49.1
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 1.71,
+          "n": 2,
+          "task": [
+            174,
+            189
+          ],
+          "heapMiB": 4.83,
+          "nodes": 789,
+          "listeners": 140
+        },
+        {
+          "mode": "sleep",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 152,
+          "raf": [
+            291,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.63,
+          "n": 2,
+          "task": [
+            98,
+            112
+          ],
+          "heapMiB": 3.53,
+          "nodes": 761,
+          "listeners": 136
+        },
+        {
+          "mode": "resume",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 160,
+          "raf": [
+            277,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            72,
+            27.8,
+            32.1
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 1.69,
+          "n": 2,
+          "task": [
+            169,
+            236
+          ],
+          "heapMiB": 4.51,
+          "nodes": 773,
+          "listeners": 138,
+          "input": [
+            4,
+            1.8,
+            3.5
+          ]
+        }
+      ],
+      "cold": []
+    },
+    {
+      "key": "hud6background --smoke --baseline",
+      "suite": "background",
+      "code": 0,
+      "tree": "0e205748f6735df7315cf587e29ad04440ca2eb22a98b330ca0a741836fe6e27",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": false,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 17.19,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": [],
+      "rows": [
+        {
+          "mode": "minimized",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": true,
+          "fcp": 712,
+          "raf": [
+            0,
+            null,
+            null
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.05,
+          "n": 2,
+          "task": [
+            1,
+            2
+          ],
+          "heapMiB": 1.64,
+          "nodes": 756,
+          "listeners": 110
+        },
+        {
+          "mode": "restored",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 712,
+          "raf": [
+            290,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            72,
+            27.8,
+            28.3
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 0.53,
+          "n": 2,
+          "task": [
+            44,
+            50
+          ],
+          "heapMiB": 2.37,
+          "nodes": 777,
+          "listeners": 112
+        }
+      ],
+      "cold": []
+    },
+    {
+      "key": "hud6background --smoke",
+      "suite": "background",
+      "code": 0,
+      "tree": "442f5fec2e064236a0fcc2c45f8723dd88da618f3857c2173001797f78304fa7",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 13.49,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": [],
+      "rows": [
+        {
+          "mode": "minimized",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": true,
+          "fcp": 492,
+          "raf": [
+            0,
+            null,
+            null
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.02,
+          "n": 2,
+          "task": [
+            1,
+            2
+          ],
+          "heapMiB": 1.64,
+          "nodes": 754,
+          "listeners": 110
+        },
+        {
+          "mode": "restored",
+          "run": 1,
+          "gpu": "enabled",
+          "ac": true,
+          "viewport": [
+            1366,
+            768,
+            1
+          ],
+          "hidden": false,
+          "fcp": 492,
+          "raf": [
+            289,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            72,
+            27.8,
+            28.1
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 0.5,
+          "n": 2,
+          "task": [
+            44,
+            45
+          ],
+          "heapMiB": 2.41,
+          "nodes": 777,
+          "listeners": 112
+        }
+      ],
+      "cold": []
+    }
+  ],
+  "priorIntegration": [
+    {
+      "key": "last6round",
+      "suite": "round",
+      "code": 0,
+      "tree": "442f5fec2e064236a0fcc2c45f8723dd88da618f3857c2173001797f78304fa7",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 21.21,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "n": "86",
+      "cases": []
+    },
+    {
+      "key": "last6adjacent",
+      "suite": "adjacent",
+      "code": 0,
+      "tree": "442f5fec2e064236a0fcc2c45f8723dd88da618f3857c2173001797f78304fa7",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 14.39,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "n": "70",
+      "cases": []
+    },
+    {
+      "key": "last6coverage",
+      "suite": "coverage",
+      "code": 0,
+      "tree": "442f5fec2e064236a0fcc2c45f8723dd88da618f3857c2173001797f78304fa7",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 50.78,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "n": "289",
+      "skipped": "5",
+      "cases": []
+    },
+    {
+      "key": "last6all",
+      "suite": "all",
+      "code": 1,
+      "tree": "442f5fec2e064236a0fcc2c45f8723dd88da618f3857c2173001797f78304fa7",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 199.11,
+      "status": "FAIL",
+      "reason": "child failure",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": true,
+      "android": true,
+      "n": "289",
+      "skipped": "5",
+      "cases": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "code": 0,
+          "options": [],
+          "seconds": 41.689,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.113,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.073,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_245.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.075,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.222,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "code": 0,
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.247,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.942,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/scenarios.py",
+          "code": 0,
+          "options": [],
+          "seconds": 1.903,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--genesis"
+          ],
+          "seconds": 30.104,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--studio"
+          ],
+          "seconds": 17.948,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--smoke"
+          ],
+          "seconds": 4.543,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/lifecycle.py",
+          "code": 0,
+          "options": [],
+          "seconds": 6.306,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [],
+          "seconds": 41.937,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [],
+          "seconds": 15.867,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.772,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--round2"
+          ],
+          "seconds": 6.789,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/vite_test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 20.636,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 1,
+          "options": [
+            "--hud"
+          ],
+          "seconds": 3.35,
+          "status": "FAIL",
+          "reason": "child exited 1"
+        }
+      ]
+    },
+    {
+      "key": "beforefixhud",
+      "suite": "hud",
+      "code": 1,
+      "tree": "eb9da454973d29d558b13bf48380f51e0eacf08bdf1f0c5bef34fba302750700",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 12.79,
+      "status": "FAIL",
+      "reason": "child failure",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": []
+    },
+    {
+      "key": "newhud6hud",
+      "suite": "hud",
+      "code": 1,
+      "tree": "7573e26a5b721ff928d029f42769b1a879ceb7ee0fd770fe60033da2de32bc67",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 16.83,
+      "status": "FAIL",
+      "reason": "child failure",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": []
+    },
+    {
+      "key": "trace0hud",
+      "suite": "hud",
+      "code": 0,
+      "tree": "b04e73da40c9c5f92b4d04574aee30521ae10dfecc7efa1468bdf7a895c8042b",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 24.58,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": []
+    },
+    {
+      "key": "trace1hud",
+      "suite": "hud",
+      "code": 0,
+      "tree": "b04e73da40c9c5f92b4d04574aee30521ae10dfecc7efa1468bdf7a895c8042b",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 23.3,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": []
+    },
+    {
+      "key": "trace2hud",
+      "suite": "hud",
+      "code": 0,
+      "tree": "b04e73da40c9c5f92b4d04574aee30521ae10dfecc7efa1468bdf7a895c8042b",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 28.77,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "cases": []
+    },
+    {
+      "key": "re6all",
+      "suite": "all",
+      "code": 0,
+      "tree": "7573e26a5b721ff928d029f42769b1a879ceb7ee0fd770fe60033da2de32bc67",
+      "scene": null,
+      "commit": "f3cf0b437d351617df39c6d1cc088a91d7601116",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 311.9,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": true,
+      "android": true,
+      "n": "289",
+      "skipped": "5",
+      "cases": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "code": 0,
+          "options": [],
+          "seconds": 52.17,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.146,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.105,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_245.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 0.084,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.247,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "code": 0,
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.273,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "code": 0,
+          "options": [],
+          "seconds": 0.947,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/scenarios.py",
+          "code": 0,
+          "options": [],
+          "seconds": 2.628,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--genesis"
+          ],
+          "seconds": 33.337,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--studio"
+          ],
+          "seconds": 28.11,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--smoke"
+          ],
+          "seconds": 5.636,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/lifecycle.py",
+          "code": 0,
+          "options": [],
+          "seconds": 9.99,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [],
+          "seconds": 58.904,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [],
+          "seconds": 16.973,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 1.039,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--round2"
+          ],
+          "seconds": 12.899,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/vite_test.mjs",
+          "code": 0,
+          "options": [],
+          "seconds": 18.122,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "code": 0,
+          "options": [
+            "--hud"
+          ],
+          "seconds": 14.435,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "code": 0,
+          "options": [
+            "--vision"
+          ],
+          "seconds": 12.2,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "voice import",
+          "code": 0,
+          "options": [],
+          "seconds": 0.713,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "test_voice.py",
+          "code": 0,
+          "options": [],
+          "seconds": 18.781,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "android",
+          "case": "tools/check_android.py",
+          "code": 0,
+          "options": [],
+          "seconds": 7.643,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    }
+  ],
+  "timingCrossYear": "8 relative cross-year offset cases OK\r\n8 JS offset cases OK\n",
+  "status": "final-check"
+}

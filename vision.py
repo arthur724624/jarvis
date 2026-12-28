@@ -31,11 +31,14 @@ def gpu():
     if not exe.is_file() or time.monotonic()<_next or not _gpu_lock.acquire(False):
         return _gpu
     try:
-        output=subprocess.check_output([str(exe),'--query-gpu=name,utilization.gpu,memory.used,memory.total',
+        output=subprocess.check_output([str(exe),'--query-gpu=name,utilization.gpu,memory.used,memory.total,memory.free',
                 '--format=csv,noheader,nounits'],timeout=3,creationflags=FLAGS,stderr=subprocess.DEVNULL)
-        name,load,used,total=output.decode().splitlines()[0].split(', ')
-        _gpu=dict(gpu=int(load),gpuName=name,vram=int(used),vramTotal=int(total))
-        _next=time.monotonic()+5
+        rows=output.decode().strip().splitlines()
+        if len(rows)!=1:raise ValueError
+        name,load,used,total,free=map(str.strip,rows[0].split(','))
+        if not 0<=int(free)<=int(total) or not 0<=int(used)<=int(total):raise ValueError
+        _gpu=dict(gpu=int(load) if load.isdigit() else None,gpuName=name,vram=int(used),vramTotal=int(total),vramFree=int(free))
+        _next=time.monotonic()+(5 if int(used)>0 else 20)
     except (OSError,ValueError,IndexError,subprocess.SubprocessError):
         _gpu={}
         _next=time.monotonic()+60

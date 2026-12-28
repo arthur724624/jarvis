@@ -1,0 +1,88 @@
+# GENESIS 24.6 Windows 操作与复核
+
+在项目根目录用普通 Windows 账号运行。先核对恢复中心、待处理的计划和两名助理队列。回执不明时只查询原任务。关页面不会结束后台服务。要重启，请先在后台设置里选「退出本机服务」，确认期间提醒会暂停。不要终止不认识的 Ollama 实例。
+
+## 五分钟体验
+
+```powershell
+python -B server.py --safe-mode
+python -B tools/hardware_246.py --inspect --json
+python -B tools/gestures_246.py --verify
+.\Start-Command.cmd
+```
+
+1. 第一条检查静态文件、内存 SQLite 和依赖标志后退出。第二条只读 CPU、物理内存与独显，独立命令行没有正在运行的服务归属，不能据此判断 GPU 在推理。最后一条等价于 `python -B server.py --command-window`，也可以使用 `.\Start-Jarvis.cmd`。检查页面与服务均为 R24.6，旧页面请关闭后重开。
+2. 暂时关闭朗读，保持本地模式。说法可直接打字。输入「ingatkan saya dalam setengah jam untuk belajar」，核对本地时间加 30 分钟。输入「改成半小时后」只更新编辑中的草稿。取消后换「ingatkan saya dalam suku jam untuk belajar」应为 15 分钟。不要在真实库确认测试任务。
+3. 设置 → 响应诊断 → 推理设备与实际驻留。旧版默认「沿用原策略」。选择快速模式，要求 JARVIS 对一段虚构资料做简短总结，然后立即刷新设备。再用深度档让 FRIDAY 分析一段虚构代码。看实际模型、服务角色、时间戳、上下文和该模型驻留值。没有真实生成时可能显示空闲。不同模式的首次加载可能超过五分钟体验中的单项等待预算。
+4. 只有同一实例的模型确实加载且显存字节大于零，才可确认至少部分卸载。混合表示 CPU 和 GPU 都有驻留。整机显存、利用率和 CUDA 驱动版本均不能单独证明推理归属。刷新 30 秒后显示过期。最后一次计时与当前模型可能来自不同请求，分别核对模型名。浏览器里没有看到实时数据时，先查服务版本和任务回执。
+5. 用隔离的 `python -B tools/isolated.py studio` 检查虚构讲稿，不用个人课件。手动试用时只在独立试用库选课件和评分表，选择两名助理各自的档位。第一次 FRIDAY 看原资料，JARVIS 起草，最后 FRIDAY 对照同一版逐页核查。超过时长、缺引用、模型冲突或中断都需人工处理。同模型多阶段会显示同模型。保存和恢复只保留选项与资料版本等元数据，不保存确认凭证。仅在明确要写入时确认发布。
+
+## 切换、限额和退回
+
+设备和 2B/4B 的模型档位分开。选择「仅 CPU」后按「保存到下次启动」并确认。检查队列和回执后退出本机服务，再运行 `.\Start-Command.cmd`。恢复原双服务请按相同步骤选「沿用原策略」，也可点恢复按钮。设置保存在本机 `.local-ai/compute-mode`，不改注册表或系统环境。配置缺失时使用原策略。若应用无法打开，停止本机服务后可把这一个偏好文件改名留存，再启动。
+
+```powershell
+if ((Test-Path -LiteralPath .local-ai/compute-mode) -and !(Test-Path -LiteralPath .local-ai/compute-mode.previous)) {
+  Rename-Item -LiteralPath .local-ai/compute-mode -NewName compute-mode.previous
+}
+.\Start-Command.cmd
+```
+
+「自动加速」更重视交互、语音和内存余量。「GPU 优先」也会在设备受限或资源不足时退至主服务，不保证全显存。明确拒绝连接时可以在交付前换主服务。超时、500、已出文字或提交结果不明时不要重放。已有外部限制优先。原策略下 JARVIS_GPU=1 会取消原双服务并允许主服务用 GPU，JARVIS_DUAL=0 禁止双服务。无需改动它们。若独显不可见，使用 CPU 配置。首次冷启动请等模型状态明确再切换。
+
+升级内存后重跑硬件命令，对照 Windows 任务管理器的物理内存、可用量与槽位。总量跨过 28000 MiB 后自动档按更大物理内存计算额外余量，仍保留 4B 的 5200 MiB 门槛。没有自动开启 9B 或双模型并发。32 GB 不能增加 4 GB 独显容量。
+
+本版没有新增数据库迁移。正式使用前先在恢复中心创建并验证独立备份，带加密的备份保留原 Windows 账号。停服后可从独立的旧版源码备份启动，保留当前目录、库、手势包、偏好文件。旧版不识别本轮设备选项。不要复制覆盖真实库、清理缓存或将旧确认重新发出。更多数据恢复条件见 [24.5 手册](GENESIS-24.5-MANUAL.md)。
+
+## 手势资源
+
+```powershell
+python -B tools/gestures_246.py --help
+python -B tools/gestures_246.py --check
+python -B tools/gestures_246.py --plan
+python -B tools/gestures_246.py --verify
+python -B tools/gestures_246.py --self-test
+node tools/gesture_offline.mjs
+```
+
+校验固定 npm 包、Google 对象版本与模型摘要，清单 SHA-256 为 `991f462f21a2b09b7fa601384f2678546d7de3a4ad27975f80ee94d56e57b63f`。断网验证使用已装的 Chrome 与项目内 Playwright，两个全新离线上下文各输入一张无手画布，无麦克风或摄像头。--self-test 只在临时副本测试指针切换和损坏。若校验失败请停用，不要手动改哈希。
+
+以下为互斥的维护操作，按目标单独选择。只有 --install 联网，需要明确授权。已有有效版时不会重复安装。首次安装使用验证后原子切换，其他版本不会被覆盖。--rollback 仅停用这份已识别的首次安装，保留目录和指针副本，输出 restoreFrom。离线重装把下例目录名换成输出的 32 位名称，导入前验证固定清单。安装不授予摄像头权限。
+
+```powershell
+python -B tools/gestures_246.py --install
+# 停止手势并退出服务后才按需回滚
+python -B tools/gestures_246.py --rollback
+# 单独选择本地导入
+python -B tools/gestures_246.py --import-dir ".local-ai/gestures/<restoreFrom>"
+```
+
+真人测试另需本人打开视觉输入 → 开启摄像头与手势，授权后先用暂停和继续，确认丢手释放。关闭相机结束视频流，Esc 退出空间工作台。画面持续分析暂缓时视频预览可能仍在采集，请用关闭按钮彻底停止。手势只能用于界面操作，保留键盘和鼠标。
+
+## 可重做的隔离实验
+
+先用 --help 查看选项。每次只运行一条模型实验，使用已有权重和临时目录。首次 GPU 冷启动可能很慢。--cold-limit 180 只影响首个提取请求。CPU 是对照工具的默认后端，gpu 要求证据，auto 允许 Ollama 选择。应用调度策略用 daily246 另验。
+
+```powershell
+python -B tools/isolated.py check
+python -B tools/compare_local.py --help
+python -B tools/compare_local.py --managed --fast --rules
+python -B tools/compare_local.py --managed --fast --fresh --rules
+python -B tools/compare_local.py --managed --fast --held --rules
+python -B tools/compare_local.py --managed --fast --diagnostic --backend cpu
+python -B tools/compare_local.py --managed --fast --diagnostic --backend gpu --cold-limit 180
+python -B tools/compare_local.py --managed --deep --diagnostic --backend cpu
+python -B tools/compare_local.py --managed --deep --diagnostic --backend gpu --cold-limit 180
+python -B tools/compare_local.py --managed --fast --diagnostic --backend auto --held --profile --cold-limit 180
+python -B tools/compare_local.py --managed --fast --diagnostic --backend gpu --course
+python -B tools/compare_local.py --managed --deep --diagnostic --backend gpu --studio --sufficient
+python -B tools/compare_local.py --managed --deep --diagnostic --backend cpu --studio --sufficient --split-review
+python -B tools/daily246.py --managed --mode legacy
+python -B tools/daily246.py --managed --mode auto
+python -B tools/isolated.py coverage
+python -B tools/isolated.py all
+```
+
+回归分组及退出码见验收记录。浏览器测试需本地 Chrome 和已有项目依赖。语音测试依赖本项目的 .local-ai/voice 环境、Whisper、唤醒模型。只在需要时按原项目 Install-Voice.ps1 说明经授权补齐，未自动安装新引擎。软件停声仅测合成对象。耳机、外放、蓝牙需外部同步计时。切换设备和锁屏前手动静音、停止监听并关闭画面共享，恢复后核对设备和权限。
+
+`python -B tools/isolated.py soak` 约五秒。另行授权后才可在隔离副本执行 `python -B tools/soak.py --hours 168`。Ctrl+C 停止，检查 .local-ai/genesis-soak/long.jsonl 最后完整记录，确认无异常后用 `python -B tools/soak.py --hours 168 --resume` 恢复统计。重建临时库，停机时间不计入。只覆盖本地 HTTP 与 SQLite 合成操作，不能代替真人、手机、锁屏或外接设备测试。

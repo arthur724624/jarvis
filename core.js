@@ -74,7 +74,7 @@ let cloud,cloudReady=false;
 // Draw the first frame with Canvas so driver startup cannot hold up the controls.
 function enableCloud(){
   cloudReady=true;
-  if(['standard','command'].includes(document.documentElement.dataset.display))invalidate();
+  if(!reduced&&['standard','command'].includes(document.documentElement.dataset.display))invalidate();
 }
 window.addEventListener('load',()=>setTimeout(()=>{
   if('requestIdleCallback' in window)requestIdleCallback(enableCloud,{timeout:1200});
@@ -144,14 +144,16 @@ function pointCloud(){
     return true;
   };
 }
-let constrained=false,batteryMode=false,slow=0,fast=0;
-export function powerMode(plugged){
+let constrained=false,batteryMode=false,gpuPressure=false,slow=0,fast=0;
+export function powerMode(plugged,pressure=false){
+  gpuPressure=pressure;
   if(typeof plugged==='boolean')batteryMode=!plugged;
 }
 function frame(now){
   raf=0;
   if(document.hidden||document.body.classList.contains('sleep'))return;
   if(document.getElementById('modal')?.open)return;
+  reduced=motion.matches;
   const started=performance.now();
   renderCore(now);
   const cost=performance.now()-started;
@@ -163,7 +165,7 @@ function frame(now){
   const mode=document.documentElement.dataset.display;
   if(!drag&&(mode==='still'||reduced||(!auto&&!document.body.matches('.busy,.listening,.speaking'))))return;
   const loaded=document.body.matches('.busy,.listening,.speaking')||document.body.dataset.inference==='busy';
-  const hz=drag?60:mode==='eco'||batteryMode||constrained?16:loaded?24:c.clientWidth<120?16:mode==='command'?34:mode==='standard'?58:32;
+  const hz=drag?60:mode==='eco'||gpuPressure||batteryMode||constrained?16:loaded?24:c.clientWidth<120?16:mode==='command'?34:mode==='standard'?58:32;
   const delay=Math.max(0,1000/hz-cost-(hz===16?6:4));
   timer=setTimeout(()=>{timer=0;raf=requestAnimationFrame(frame)},delay);
 }
@@ -180,7 +182,13 @@ new MutationObserver(()=>{
   }
   invalidate();
 }).observe(document.documentElement,{attributes:true,attributeFilter:['data-assistant']});
-motion.addEventListener('change',()=>{reduced=motion.matches;invalidate()});
+motion.addEventListener('change',()=>{
+  reduced=motion.matches;
+  if(!reduced||c.dataset.renderer==='webgl'){invalidate();return}
+  // Freeze an existing Canvas frame. WebGL must switch to Canvas first.
+  clearTimeout(timer);timer=0;
+  if(!dirty&&!drag){cancelAnimationFrame(raf);raf=0}
+});
 document.addEventListener('visibilitychange',invalidate);
 new ResizeObserver(invalidate).observe(c);
 const changes=new MutationObserver(invalidate);
@@ -250,22 +258,31 @@ function partner(friday,r,x){
   }
   g.globalAlpha=1;arc(r*1.13,0,tau,friday?'#ffac67':'#88deff');g.restore();
 }
+let lastPose,lastShape;
 export function renderCore(now){
   const active=document.body.matches('.busy,.listening,.speaking')||drag;
   if(active)quietSince=now;
-  const idle=now-quietSince>1800;
-  const mode=document.documentElement.dataset.display,eco=mode==='eco'||constrained||batteryMode||document.body.dataset.inference==='busy',still=mode==='still'||reduced;
+  const mode=document.documentElement.dataset.display,still=mode==='still'||reduced;
+  // A delayed repaint of a static core must keep the same particle density.
+  const idle=still||now-quietSince>1800;
+  const eco=mode==='eco'||(!still&&(gpuPressure||constrained||batteryMode||document.body.dataset.inference==='busy'));
   if(document.body.classList.contains('sleep')||(!dirty&&!drag&&(still||now-last<12)))return;
   dirty=false;
+  const w=c.clientWidth,h=c.clientHeight;
+  const body=document.body;
+  const pose=still||!drag?[w,h,devicePixelRatio,mode,index,zoom,pitch,body.dataset.joint,
+    body.dataset.progress,body.classList.contains('busy'),document.documentElement.dataset.assistant].join('/'):'';
+  if(still&&!drag&&c.dataset.renderer==='canvas'&&points===lastShape&&lastPose===pose+'/'+angle)return;
   const d=Math.min(160,now-last); last=now;
   if(auto&&!drag&&!still){angle+=d*.00028;phase+=d*.00032}
   if(still)now=0;
-  const w=c.clientWidth,h=c.clientHeight,p=Math.min(eco?1:1.6,devicePixelRatio);
+  const p=Math.min(eco?1:1.6,devicePixelRatio);
   if(c.width!==Math.round(w*p)||c.height!==Math.round(h*p)){c.width=Math.round(w*p);c.height=Math.round(h*p)}
   g.setTransform(p,0,0,p,0,0);g.clearRect(0,0,w,h);g.translate(w/2,h*.51);
   const R=Math.min(w*.45,h*.455),busy=document.body.classList.contains('busy');
   const friday=document.documentElement.dataset.assistant==='friday';
-  if(R<=0)return;
+  if(R<=0){lastPose=null;return}
+  lastPose=pose+'/'+angle;lastShape=points;
   paintBackdrop(w,h,R,p,friday);
   const joint=mode==='command'&&document.body.dataset.joint==='on'&&index===0;
   const target=joint?1:0;
