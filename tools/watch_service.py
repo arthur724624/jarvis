@@ -25,7 +25,7 @@ def supervise(launch,delay=time.sleep):
         if attempt<3:
             print('Unexpected exit',code,'retry in',4<<attempt,'seconds',flush=True)
             delay(4<<attempt)
-    print('Stopped after repeated failure. Check local diagnostics.')
+    print('Stopped after repeated failure. Offline diagnostics: python -B server.py --safe-mode')
     return 1
 
 

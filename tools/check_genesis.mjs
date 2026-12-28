@@ -122,15 +122,16 @@ try{
  const cdp=await p.context().newCDPSession(p);
  const counters=async()=>{
    await cdp.send('HeapProfiler.collectGarbage');
-   return cdp.send('Memory.getDOMCounters');
+   return {...await cdp.send('Memory.getDOMCounters'),heapBytes:(await cdp.send('Runtime.getHeapUsage')).usedSize,
+     media:await p.evaluate(()=>[...document.querySelectorAll('video,audio')].filter(m=>m.srcObject).length)};
  };
  const start=await counters();
- for(let i=0;i<30;i++){await p.click('#spaceOpen');await p.keyboard.press('Escape');await p.waitForSelector('.spaceBoard',{state:'detached'})}
+ for(let i=0;i<100;i++){await p.click('#spaceOpen');await p.keyboard.press('Escape');await p.waitForSelector('.spaceBoard',{state:'detached'})}
  const end=await counters();
  console.log('R13 after forced GC',start,end);
  assert(end.jsEventListeners-start.jsEventListeners<30,'listener accumulated every cycle');
  assert(end.nodes-start.nodes<150,'panel DOM retained');
- console.log('R13 geometry, file isolation, keyboard, narrow tabs and 30 cycles OK');
+ console.log('R13 geometry, file isolation, keyboard, narrow tabs and 100 cycles OK');
  // Exercise scoped source retrieval through the actual temporary API. Only the model is replaced.
  p.on('dialog',d=>d.accept());
  await p.click('#library');

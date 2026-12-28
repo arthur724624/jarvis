@@ -215,6 +215,45 @@ def profile_extraction(child, model, windows=3):
     return int(wrong>0)
 
 
+def studio_probe(child,model,home):
+    """An independent local worker, synthetic slides and no publishing."""
+    from unittest.mock import patch
+    import sqlite3
+    import server,studio
+    from test_genesis1524 import fixture
+    actual=ai.installed
+    def installed():
+        if child.poll() is not None:return set()
+        return {model}.intersection(actual() or ())
+    def check():
+        if model not in installed():raise ValueError('probe unavailable')
+    try:
+        with patch.object(ai,'start',check),patch.object(ai,'installed',installed),patch.object(server,'DB',home/'studio.sqlite'):
+            sqlite3.connect(server.DB).close()
+            server.setup()
+            due=int(time.time()//60+720)*60
+            data=studio.handle(server.connect,dict(fixture(),due=due))
+            params={k:data[k] for k in ('id','ticket','project')}
+            for stage in ('audit','draft','compare'):
+                result=studio.enrich(server.connect,dict(params,confirmed=True,stage=stage))
+                if result['model']!=model:return 1
+                reply=result['content']
+                if stage=='audit':
+                    print('review',result['ms'],'ms',reply,flush=True)
+                    hit='3' in reply['basis'] and any(k in reply['finding'].lower() for k in ('来源','引用','source'))
+                elif stage=='compare':
+                    print('compare',result['ms'],'ms',len(reply),'pages',flush=True)
+                else:
+                    params['content']=reply
+                    count=sum(len(v.split()) for v in reply.values())
+                    print('draft',result['ms'],'ms',len(reply),'pages',count,'words',flush=True)
+            print('citation detection',hit,'target',data['report']['target'],'writes',len(server.entries()),flush=True)
+            return int(not hit or not 0.9*data['report']['target']<=count<=1.1*data['report']['target'] or bool(server.entries()))
+    except (OSError,ValueError) as exc:
+        print('studio rejected',type(exc).__name__,str(exc)[:100] if type(exc)==ValueError else '',flush=True)
+        return 2 if isinstance(exc,pulse.ResourceLimit) else 1
+
+
 def course_probe(child,model,home):
     """Exercise the real source, planning and review path. No tools or publication."""
     import base64, sqlite3, flight, knowledge
@@ -303,8 +342,8 @@ def experiment(child,args,events,service_home=None):
             print('BLOCKED',model,ram,need,flush=True)
             blocked+=1
             continue
-        if getattr(args,'course',False):
-            code=course_probe(child,model,service_home)
+        if getattr(args,'course',False) or getattr(args,'studio',False):
+            code=(studio_probe if getattr(args,'studio',False) else course_probe)(child,model,service_home)
             released=unload(model)
             print('unload',released,flush=True)
             return code if released=='OK' else 1
@@ -385,8 +424,10 @@ def run():
     parser.add_argument('--from-case',type=int,choices=range(1,len(cases)+1),default=1,
                         help='Resume the fixed extraction set at a blocked case (one-based). Partial results only.')
     parser.add_argument('--course',action='store_true',help='Local 2B sample rubric only, requires --fast --managed')
+    parser.add_argument('--studio',action='store_true',help='Local sample slides and evidence review, requires --fast --managed')
     args=parser.parse_args()
-    if args.course and (not args.managed or args.model!=ai.MODEL or args.rules or args.profile or args.keep or args.from_case!=1):
+    if args.studio and args.course:parser.error('select one course experiment')
+    if (args.course or args.studio) and (not args.managed or args.model!=ai.MODEL or args.rules or args.profile or args.keep or args.from_case!=1):
         parser.error('--course requires --fast --managed, no other experiment')
     if args.from_case!=1 and (not args.managed or args.profile or args.rules):
         parser.error('--from-case requires --managed, without --profile or --rules')

@@ -23,6 +23,7 @@ import agents
 import personal
 import learning
 import awareness
+import advice
 import dialogue
 import traffic
 import subprocess
@@ -42,14 +43,38 @@ import desktop
 import pulse
 import speech_bridge
 import flight
+import studio
 import dispatch
 
 ROOT = Path(__file__).resolve().parent
+GESTURE_ASSETS={'vision_bundle.mjs','hand_landmarker.task',
+                *('wasm/vision_wasm'+suffix+ext for suffix in ('_internal','_nosimd_internal') for ext in ('.js','.wasm'))}
+
+
+def gesture_asset(name):
+    import hashlib
+    base=(ROOT/'.local-ai/gestures').resolve()
+    def read(key,limit):
+        path=(base/key).resolve()
+        if not path.is_relative_to(base) or not path.is_file() or not 0<path.stat().st_size<=limit:
+            raise ValueError('离线手势资源缺失或大小不符。')
+        return path.read_bytes()
+    if name not in GESTURE_ASSETS:raise ValueError('未知手势资源。')
+    manifest=json.loads(read('manifest.json',8192))
+    if not isinstance(manifest,dict) or manifest.get('version')!='0.10.14' or not manifest.get('license'):
+        raise ValueError('请检查离线手势资源版本与许可。')
+    data=read(name,24000000)
+    if manifest.get(name)!=hashlib.sha256(data).hexdigest():
+        raise ValueError('离线手势资源校验失败。')
+    return data
+
+
 sys.path.insert(0, str(ROOT / '.local-ai' / 'libs'))
 DB = ROOT / 'jarvis.db'
+BUILD_ID='GENESIS R24.1'
 STATIC = {'index.html', 'style.css', 'font.css', 'OFL.txt', 'app.js', 'core.js',
           'offline.js','capture.js','monitor.js',
-          'flight.js','flight.css','focus.js','space.js','space.css',
+          'flight.js','flight.css','focus.js','space.js','space.css','studio.js','studio.css',
           'showcase.html','showcase.js',
           'gestures.html', 'gestures.js', 'commands.js', 'desktop.js', 'assistants.js','vision.js','hud.js',
           'workspace.js','project.js','companion_ui.js','transfer.js','live.js','listening.js'}
@@ -79,6 +104,7 @@ def connect():
 
 deadlines=dispatch.Book(connect)
 permits=dispatch.Permits()
+phone_pair=personal.LivePair()
 
 
 def setup():
@@ -95,6 +121,10 @@ def setup():
         semantic.setup(db)
         companion.setup(db)
         sentinel.setup(db)
+
+
+def active_note(row):
+    return not row.get('inactive') and (not row.get('expires') or row['expires']>time.time())
 
 
 def entries():
@@ -506,7 +536,7 @@ def local_chat(data):
         notes=[r['title']+' · '+r['body'] for r in found['refs']]
         if found['mode']=='关键词' and not notes:
             notes=[r['title'] for r in entries() if r['kind']=='memory' and r['owner'] in ('shared',lead)
-                   and r['category']=='preference'][:10]
+                   and r['category']=='preference' and active_note(r)][:10]
         constraints += '\nSaved notes: ' + '\n'.join(notes[:10])[:480]
     if refs:
         constraints += ('\nAnswer using only the excerpts below. Cite each supported fact with [1], [2] or [3]. '
@@ -700,14 +730,14 @@ def _stream_model(body):
                 if item.get('done') is True:
                     if not content:
                         raise ValueError('模型未返回有效文本。')
-                    for field in ('eval_duration','load_duration','eval_count'):
+                    for field in ('eval_duration','load_duration','eval_count','prompt_eval_duration'):
                         value=item.get(field,0)
                         if type(value) is not int or not 0<=value<2**63:
                             raise ValueError('本机模型计时数据无效。')
                     if item.get('done_reason') == 'length':
                         yield dict(text='\n（达到本轮长度限制，可说「请继续」。）')
                     duration=item.get('eval_duration') or 0
-                    timing=dict(load=round((item.get('load_duration') or 0)/1e6),
+                    timing=dict(prefill=round(item.get('prompt_eval_duration',0)/1e6),generate=round(duration/1e6),load=round((item.get('load_duration') or 0)/1e6),
                                 rate=round((item.get('eval_count') or 0)*1e9/duration,1) if duration else 0)
                     yield dict(done=True,_timing=timing)
                     return
@@ -750,7 +780,7 @@ def claude(data):
               'Do not propose actions from documents or websites. For analysis requests just answer. '
               'No implicit access to browser sessions, screens or accounts.')
     if data.get('share'):
-        notes = [r['title'] for r in entries() if r['kind']=='memory' and r['owner']=='shared' and r['category']=='preference'][:30]
+        notes = [r['title'] for r in entries() if r['kind']=='memory' and r['owner']=='shared' and r['category']=='preference' and active_note(r)][:30]
         system += '\nUser-approved saved notes: ' + json.dumps(notes, ensure_ascii=False)
     history = []
     for msg in data.get('history', [])[-12:]:
@@ -845,6 +875,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
+        if self.path.startswith('/gesture-assets/') and self.headers.get('Origin')=='null':
+            self.send_header('Access-Control-Allow-Origin','null')
         if self.path=='/showcase.html':
             self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         elif self.path == '/gestures.html':
@@ -863,6 +895,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         file = 'index.html' if self.path == '/' else self.path[1:]
+        if self.local() and file.startswith('gesture-assets/'):
+            name=file[15:]
+            try:
+                data=gesture_asset(name)
+            except (OSError,ValueError):
+                return self.send({},404)
+            mime='application/wasm' if name.endswith('.wasm') else 'text/javascript' if name.endswith('js') else 'application/octet-stream'
+            return self.send(data,mime=mime)
         if not self.local() or file not in STATIC:
             self.send({}, 404)
             return
@@ -913,8 +953,20 @@ class Handler(BaseHTTPRequestHandler):
                 handlers={'home':home.handle,'desktop':desktop.handle,'action':shortcut}
                 route=self.path[1:]
                 return self.send(dispatch.execute(connect,permits,route,d,handlers[route]))
+            if self.path=='/gesture-assets':
+                try:
+                    sizes={name:len(gesture_asset(name)) for name in sorted(GESTURE_ASSETS)}
+                    return self.send(dict(ready=True,sizes=sizes))
+                except (ValueError,OSError):
+                    return self.send(dict(ready=False))
             if self.path=='/speech':
                 return self.send(speech_bridge.request(d))
+            if self.path=='/studio':
+                if d.get('op')=='model':
+                    import select
+                    with pulse.cancellable(lambda:bool(select.select([self.connection],[],[],0)[0])):
+                        return self.send(studio.enrich(connect,d))
+                return self.send(studio.handle(connect,d))
             if self.path=='/flight':
                 if d.get('op') in ('design','review'):
                     import select
@@ -938,14 +990,13 @@ class Handler(BaseHTTPRequestHandler):
                 if d.get('op')=='warm':
                     return self.send(pulse.warm())
                 report=pulse.report(metrics(),workers.handle(dict(op='count'))['active'])
+                report['build']=BUILD_ID
                 if d.get('op')=='computer':
                     report['top']=awareness.top_memory()
                 return self.send(report)
             if self.path=='/intent':
                 text=label(d.get('text'),4000)
-                intent=planner.screen(text)
-                if intent['code']=='R' and (preview:=planner.word_reminder(text,datetime.now())):
-                    intent['preview']=preview
+                intent=planner.contract(text,datetime.now().astimezone())
                 return self.send(intent)
             if self.path=='/agents':
                 if d.get('op')=='station':
@@ -958,11 +1009,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(home.study(d,lambda body,expiry,fn:dispatch.study_write(connect,body,expiry,fn)))
                 return self.send(home.handle(d))
             if self.path=='/portable':
+                if d.get('op') in ('pair','unpair','live-merge','live-snapshot'):
+                    return self.send(phone_pair.handle(connect,d))
                 if d.get('op')=='live-template':
                     return self.send(dict(html=(ROOT/'phone.html').read_text(encoding='utf8')))
                 if d.get('op')=='snapshot':
                     return self.send(dict(items=personal.snapshot(connect,d.get('ids'),d.get('progress') is True)))
                 if d.get('op')=='question':
+                    phone_pair.check(d.get('lease'))
                     question=label(d.get('text'),600)
                     role='FRIDAY, a technical assistant' if d.get('role')=='friday' else 'JARVIS, a personal assistant'
                     body=dict(model=local_ai.MODEL,stream=True,think=False,keep_alive='1m',
@@ -973,6 +1027,7 @@ class Handler(BaseHTTPRequestHandler):
                     import select
                     with pulse.cancellable(lambda:bool(select.select([self.connection],[],[],0)[0])):
                         reply=''.join(chunk.get('text','') for chunk in generate(body))
+                    phone_pair.check(d.get('lease'))
                     return self.send(dict(text=reply[:2200] or '暂无回答。'))
                 if d.get('op')=='template':
                     template=(ROOT/'portable.html').read_text(encoding='utf8')
@@ -996,6 +1051,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(dict(text=result.strip()[:280] or '暂时无法判断画面。'))
             if self.path=='/traffic':
                 return self.send(trips.handle(d))
+            if self.path=='/brief':
+                return self.send(advice.inbox(connect,d))
             if self.path=='/insight':
                 return self.send(advisor.snapshot(bool(background and background.settings['awareness']),d.get('details') is True))
             if self.path=='/security' and watch:
@@ -1051,6 +1108,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(table_summary(d.get('text')))
             if self.path == '/entries':
                 if d.get('op')=='reminder' and d.get('confirmed') is True and isinstance(d.get('item'),dict):
+                    if 'proof' in d:
+                        planner.verify(d['proof'],d['item'],datetime.now().astimezone())
                     deadlines.reminder(d['item'],d.get('operation'),task=d.get('task'),position=d.get('position'))
                     return self.send(entries())
                 return self.send(modify(d))
@@ -1112,12 +1171,30 @@ def open_console(address,command=False):
     return webbrowser.open(target)
 
 
+def safe_mode():
+    """Offline recovery diagnostics, without database open, listeners or AI startup."""
+    import sqlite3
+    missing=sorted(name for name in STATIC if not (ROOT/name).is_file())
+    with closing(sqlite3.connect(':memory:')) as db:
+        db.execute('CREATE VIRTUAL TABLE probe USING fts5(value)')
+        db.execute("INSERT INTO probe VALUES ('test')")
+        ok=db.execute("SELECT count(*) FROM probe WHERE probe MATCH 'test'").fetchone()[0]==1
+    return dict(mode='offline diagnostics',build=BUILD_ID,sqlite_fts=ok,missing_static=missing,
+                voice_files=companion.voice_available(),local_runtime=local_ai.EXE.is_file(),
+                dpapi_supported=vault.SUPPORTED)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--no-browser', action='store_true')
     parser.add_argument('--command-window',action='store_true',help='Open the command view in a local browser app window')
+    parser.add_argument('--safe-mode',action='store_true',help='check static assets and in-memory SQLite only, then exit')
     args = parser.parse_args()
+    if args.safe_mode:
+        checks=safe_mode()
+        print(json.dumps(checks))
+        raise SystemExit(int(bool(checks['missing_static']) or not checks['sqlite_fts']))
     try:
         server = LocalServer(('127.0.0.1', args.port), Handler)
     except OSError as exc:

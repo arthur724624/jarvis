@@ -15,15 +15,20 @@ export function layoutFor(data){
   });
 }
 
-// Low confidence and track loss cancel motion. Never emit clicks or confirmations.
+// The local detector only exposes a pass/fail geometry gate. Older producers supplied scores.
+function trackable(p){
+  if(!p||![p.x,p.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1))return false;
+  if(p.tracked!==undefined)return p.tracked===true&&Number.isFinite(p.size)&&p.size>.055&&p.size<.65;
+  return Number.isFinite(p.score)&&p.score>=.8&&p.score<=1;
+}
 export function handFilter(){
   let start,prev,until=0;
   return (point,t)=>{
-    if(!point||point.score<.8||![point.x,point.y,point.score].every(Number.isFinite)||point.palm){
+    if(!trackable(point)||point.palm||!Number.isFinite(t)){
       start=prev=null;return;
     }
     const p={...point,t};
-    if(!start||t-prev.t>280||prev.pinch!==p.pinch){start=prev=p;return}
+    if(!start||t<=prev.t||t-prev.t>280||prev.side!==p.side||prev.pinch!==p.pinch){start=prev=p;return}
     if(t<until||t-start.t<320){prev=p;return}
     if(p.pinch){
       const x=p.x-prev.x,y=p.y-prev.y;
@@ -39,7 +44,7 @@ export function handFilter(){
   };
 }
 
-export function spaceDesk({$,dialog,node,button,close,flights,project,session,stats,gesturing,stopCamera,audit}){
+export function spaceDesk({$,course,dialog,node,button,close,flights,project,session,stats,gesturing,stopCamera,audit}){
   let dispose,hand;
   function open(){
     dispose?.();
@@ -151,6 +156,30 @@ export function spaceDesk({$,dialog,node,button,close,flights,project,session,st
       refs.append(button('打开知识库',()=>$('library').click(),'secondary'));
     }
     showStep(selected);
+    if(course?.snapshot()){
+      const display=async only=>{
+        const d=await course.validated();
+        if(!board.isConnected)return;
+        if(!d){info.textContent='草稿或资料版本已失效，请重新检查。';return}
+        const r=d.report;
+        const docs=[r.rubric,r.pages.map(p=>p.location+' · '+p.seconds+' s\n'+(p.speech||'待补')).join('\n\n'),
+          r.review?.text||'尚未完成 FRIDAY 复核。\n'+r.pages.flatMap(p=>p.needs.map(n=>p.location+' · '+n)).join('\n')];
+        if(only&&!confirm('演示仅显示英文稿。请先确认内容可公开，使用窗口分享。'))return;
+        for(let i=0;i<5;i++){
+          bodies[i].replaceChildren();
+          const title=['评分表','英文稿','复核'][i]||'';
+          buttons[i].textContent=title;
+          buttons[i].hidden=i>2||only&&i!==1;
+          panes[i].querySelector('.move').textContent=title;
+          if(!buttons[i].hidden)bodies[i].append(node('small','v'+d.revision),node('p',docs[i]));
+        }
+        if(only){info.textContent='演示 · 仅讲稿';hand=null;if(gesturing())stopCamera()}
+        bar.replaceChildren(button('返回对话',close),info);
+        layout=layoutFor(only?[null,[0,0,100,100]]:[[0,0,32,100],[33,0,34,100],[68,0,32,100]]);
+        active=1;pinned=-1;paint();
+      };
+      bar.append(button('汇报并排',()=>display(false)),button('演示讲稿',()=>display(true)));
+    }
     const history=session().slice(-12);
     for(const line of history)bodies[2].append(node('small',line.role==='user'?'你':line.name),node('p',line.content));
     if(!history.length)bodies[2].append(node('p','当前角色暂无对话。'));
@@ -181,18 +210,29 @@ export function spaceDesk({$,dialog,node,button,close,flights,project,session,st
     const sensor=gesturing();
     if(sensor){
       const hint=node('small','手势已启用 · 张掌暂停');
-      bar.append(button('校准手势',()=>{filter=handFilter();hint.textContent='请将单手放在中央停留 1 秒';calibrate=true}),
+      bar.append(button('校准手势',()=>{filter=handFilter();hint.textContent='请将单手放在中央停留 1 秒';anchor=lastFrame=0;calibrate=true}),
         button('停止摄像头',()=>{stopCamera();hint.textContent='摄像头已停止'}),hint);
-      let calibrate=false,anchor=0;
+      const side=node('select'),mirror=node('input'),sensitivity=node('input');
+      for(const [v,t] of [['','双侧择一'],['Left','左手'],['Right','右手']])side.add(new Option(t,v));
+      mirror.type='checkbox';mirror.checked=true;sensitivity.type='range';sensitivity.min=50;sensitivity.max=150;sensitivity.value=100;
+      for(const [e,t] of [[side,'惯用手'],[mirror,'镜像'],[sensitivity,'移动灵敏度']]){
+        const l=node('label',t);l.append(e);bar.append(l);e.onchange=()=>{filter=handFilter();anchor=lastFrame=0};
+      }
+      let calibrate=false,anchor=0,lastFrame=0;
       hand=point=>{
+        if(side.value&&point?.side!==side.value)point=null;
+        if(point&&!mirror.checked)point={...point,x:1-point.x};
         if(calibrate){
-          if(!point||point.score<.8||Math.abs(point.x-.5)>.16||Math.abs(point.y-.5)>.16)anchor=0;
-          else if(!anchor)anchor=performance.now();
-          else if(performance.now()-anchor>=1000){calibrate=false;hint.textContent='已校准 · 捏合拖动，挥手切换'}
+          const now=performance.now();
+          if(now-lastFrame>280)anchor=0;
+          lastFrame=now;
+          if(!trackable(point)||Math.abs(point.x-.5)>.16||Math.abs(point.y-.5)>.16)anchor=0;
+          else if(!anchor)anchor=now;
+          else if(now-anchor>=1000){calibrate=false;hint.textContent='已校准 · 捏合拖动，挥手切换'}
           return;
         }
         const a=filter(point,performance.now());
-        if(a?.move){arrange(active,...a.move);save()}
+        if(a?.move){arrange(active,...a.move.map(n=>n*sensitivity.value/100));save()}
         if(a?.step)select((active+a.step+titles.length)%titles.length);
       };
     }else bar.append(node('small','手势关闭 · 需要在视觉中授权并加载模型'));

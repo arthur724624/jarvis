@@ -31,6 +31,19 @@ def setup(db):
     for key,definition in COLUMNS.items():
         if key not in columns:
             db.execute(f'ALTER TABLE entries ADD COLUMN {key} {definition}')
+    db.execute('SAVEPOINT memory_v17')
+    try:
+        for key in ('inactive','expires','created_on'):
+            if key not in columns:
+                db.execute(f'ALTER TABLE entries ADD COLUMN {key} INTEGER DEFAULT 0')
+        db.execute("""CREATE TRIGGER IF NOT EXISTS memory_created_v17 AFTER INSERT ON entries
+                   WHEN new.kind='memory' BEGIN
+                   UPDATE entries SET created_on=CAST(strftime('%s','now') AS INTEGER) WHERE id=new.id; END""")
+    except Exception:
+        db.execute('ROLLBACK TO memory_v17')
+        raise
+    finally:
+        db.execute('RELEASE memory_v17')
     learning.setup(db)
     db.execute("""CREATE TABLE IF NOT EXISTS previous_memory(
         id INTEGER PRIMARY KEY,title TEXT,category TEXT,owner TEXT,project TEXT)""")
@@ -53,6 +66,12 @@ def attributes(db,ident,item):
         raise ValueError('记录已不存在。')
     data={**dict(row),**item}
     if row['kind']=='memory':
+        expires=data['expires']
+        if type(expires) is not int or not 0<=expires<4102444800 or data['inactive'] not in (0,1):
+            raise ValueError('记忆的有效期或状态无效。')
+        if re.search(r'(?:密码|口令|验证码|密钥|password|bearer|api[_ -]?key|token)\s*[:：=是 ]+\S+|sk-[\w-]{12}',row['title'],re.I):
+            raise ValueError('请移除凭据后再保存。')
+        db.execute('UPDATE entries SET inactive=?,expires=? WHERE id=?',(int(data['inactive']),expires,ident))
         category,owner,project=data['category'],data['owner'],data['project']
         if category not in TYPES or owner not in (*ROLES,'shared') or not isinstance(project,str) or len(project)>64:
             raise ValueError('请检查记忆类型和可见范围。')
@@ -304,6 +323,19 @@ class MissingOpinion(Exception):
     """A role failed to produce a complete answer, not a checkpoint write error."""
 
 
+def memory_version(db,job):
+    # Include only visible IDs and revisions. Never persist the text of recalled notes here.
+    import hashlib
+    rows=db.execute("""SELECT id,revision FROM entries WHERE kind='memory' AND inactive=0
+        AND (expires=0 OR expires>?) AND owner IN ('shared',?)
+        AND (category!='project' OR project=?) ORDER BY id""",
+        (int(time.time()),job['role'],job['project']))
+    digest=hashlib.sha256()
+    for ident,revision in rows:
+        digest.update(f'{ident}/{revision};'.encode())
+    return digest.hexdigest()
+
+
 class Queues:
     def __init__(self,chat,report,collect=None,connect=None):
         self.chat,self.report,self.collect,self.connect=chat,report,collect,connect
@@ -321,13 +353,27 @@ class Queues:
                     self.jobs.append(job)
 
     def save(self,job,remove=False):
-        if self.connect and job.get('persist'):
+        verify=not remove and job.get('memoryVersion') and job['status'] not in ('cancelled','failed','waiting')
+        if self.connect and (job.get('persist') or verify):
             with closing(self.connect()) as db,db:
+                if verify:
+                    db.execute('BEGIN IMMEDIATE')
+                    if memory_version(db,job)!=job['memoryVersion']:
+                        self.invalidate(job)
+                        if job['status']!='paused':
+                            raise missions.Paused()
+                if not job.get('persist'):return
                 if remove:
                     db.execute('DELETE FROM agent_jobs WHERE id=?',(job['id'],))
                 else:
                     db.execute('INSERT INTO agent_jobs VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',
                                (job['id'],json.dumps(job,ensure_ascii=False)))
+
+    def invalidate(self,job):
+        self.memory[job['role']].clear()
+        for k in ('sources','memoryVersion','lesson','verdict','reviewScope'):
+            job.pop(k,None)
+        job.update(checks={},result='',missing=[],log=[*job['log'],'记忆已变更，旧依据失效，请重新核对。'][-20:])
 
     def recall(self,job):
         job.pop('sources',None)
@@ -337,6 +383,7 @@ class Queues:
         with closing(self.connect()) as db:
             votes=learning.method_votes(db,job['role'],job['text'])
             rows=db.execute("""SELECT title,id,revision,category FROM entries WHERE kind='memory' AND (owner=? OR owner='shared')
+                AND inactive=0 AND (expires=0 OR expires>CAST(strftime('%s','now') AS INTEGER))
                 AND (category='procedure' OR (category='project' AND project=? AND title LIKE '经验%'))
                 ORDER BY id DESC LIMIT 200""",(job['role'],job['project']))
             matches=[(len(words.intersection(knowledge.tokens(title))),kind=='project',votes.get(key,0),key,revision,title)
@@ -363,7 +410,7 @@ class Queues:
 
     @staticmethod
     def public(job):
-        fields={k:v for k,v in job.items() if k not in ('checks','reviewScope')}
+        fields={k:v for k,v in job.items() if k not in ('checks','reviewScope','memoryVersion')}
         checks=job.get('checks',{})
         fields['completed']=list(checks)
         if job['kind']=='team' and job['status'] in ('partial','done'):
@@ -527,12 +574,21 @@ class Queues:
                     self.running.discard(role)
                     return
                 job['status']='running'
-                scope=(job['project'],job['share'])
-                if job['kind']=='analysis' and self.scope[role]!=scope:
-                    self.memory[role].clear()
-                    self.scope[role]=scope
-                history=list(self.memory[role])
             try:
+                with self.lock:
+                    if job['status']=='cancelled':continue
+                    version=None
+                    if self.connect and job['share']:
+                        with closing(self.connect()) as db:
+                            version=memory_version(db,job)
+                        if job.get('memoryVersion')!=version and (job.get('checks') or job.get('sources')):
+                            self.invalidate(job)
+                        job['memoryVersion']=version
+                    scope=(job['project'],job['share'],version)
+                    if job['kind']=='analysis' and self.scope[role]!=scope:
+                        self.memory[role].clear()
+                        self.scope[role]=scope
+                    history=list(self.memory[role])
                 def respond(prompt):
                     with pulse.cancellable(lambda:job['status']=='cancelled' or job.get('pause')):
                         yield from self.chat(prompt)

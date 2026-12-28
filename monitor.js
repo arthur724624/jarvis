@@ -36,6 +36,20 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
       return;
     }
     const box=dialog('响应诊断'),panel=node('div','','agentForm');box.append(panel);
+    const client=document.querySelector('meta[name="genesis-build"]')?.content;
+    const build=node('small','页面 '+(client||'未知')+' · 服务 '+(data.build||'未知')+
+      (client&&data.build===client?'':' · 请先核对旧窗口与服务，再重启并刷新'));
+    const permissions=node('small','正在核对浏览器权限…');
+    panel.append(build,permissions);
+    async function readAccess(name){
+      try{
+        const {state}=await navigator.permissions.query({name});
+        return ({prompt:'需询问',denied:'已拒绝',granted:'已允许'})[state]||'未知';
+      }catch{return '未知'}
+    }
+    Promise.all(['microphone','camera'].map(readAccess)).then(([mic,camera])=>{
+      if(permissions.isConnected)permissions.textContent='网页权限 · 麦克风 '+mic+' · 摄像头 '+camera+'。此检查不会采集。';
+    });
     const unresolved=node('div','','agentForm');
     async function review(ack){
       const {items}=await api('pulse',ack?{op:'unresolved',ack,confirmed:true}:{op:'unresolved'});
@@ -81,6 +95,7 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
       ['唤醒命中 / 收到的定稿',(measure.hits||0)+' / '+(measure.total||0)],
       ['网页请求至首字 · 朗读启动',ms(measure.first)+' / '+ms(measure.tts)],
       ['最近模型 · 加载',r?r.model+' · '+ms(r.load):'—'],
+      ['加载 · 预填充 · 生成 · 总耗时',r?[r.load,r.prefill,r.generate,r.elapsed].map(v=>v==null?'—':ms(v)).join(' / '):'—'],
       ['推理排队 · 首字 · 生成速度',r?ms(r.queue)+' / '+ms(r.first)+' / '+(r.rate||'—')+' tok/s':'—']
     ]){
       const line=node('div','','reading');line.append(node('span',title),node('strong',value));panel.append(line);
@@ -88,6 +103,23 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
     panel.append(node('p',advice),node('small','分别显示各阶段最近一次样本。未采样显示 —。定稿包含追问，无法统计没收到的语音。只在内存保存计时。'));
     const guide=node('details');
     guide.append(node('summary','真人语音验收步骤'),node('p','耳机和外放分组，先在安静处说 Hey Jarvis，播报中唤醒 Friday 改问时间。检查无回声触发，再说 Hey Friday，检查 memory 使用率。断开蓝牙后应停听。最后关闭麦克风。定稿和模型首字以最后有声帧估算，保留最近 100 次。首段可听声音和打断至静音需外部同步计时，未实测。'));
+    guide.append(node('p','后台 SAPI 独立管理音色。这里仅登记外部计时器实测值，单位 ms。关闭页面清除记录。'));
+    const output=node('p'),device=node('select'),metric=node('select'),value=node('input');
+    device.setAttribute('aria-label','放音设备');metric.setAttribute('aria-label','实测指标');
+    for(const name of ['耳机','外放','蓝牙'])device.add(new Option(name));
+    for(const name of ['末字到定稿','首段可听','实际静音','误唤醒','漏识别'])metric.add(new Option(name));
+    value.type='number';value.min='0';value.placeholder='外部计时 ms';value.setAttribute('aria-label',value.placeholder);
+    function displaySamples(){
+      const key=device.value+' · '+metric.value,count=metric.selectedIndex>=3;
+      value.hidden=count;
+      output.textContent=key+' · '+(count?'次数 '+(measure.timings?.[key]?.length||0):'p50 / p95 '+measure.latency(key));
+    }
+    device.onchange=metric.onchange=displaySamples;displaySamples();
+    guide.append(device,metric,value,button('登记一次',()=>{
+      if(!value.hidden&&(!Number.isFinite(value.valueAsNumber)||value.valueAsNumber<0))return toast('请填写实测毫秒数');
+      measure.sample(device.value+' · '+metric.value,value.hidden?1:value.valueAsNumber);
+      value.value='';displaySamples();
+    }),output);
     panel.append(guide);
     if(isListening()){
       const progress=node('p','每轮按一次测试，然后说 Hey Jarvis 或 Hey Friday。测试时不会执行指令。');

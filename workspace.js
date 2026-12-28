@@ -7,7 +7,7 @@ const categories={preference:'个人偏好',episode:'事件经历',procedure:'�
 const owners={shared:'共享',jarvis:'JARVIS',friday:'FRIDAY'};
 const states={partial:'部分完成',paused:'待恢复',waiting:'排队中',running:'处理中',done:'已完成',cancelled:'已取消',failed:'未完成'};
 export function entryInfo(e){
-  if(e.kind==='memory')return [categories[e.category],e.project,owners[e.owner]].filter(Boolean).join(' · ');
+  if(e.kind==='memory')return [categories[e.category],e.project,owners[e.owner],e.inactive?'已停用':e.expires&&e.expires<=Date.now()/1000?'已到期':null].filter(Boolean).join(' · ');
   return [e.effort?'进度 '+e.progress+'%':null,e.travel?'通勤 '+e.travel+' 分钟':null].filter(Boolean).join(' · ');
 }
 
@@ -27,6 +27,12 @@ export function addDetails({$,node},kind,e){
     add('progress','完成进度 %',null,100);add('effort','预计总工时（分钟）',null,30000);
     add('travel','单程路程（分钟）',null,1440);add('buffer','天气或路况预留（分钟）',null,240);
   }else{
+    const inactive=add('inactive','暂停检索');inactive.type='checkbox';inactive.checked=!!e.inactive;
+    const expiry=add('expires','有效至（留空为长期）');expiry.type='datetime-local';
+    if(e.expires){
+      const d=new Date(e.expires*1000);expiry.value=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    }
+    if(e.created_on)box.append(node('small','创建 '+new Date(e.created_on*1000).toLocaleString()+' · 最近复核 '+new Date(e.reviewed*1000).toLocaleString()));
     const type=add('category','记忆类型',categories);
     add('owner','供哪位本机助理检索',owners);
     const project=add('project','项目名或已有完整编号');
@@ -38,7 +44,7 @@ export function addDetails({$,node},kind,e){
     type.onchange();
   }
   $('editor').insertBefore(box,$('edits'));
-  return ()=>Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,f.type==='checkbox'?f.checked:task?Number(f.value):f.value]));
+  return ()=>Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,f.type==='checkbox'?f.checked:k==='expires'?(f.value?Date.parse(f.value)/1000:0):task?Number(f.value):f.value]));
 }
 
 export function makeWorkspace(ui){
@@ -370,9 +376,38 @@ export function makeWorkspace(ui){
     await send({op:'list'});
     if(goal&&autoPlan&&preview.isConnected)plan.click();
   }
-  async function insights(){
+  async function insights(period='今日'){
+    async function brief(panel,change={}){
+      const data=await api('brief',{period,...change});
+      if(!panel.isConnected)return;
+      panel.replaceChildren(node('strong',period+' · 建议收件箱'),node('small','前 3 项 · '+new Date(data.now*1000).toLocaleString()+' · 仅预览，不播报或修改日程'));
+      const configure=(label,op,params={})=>button(label,async()=>{
+        if(confirm(label+'？仅影响建议收件箱。'))await brief(panel,{op,confirmed:true,...params});
+      },'secondary');
+      if(!data.items.length)panel.append(node('p',data.disabled?'建议已关闭':'暂无当前规则命中的事项。'));
+      for(const item of data.items){
+        const why=node('details');
+        why.append(node('summary','为什么提醒我'),node('p',item.reason),node('small','有效至 '+new Date(item.until*1000).toLocaleString()));
+        panel.append(node('div',item.kind+' · '+item.action),why,
+          configure('稍后 30 分钟','snooze',{event:item.event}),configure('关闭此类建议','disable',{kind:item.kind}));
+      }
+      if(!data.disabled){
+        const rules=node('details');
+        rules.open=period==='这个周末别提醒这门课';
+        rules.append(node('summary','规则与周末静默'),node('p','未来 24 小时 · 先看已到建议时间的事项。晚间优先补资料和解决冲突，其他时段优先看出发和截止。前台提示每天最多 3 次，间隔至少 2 分钟。沿用安静时段，专注计时、弹窗或演示时暂停。'));
+        rules.append(configure(data.notifications?'关闭前台提示':'开启前台提示（不显示正文）','notifications',{enabled:!data.notifications}));
+        const selected=data.projects.filter(name=>!project()||project()===name);
+        for(const name of selected)rules.append(configure('这个周末静默彩排建议 · '+name,'weekend',{project:name}));
+        rules.append(node('small',selected.length?'仅影响选中的课程彩排，吉隆坡时间周六零时至 '+new Date(data.until*1000).toLocaleString('zh-CN',{timeZone:'Asia/Kuala_Lumpur'})+'。独立闹钟不变。':'没有可选的课程彩排。独立闹钟不变。'));
+        panel.append(rules,configure('关闭建议收件箱','disable',{kind:'全部'}));
+      }
+      panel.append(configure('恢复全部建议','reset'));
+    }
     const body=dialog('工作状态与建议'),content=node('div','','agentForm');
     content.textContent='正在本机汇总…';body.append(content);
+    const panel=node('section','','agentForm');
+    body.prepend(panel);
+    await brief(panel);
     const d=await api('insight',{details:true});
     if(!content.isConnected)return;
     const c=d.context;
@@ -466,6 +501,15 @@ export function makeWorkspace(ui){
     if(!d.top.length)content.append(node('p','暂时无法读取进程。'));
     content.append(node('p',d.storage),button('查看安全建议',ui.review,'secondary'));
   }
+  // Leave startup to the initial view and its status requests.
+  let nextBrief=performance.now()+10000;
+  const canSignal=()=>!document.hidden&&document.hasFocus()&&$('sleeping').hidden&&!$('modal').open;
+  async function signalBrief(){
+    if(!canSignal()||performance.now()<nextBrief)return;
+    nextBrief=performance.now()+60000;
+    const data=await api('brief',{op:'notify'});
+    if(data.notify&&canSignal())toast('有新的建议，请查看工作状态。');
+  }
   async function poll(){
     if(polling||document.hidden||!$('sleeping').hidden)return;
     polling=true;
@@ -473,6 +517,7 @@ export function makeWorkspace(ui){
       const [d,jobs]=await Promise.all([api('insight'),api('agents',{op:'count',roles:true})]);
       $('queueCount').textContent=jobs.active?' · '+jobs.active:'';
       if(!inStation())lanes(jobs.roles);
+      signalBrief().catch(()=>{});
       $('contextState').textContent=d.context.state|| (d.schedule.length?d.schedule.length+' 条日程建议':'查看建议');
     }catch{lanes();$('queueCount').textContent=' · —'}finally{polling=false}
   }

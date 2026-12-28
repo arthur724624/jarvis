@@ -129,7 +129,8 @@ class Player:
 
     def speak(self,text):
         with self.lock:
-            text=re.sub(r'```[\s\S]*?(?:```|$)|https?://\S+','',text)
+            from local_speech import spoken_text
+            text=spoken_text(text)
             for phrase in re.findall(r'[^。！？!?；\n]{1,72}[。！？!?；\n]?',text):
                 self.pending+=1
                 self.events.put((self.generation,phrase,self.role))

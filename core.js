@@ -1,5 +1,12 @@
 // Software 3D projection keeps the dashboard independent of WebGL and CDNs.
 const c=document.querySelector('#core'), g=c.getContext('2d'), tau=Math.PI*2;
+// Same 221 paths per ring. Only the phase changes between frames.
+const wave=new Float64Array(221*4);
+for(let i=0;i<=220;i++){
+  const a=tau*i/220;
+  wave[i*4]=Math.cos(a);wave[i*4+1]=Math.sin(a);
+  wave[i*4+2]=Math.sin(a*4);wave[i*4+3]=Math.cos(a*4);
+}
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 let reduced=motion.matches,dirty=true,raf=0,timer=0;
 const names=['SYNAPSE','TORUS KNOT','ICOSPHERE','CRYSTAL','ARC RING'];
@@ -320,9 +327,10 @@ export function renderCore(now){
   }else if(index===0){
     for(let j=0;j<6;j+=eco?3:1){
       g.beginPath();
-      for(let i=0;i<=220;i+=eco?2:1){
-        const a=tau*i/220,r=size*(.91+.074*Math.sin(a*4+phase*2+j*.29));
-        g.lineTo(Math.cos(a)*r,Math.sin(a)*r);
+      const offset=phase*2+j*.29,cs=Math.cos(offset),sn=Math.sin(offset);
+      for(let k=0;k<wave.length;k+=eco?8:4){
+        const r=size*(.91+.074*(wave[k+2]*cs+wave[k+3]*sn));
+        g.lineTo(wave[k]*r,wave[k+1]*r);
       }
       g.strokeStyle=busy?'#ffbf7d70':friday?'#ff955073':'#4fcfff64';g.lineWidth=1;g.stroke();
     }

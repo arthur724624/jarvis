@@ -1,8 +1,9 @@
 import {apps,commands,reminder,calendar,toolRoute} from './commands.js';
 import {stripWake,switchRequest,chooseVoice,performanceDetails,toolRequest,speechProfiles,isRecentEcho} from './assistants.js';
 import {listen} from './listening.js';
-import {speechInput} from './assistants.js';
+import {speechInput,safeSpeech,interruption} from './assistants.js';
 import {offline} from './offline.js';
+import {courseDesk} from './studio.js';
 import {spaceDesk} from './space.js';
 import {flightDeck} from './flight.js';
 import {measure,diagnostics,reviewMemories} from './monitor.js';
@@ -177,7 +178,7 @@ function forgetContext(){
   cancelVoice();$('response').textContent='记忆已更新，旧对话上下文已清空。';
 }
 if(memoryBus)memoryBus.onmessage=e=>{
-  if(e.data==='source')flights.invalidateSource();
+  if(e.data==='source'){course.clear();flights.invalidateSource()}
   forgetContext();
   if($('modal').open&&!$('editor'))close();
   refresh().catch(failure);
@@ -186,6 +187,10 @@ async function update(data){
   const memory=entries.some(e=>e.id===data.id&&e.kind==='memory');
   entries=await api('entries',data);render();
   if(memory){forgetContext();memoryBus?.postMessage('invalidate')}
+}
+function usableMemory(e){
+  return e.kind==='memory'&&!e.inactive&&(!e.expires||e.expires>Date.now()/1000)&&
+    ['shared',prefs.assistant].includes(e.owner)&&(e.category!=='project'||e.project===work.project());
 }
 function render(){
   const open=entries.filter(e=>e.kind==='task'&&!e.done);
@@ -264,7 +269,11 @@ function edit(kind,e={},proposal=false){
     sent=true;
     const editor=ev.currentTarget;
     try{
-      if(proposal)await update({op:'reminder',operation,confirmed:true,item});
+      if(proposal){
+        const changed=e.proof&&(e.due!==item.due||e.title!==item.title);
+        if(changed&&!confirm('按手动修改后的内容重新确认？\n'+stamp(item.due)+' '+item.title)){sent=false;return}
+        await update({op:'reminder',operation,confirmed:true,item,proof:changed?undefined:e.proof});
+      }
       else await update(e.id?{op:'edit',id:e.id,revision:e.revision,keepPrevious:keep.checked,...item}:{op:'add',items:[item]});
       if(!editor.isConnected)return;
       close();
@@ -406,6 +415,7 @@ function searchDialog(files){
 function libraryDialog(files){
   const box=dialog('本地知识库');
   box.append(node('p','选择资料后可直接提问。首次检索会在本地分批建立向量索引。关闭引用或刷新页面即可回到普通对话。'));
+  box.append(button('课程汇报草稿',()=>course.open(),'secondary'));
   box.append(button('搜索原文和记忆',()=>searchDialog(files),'secondary','memory'));
   box.append(button('导入资料',()=>$('sourceInput').click(),'primary','plus'),
     node('small','PDF、DOCX、PPTX 或 UTF-8 文本，每份最大 5 MB。'));
@@ -427,7 +437,7 @@ function libraryDialog(files){
         if(!confirm('从本地知识库移除「'+f.title+'」？原文件将保留。'))return;
         const remaining=await api('library',{op:'delete',id:f.id});
         if(libraryScope===f.id||!remaining.length)setLibrary(null,'');
-        flights.invalidateSource();forgetContext();memoryBus?.postMessage('source');libraryDialog(remaining);
+        course.clear();flights.invalidateSource();forgetContext();memoryBus?.postMessage('source');libraryDialog(remaining);
       },'danger'));
     box.append(row);
   }
@@ -795,7 +805,7 @@ function cancelVoice(){
 function speak(text,role=prefs.assistant,local=localMode(),next=null){
   if(!prefs.sound||!window.speechSynthesis||document.body.classList.contains('sleep'))return;
   cancelVoice();
-  const line=text.replace(/```[\s\S]*?(?:```|$)|`[^`]*`/g,'').replace(/https?:\/\/\S+/g,'').replace(/[*#_~·]/g,'').slice(0,420);
+  const line=safeSpeech(text);
   if(!line.trim()){next?.();return}
   const u=new SpeechSynthesisUtterance(line),zh=/[\u3400-\u9fff]/.test(line);
   const v=pickVoice(zh,local,role);
@@ -848,23 +858,26 @@ function dropApproval(){
 }
 $('modal').addEventListener('close',dropApproval);
 function stop(){
+  cancelVoice();
   dropApproval();
   if(desktop.active())desktop.cancel();
-  cancelVoice();busy?.abort();busy=null;
+  busy?.abort();busy=null;
   document.body.classList.remove('busy');$('send').disabled=false;stopState();
 }
 $('stop').onclick=()=>{stop();answer('已停止。',false)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').open)stop()});
 let releaseMic;
 function inputLost(){
-  if(!rec&&!talking)return;
+  if(!rec&&!talking&&!busy)return;
   if(measure.trial)measure.trial(false,null,false,true);
   stop();micOff();
   toast('音频设备或服务连接变化，已停止监听。请检查设备后重新开启。');
 }
 navigator.mediaDevices?.addEventListener?.('devicechange',inputLost);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(rec||talking)){stop();micOff()}});
+document.addEventListener('freeze',()=>{stop();micOff()});
 function micOff(){
-  clearTimeout(onceTimer);delete measure.trial;
+  holding=false;clearTimeout(onceTimer);delete measure.trial;
   dropApproval();
   clearTimeout(wakeReply);if(acknowledging)cancelVoice();
   follow=0;$('listenInfo').hidden=true;$('listenState').textContent='';$('micLevel').value=0;
@@ -874,13 +887,33 @@ function micOff(){
 }
 $('mic').onclick=()=>startListening(false);
 $('once').onclick=()=>startListening(true);
-function startListening(once){
+// Hold Ctrl+Space for one local utterance. Releasing before startup cancels it.
+let holding=false,holdConsent='';
+window.addEventListener('keydown',e=>{
+  if(e.isComposing||e.repeat||!e.ctrlKey||e.code!=='Space'||rec||$('modal').open)return;
+  e.preventDefault();
+  if(prefs.voiceEngine!=='offline')return toast('按住说话需要在设置中选择本机 Whisper。');
+  const mode=localMode()?'local':'cloud';
+  if(holdConsent!==mode){
+    if(confirm('允许本页使用按住说话？确认后重新按住 Ctrl + 空格进行单次本机转写，松开结束输入。'+(localMode()?'':'回答会发送到 Claude。')))holdConsent=mode;
+    return;
+  }
+  holding=true;startListening(true,true);
+});
+function endHold(){
+  if(!holding)return;
+  holding=false;
+  if(!rec?.finish?.())micOff();
+}
+window.addEventListener('keyup',e=>{if(e.code==='Space'||e.key==='Control')endHold()});
+window.addEventListener('blur',()=>{if(holding){holding=false;micOff()}});
+function startListening(once,hold=false){
   if(rec){micOff();if(!once)return}
   if(once&&(talking||busy))stop();
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   const local=prefs.voiceEngine==='offline';
   if(!SR&&!local)return toast('浏览器不支持语音识别，请在设置中选择本机 Whisper。');
-  if(!confirm(once?(local?'仅识别下一句，最长 25 秒。本机转写，不保存录音。':'仅识别下一句，最长 25 秒。浏览器可能联网转写。')+(localMode()?'':'回答将发送到 Claude。'):(local?'持续在本机识别语音，录音不保存。':'将开启持续语音识别，浏览器可能将语音发往云端。')+
+  if(!hold&&!confirm(once?(local?'仅识别下一句，最长 25 秒。本机转写，不保存录音。':'仅识别下一句，最长 25 秒。浏览器可能联网转写。')+(localMode()?'':'回答将发送到 Claude。'):(local?'持续在本机识别语音，录音不保存。':'将开启持续语音识别，浏览器可能将语音发往云端。')+
       (localMode()?'':'当前回答会发送到 Claude。')+(prefs.tapSpeak?'开启后 10 秒可直接说话。':'请说 Hey Jarvis 或 Hey Friday。')+'再次点麦克风即可关闭。'))return;
   $('listenInfo').hidden=false;
   const sid=++voiceSession;
@@ -903,6 +936,15 @@ function startListening(once){
       if(woke)measure.hits=(measure.hits||0)+1;
       if(woke)measure.wake=new Date().toLocaleTimeString();
       if(measure.trial&&$('modal').open){measure.trial(woke,switchRole?other:prefs.assistant);return}
+      const rest=interruption(q);
+      if(rest&&(busy||talking)&&!isRecentEcho(t,lastSpeech,talking,Date.now()-speechEnd)){
+        stop();
+        // A trailing correction is a draft, never voice authorization.
+        if(!$('message').value&&!$('modal').open&&!attached){
+          $('message').value=rest;$('message').dispatchEvent(new Event('input'));$('message').focus();
+        }
+        answer('已停播。后半句请核对后发送 · '+rest,false);return;
+      }
       if(visionCommand(q)==='stop'&&(stream||shareStream)){cameraOff();toast('已停止画面采集。');return}
       if((emergency(q)||emergency(stripWake(t,isFriday()?'jarvis':'friday')))&&(desktop.active()||busy||talking||$('modal').open||stream||shareStream)){
         stop();cameraOff();close();allowFollow();return;
@@ -1100,6 +1142,36 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
     if(!file&&visionCommand(cmd)==='stop'){cameraOff();return answer('已停止画面采集。',false)}
     if(!file&&!libraryScope){
       const query=cmd.replace(/[\s，,]/g,'');
+      if(/^(你为什么记得这个|你还记得吗|只在这门课使用|以后改成英文|忘掉上一条)$/.test(query)){
+        await refresh();signal.throwIfAborted();
+        const latest=entries.filter(usableMemory).sort((a,b)=>b.id-a.id)[0];
+        if(!latest)return answer('不知道。当前项目没有可用的已保存记忆。',false);
+        if(query==='忘掉上一条'){
+          if(confirm('删除当前范围最新记忆？导出文件和备份不受影响。\n'+latest.title)){
+            await update({op:'delete',id:latest.id,revision:latest.revision});answer('已从本机记忆中删除。',false);
+          }
+          return;
+        }
+        if(query==='只在这门课使用'&&!work.project())return answer('请先在工作台选择课程。',false);
+        const next=query==='以后改成英文'?{title:'回答语言偏好为英文'}:
+          query==='只在这门课使用'?{project:work.project(),category:'project'}:null;
+        if(next){
+          if(query==='以后改成英文'&&!/语言|英文|中文|英语|汉语|language/i.test(latest.title))return answer('最近一条不是语言偏好。请明确说「记住回答语言为英文」。',false);
+          edit('memory',{...latest,...next});
+          $('editor').prepend(node('p','原记录 · '+latest.title+' · '+entryInfo(latest)+'。请核对新值与适用范围。'));return;
+        }
+        return answer('当前范围最新一条 · '+latest.title+' · '+entryInfo(latest)+' · v'+latest.revision+' · '+latest.revision_source,false);
+      }
+      if(/^(?:汇报草稿|课程汇报草稿)$|(?:presentation|课程汇报).*(?:slides|讲稿|英文稿)|^改成.{1,10}点[，,]讲稿缩到/i.test(cmd))
+        return await course.open(cmd==='汇报草稿'?'':cmd);
+      if(query==='恢复中心'){
+        const panel=dialog('本机恢复中心');
+        panel.append(node('p','核对当前服务、任务回执和草稿。状态不明时先看实际结果，不自动重发。'),
+          button('检查模型与服务',()=>$('engineMore').click()),button('核对任务指挥舱',()=>flights.open()),
+          button('查看双助理队列',()=>work.open('')));
+        if(course.snapshot())panel.append(button('打开汇报草稿',()=>course.open()));
+        return;
+      }
       const resume=query.match(/^继续(昨天|刚刚|\d{4}-\d\d-\d\d)的工作$/);
       if(resume){
         const result=await api('resume-project',{role:prefs.assistant,project:work.project(),period:resume[1]},signal);
@@ -1139,6 +1211,7 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
       if(/^开发应用(?:[:：].+)?$/.test(cmd))return await work.build(cmd.replace(/^开发应用[:：]?/,''));
       if(/^(?:智能家居|设备状态|家居控制)$/.test(cmd))return await work.home();
       if(/^(?:资料研究|自主研究|检索公开资料)(?:\s*[:：]\s*.+)?$/.test(cmd))return await work.study(cmd.replace(/^[^:：]+[:：]?\s*/,''));
+      if(/^(?:早间简报|晚间收尾|为什么提醒我|建议中心|这个周末别提醒这门课)$/.test(cmd))return await work.insights(cmd);
       if(/^(?:工作状态|查看建议|分析内存占用|通勤建议|任务安排|今天怎么安排|安排今天的任务|任务试排)$/.test(cmd))return await work.insights();
       if(/^(?:请|帮我)?(?:查看|检查|打开|运行)?(?:电脑安全|安全检查|安全状态|安全报告|安全哨兵|security check)$/i.test(cmd))return await securityDialog();
       const intent=await api('intent',{text:cmd},signal);
@@ -1146,6 +1219,7 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
       if(intent.code==='N'&&!intent.reference&&/^(?:课表|生成课表|timetable)$|(?:开发|制作|做|生成|创建|设计|build|create|generate).*(?:课表|时间表系统|timetable)/i.test(cmd))return await work.open(cmd);
       if(intent.code!=='B'&&!intent.reference&&/(?:项目|网页).*(?:排版|布局|响应式)|(?:检查|优化|改善).*(?:网页排版|项目布局|项目$|项目有没有问题|项目有没问题)/.test(cmd))return work.audit(cmd);
       if(intent.code!=='B'&&!intent.reference&&/^(?:请|帮我|请帮我)?(?:准备.{0,12}(?:实验课|考试|课程|复习)|制定.{0,20}计划|综合诊断|多步规划)/.test(cmd))return await work.open(cmd);
+      if(intent.contract?.replacement)return answer('听到你改成'+intent.contract.replacement+'。请补充日期、上午或下午以及要改的事项。原提醒未改变。',false);
       if(intent.code==='Q')return answer('请告诉我具体的软件名称，例如「打开记事本」。没有执行操作。',false);
       if(intent.reason==='deferred')return answer('指令带有等待条件，没有执行或预约。准备好后请重新下达指令。',false);
       if(intent.code==='B')
@@ -1184,8 +1258,7 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
         plan(actions||['wble','portal','vscode']);return;
       }
       if(/^(我的记忆|查看记忆|你记得什么|memories)$/i.test(cmd))
-        return answer(entries.filter(e=>e.kind==='memory'&&['shared',prefs.assistant].includes(e.owner)&&
-          (e.category!=='project'||e.project===work.project())).map(e=>e.title).join('\n')||'当前范围没有保存的记忆。');
+        return answer(entries.filter(usableMemory).map(e=>e.title).join('\n')||'当前范围没有保存的记忆。');
       if(/^(早上好|早安|简报|任务|我的任务|今天有什么安排|good morning|briefing|tasks)$/i.test(cmd)){
         const list=entries.filter(e=>e.kind==='task'&&!e.done);
         return answer(greeting()+'你有 '+list.length+' 项待办。'+(list.length?'\n'+list.slice(0,6).map(e=>(e.due?stamp(e.due)+'  ':'')+e.title).join('\n'):''));
@@ -1197,6 +1270,7 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
       if(item)return edit('task',item,true);
       if(mem||task){
         const entry={title:(mem||task)[1].trim(),kind:mem?'memory':'task'};
+        if(mem&&work.project())return edit('memory',{...entry,category:'project',project:work.project(),owner:prefs.assistant});
         if(voice)return edit(entry.kind,entry);
         await update({op:'add',items:[entry]});signal.throwIfAborted();
         return answer((mem?'已记住':'已添加任务')+' · '+entry.title);
@@ -1349,6 +1423,11 @@ async function screen(mode='screen'){
 }
 async function camera(gestures,detect=false){
   close();cameraOff();const token=camVersion;
+  if(gestures){
+    const status=await api('gesture-assets');
+    if(token!==camVersion)return;
+    if(!status.ready)return toast('本地手势资源缺失或校验失败，未开摄像头。请参阅 ROUND21。');
+  }
   const s=await navigator.mediaDevices.getUserMedia({video:{width:960,height:720},audio:false});
   if(token!==camVersion)return release(s);
   stream=s;video.srcObject=s;
@@ -1365,6 +1444,7 @@ let pending=false;
 window.addEventListener('message',e=>{
   if(!frame||e.source!==frame.contentWindow||e.origin!=='null')return;
   const m=e.data;
+  if(m.label==='模型加载失败'){cameraOff();toast('手势模型加载失败，摄像头已关闭。');return}
   if(m.ready){
     const source=frame;pending=false;
     clearInterval(frameTimer);
@@ -1532,6 +1612,7 @@ for(const [title,symbol] of [['性能分析','pulse'],['编程与 Debug','code']
   },'',symbol));
 }
 function sleep(){
+  pendingNotice='';course.clear();
   attachmentEpoch++;stop();micOff();cameraOff();detach();for(const v of roleViews.values())v.file=null;work.disconnect();close();
   $('sleeping').hidden=false;document.body.classList.add('sleep');$('wake').focus();
   heartbeat();
@@ -1559,7 +1640,7 @@ async function heartbeat(){
     const {message,error}=await api('companion',{op:'heartbeat',paused:!$('sleeping').hidden},AbortSignal.timeout(4500));
     if(error&&error!==lastWarning)toast(error);
     lastWarning=error;
-    if(message)pendingNotice=[pendingNotice,message].filter(Boolean).join('\n');
+    if(message&&$('sleeping').hidden)pendingNotice=[pendingNotice,message].filter(Boolean).join('\n');
     if(pendingNotice&&!$('modal').open&&$('sleeping').hidden&&!busy&&!talking&&!desktop.active()){
       const text=pendingNotice;pendingNotice='';
       toast(text);log('assistant',text,'JARVIS · 主动提醒');
@@ -1572,11 +1653,12 @@ async function heartbeat(){
 }
 const work=makeWorkspace({$,api,node,button,dialog,close,toast,failure,edit,refresh,entries:()=>entries,
   role:()=>prefs.assistant,reset:()=>{
-    stop();detach();forgetContext();flights.changeScope(work.project());$('message').value='';
+    course.clear();stop();detach();forgetContext();flights.changeScope(work.project());$('message').value='';
     $('response').textContent='已切换项目。';
   },review:securityDialog,weather:()=>getWeather(prefs.city,AbortSignal.timeout(12000))});
+const course=courseDesk({$,api,dialog,node,button,answer,toast,refresh,project:work.project});
 const flights=flightDeck({$,api,node,button,dialog,toast,failure,refresh});
-space=spaceDesk({$,dialog,node,button,close,flights,project:work.project,session:()=>session,stats:()=>stats,
+space=spaceDesk({$,course,dialog,node,button,close,flights,project:work.project,session:()=>session,stats:()=>stats,
   gesturing:()=>!!frame,stopCamera:cameraOff,audit:work.audit});
 $('spaceOpen').onclick=()=>{
   if(busy||desktop.active()||shareStream||stream&&!frame)return toast('请先结束当前操作或采集。');

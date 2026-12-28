@@ -1,0 +1,130 @@
+[
+ [
+  "一小时十五分后提醒我交论文",
+  75
+ ],
+ [
+  "remind me in an hour and a quarter to practise",
+  75
+ ],
+ [
+  "ingatkan saya dalam satu jam suku untuk belajar",
+  75
+ ],
+ [
+  "十分钟后提醒我喝水",
+  10
+ ],
+ [
+  "半小时后提醒我开会",
+  30
+ ],
+ [
+  "一刻钟后提醒我关火",
+  15
+ ],
+ [
+  "2小时后提醒我检查电量",
+  120
+ ],
+ [
+  "一天后提醒我还书",
+  1440
+ ],
+ [
+  "两个半小时后提醒我去机场",
+  150
+ ],
+ [
+  "明天晚上12点提醒我关灯",
+  1680
+ ],
+ [
+  "晚一点提醒我整理桌面",
+  null
+ ],
+ [
+  "取消提醒我订票",
+  null
+ ],
+ [
+  "不要提醒我下载文件",
+  null
+ ],
+ [
+  "三小时半后提醒我去车站",
+  210
+ ],
+ [
+  "15分钟后提醒我回电",
+  15
+ ],
+ [
+  "remind me in 90 seconds to stir",
+  1.5
+ ],
+ [
+  "remind me in 2 days to renew",
+  2880
+ ],
+ [
+  "remind me in 5 minutes to stretch",
+  5
+ ],
+ [
+  "remind me in 1 hour to prepare lunch",
+  60
+ ],
+ [
+  "don't remind me to print",
+  null
+ ],
+ [
+  "remind me in an hour and a quarter to cancel",
+  null
+ ],
+ [
+  "ingatkan saya dalam dua jam setengah untuk makan",
+  150
+ ],
+ [
+  "ingatkan aku dalam tiga jam untuk tidur",
+  180
+ ],
+ [
+  "ingatkan saya dalam empat jam suku untuk mandi",
+  255
+ ],
+ [
+  "jangan ingatkan saya untuk kelas",
+  null
+ ],
+ [
+  "ingatkan saya dalam satu jam untuk rehat",
+  60
+ ],
+ [
+  "ingatkan saya dalam lima jam untuk pulang",
+  300
+ ],
+ [
+  "ingatkan saya dalam enam jam untuk beli buku",
+  360
+ ],
+ [
+  "ingatkan saya dalam tujuh jam untuk bangun",
+  420
+ ],
+ [
+  "ingatkan saya dalam lapan jam untuk latihan",
+  480
+ ],
+ [
+  "下个月三点提醒我复习",
+  null
+ ],
+ [
+  "不是九点，改成九点半",
+  null
+ ]
+]

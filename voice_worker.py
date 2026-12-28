@@ -14,7 +14,7 @@ os.environ['HF_HUB_DISABLE_TELEMETRY']='1'
 import numpy as np
 import sounddevice as sd
 import win32com.client
-from local_speech import load,lift
+from local_speech import load,lift,spoken_text
 from faster_whisper.vad import get_vad_model
 from openwakeword.model import Model
 
@@ -33,6 +33,8 @@ def emit(**fields):
 
 
 def say(speaker,text):
+    text=spoken_text(text)
+    if not text.strip():return
     # Async, purge pending audio and force plain text, including for model responses.
     language='804' if re.search('[\u3400-\u9fff]',text) else '409'
     voices=speaker.GetVoices('Language='+language)

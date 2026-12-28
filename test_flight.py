@@ -56,8 +56,11 @@ class TestFlight(unittest.TestCase):
             db.execute("""CREATE TRIGGER fail_before_second BEFORE INSERT ON entries WHEN NEW.title='测试'
                           BEGIN SELECT RAISE(ABORT,'transaction'); END""")
         import sqlite3
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaisesRegex(ValueError,'旧确认'):
             self.get('publish',**payload)
+        # A fresh operation must still reach the injected second-row failure.
+        with self.assertRaisesRegex(sqlite3.IntegrityError,'transaction'):
+            self.get('publish',**dict(payload,id='b'*32))
         self.assertFalse(server.entries())
         self.assertFalse(self.get('list')['items'])
 

@@ -1,0 +1,1345 @@
+{
+  "base": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+  "date": "2026-12-28",
+  "full_suite_scope": "Working tree before final crash tests, build label, HUD, hand tracking and notification refinements. See acceptance for subsequent targeted runs.",
+  "seed": 2017184683,
+  "suites": [
+    {
+      "args": "all",
+      "suite": "all",
+      "commit": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 242.53,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": true,
+      "android": true,
+      "checks": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "options": [],
+          "seconds": 40.176,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "options": [],
+          "seconds": 0.117,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "options": [],
+          "seconds": 0.073,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "options": [],
+          "seconds": 0.211,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.237,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "options": [],
+          "seconds": 0.924,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/scenarios.py",
+          "options": [],
+          "seconds": 2.038,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "options": [
+            "--genesis"
+          ],
+          "seconds": 27.451,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "options": [
+            "--studio"
+          ],
+          "seconds": 6.297,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "options": [
+            "--smoke"
+          ],
+          "seconds": 3.81,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/lifecycle.py",
+          "options": [],
+          "seconds": 7.05,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "options": [],
+          "seconds": 42.189,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "options": [],
+          "seconds": 13.709,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/test.mjs",
+          "options": [],
+          "seconds": 0.93,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "options": [
+            "--round2"
+          ],
+          "seconds": 6.054,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/project/vite_test.mjs",
+          "options": [],
+          "seconds": 18.218,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_flight.py",
+          "options": [
+            "--hud"
+          ],
+          "seconds": 13.334,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "browser",
+          "case": "tools/check_ui.py",
+          "options": [
+            "--vision"
+          ],
+          "seconds": 11.087,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "voice import",
+          "options": [],
+          "seconds": 1.583,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "voice",
+          "case": "test_voice.py",
+          "options": [],
+          "seconds": 37.898,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "android",
+          "case": "tools/check_android.py",
+          "options": [],
+          "seconds": 5.178,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "args": "round",
+      "suite": "round",
+      "commit": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 9.07,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "checks": []
+    },
+    {
+      "args": "genesis",
+      "suite": "genesis",
+      "commit": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 31.13,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "checks": []
+    },
+    {
+      "args": "studio",
+      "suite": "studio",
+      "commit": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 10.12,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "checks": []
+    },
+    {
+      "args": "quick",
+      "suite": "quick",
+      "commit": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 44.96,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "checks": [
+        {
+          "group": "temporary_db",
+          "case": "test_*.py",
+          "options": [],
+          "seconds": 41.027,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_commands.mjs",
+          "options": [],
+          "seconds": 0.11,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "test_genesis1524.mjs",
+          "options": [],
+          "seconds": 0.08,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "logic",
+          "case": "check_routing.py",
+          "options": [],
+          "seconds": 0.239,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "independent_eval.py",
+          "options": [
+            "--seed"
+          ],
+          "seconds": 0.255,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "group": "temporary_db",
+          "case": "tools/acceptance.py",
+          "options": [],
+          "seconds": 0.921,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "args": "coverage",
+      "suite": "coverage",
+      "commit": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 45.92,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": false,
+      "voice": false,
+      "android": false,
+      "checks": []
+    },
+    {
+      "args": "hud",
+      "suite": "hud",
+      "commit": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 16.88,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "checks": []
+    },
+    {
+      "args": "ui",
+      "suite": "ui",
+      "commit": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+      "dirty": true,
+      "smoke": false,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 45.54,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "checks": []
+    },
+    {
+      "args": "scenes --baseline",
+      "suite": "scenes",
+      "commit": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+      "dirty": false,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 18.96,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "checks": []
+    },
+    {
+      "args": "scenes",
+      "suite": "scenes",
+      "commit": "5de7edaa2d8867bb18d1a26b395f976cc50667dc",
+      "dirty": true,
+      "smoke": true,
+      "os": "Windows",
+      "python": "3.15.2",
+      "elapsed": 16.83,
+      "status": "PASS",
+      "reason": "",
+      "hardware": "SKIP: manual",
+      "models": "SKIP: separate managed probe",
+      "longRun": "SKIP: no consent",
+      "browser": true,
+      "voice": false,
+      "android": false,
+      "checks": []
+    }
+  ],
+  "coverage": {
+    "fixed29": [
+      5058,
+      7221
+    ],
+    "added": [
+      371,
+      393
+    ],
+    "expanded32": [
+      5464,
+      7650
+    ],
+    "voice": [
+      192,
+      550
+    ],
+    "v8_scenario": [
+      [
+        19,
+        70452,
+        314629
+      ],
+      [
+        1,
+        8268,
+        10981
+      ]
+    ]
+  },
+  "hud": [
+    {
+      "parameters": "scenes --baseline",
+      "measurements": [
+        {
+          "mode": "eco",
+          "run": 1,
+          "ac": null,
+          "raf": [
+            288,
+            7,
+            7.2
+          ],
+          "draw": [
+            32,
+            62.4,
+            69.9
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.63,
+          "n": 2,
+          "task": [
+            58,
+            85
+          ],
+          "heapMiB": 4.36,
+          "nodes": 773,
+          "listeners": 131
+        },
+        {
+          "mode": "command",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            290,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            73,
+            27.8,
+            29.1
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 1,
+          "n": 2,
+          "task": [
+            65,
+            139
+          ],
+          "heapMiB": 3.77,
+          "nodes": 774,
+          "listeners": 133
+        },
+        {
+          "mode": "reading",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            289,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            31,
+            62.4,
+            63.9
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.39,
+          "n": 2,
+          "task": [
+            45,
+            56
+          ],
+          "heapMiB": 4.32,
+          "nodes": 752,
+          "listeners": 131
+        },
+        {
+          "mode": "space",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            288,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.49,
+          "n": 2,
+          "task": [
+            44,
+            75
+          ],
+          "heapMiB": 3.6,
+          "nodes": 881,
+          "listeners": 182
+        }
+      ]
+    },
+    {
+      "parameters": "scenes",
+      "measurements": [
+        {
+          "mode": "eco",
+          "run": 1,
+          "ac": null,
+          "raf": [
+            285,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            32,
+            62.5,
+            68.8
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.83,
+          "n": 2,
+          "task": [
+            49,
+            128
+          ],
+          "heapMiB": 3.96,
+          "nodes": 775,
+          "listeners": 136
+        },
+        {
+          "mode": "command",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            287,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            72,
+            27.8,
+            29.2
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 1.09,
+          "n": 2,
+          "task": [
+            86,
+            141
+          ],
+          "heapMiB": 4.63,
+          "nodes": 776,
+          "listeners": 138
+        },
+        {
+          "mode": "reading",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            289,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            31,
+            62.5,
+            69.4
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.44,
+          "n": 2,
+          "task": [
+            51,
+            58
+          ],
+          "heapMiB": 4.14,
+          "nodes": 754,
+          "listeners": 136
+        },
+        {
+          "mode": "space",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            290,
+            6.9,
+            7.3
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.29,
+          "n": 2,
+          "task": [
+            36,
+            43
+          ],
+          "heapMiB": 3.62,
+          "nodes": 883,
+          "listeners": 187
+        }
+      ]
+    },
+    {
+      "parameters": "collab --smoke",
+      "measurements": [
+        {
+          "mode": "joint",
+          "run": 1,
+          "ac": null,
+          "raf": [
+            285,
+            7,
+            7.1
+          ],
+          "draw": [
+            43,
+            48.5,
+            49
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 1.17,
+          "n": 2,
+          "task": [
+            99,
+            149
+          ],
+          "heapMiB": 4.85,
+          "nodes": 785,
+          "listeners": 138
+        },
+        {
+          "mode": "audio",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            290,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            45,
+            42.5,
+            48.8
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 0.69,
+          "n": 2,
+          "task": [
+            71,
+            79
+          ],
+          "heapMiB": 5.34,
+          "nodes": 776,
+          "listeners": 139
+        },
+        {
+          "mode": "sleep",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            291,
+            6.9,
+            7.3
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.22,
+          "n": 2,
+          "task": [
+            32,
+            41
+          ],
+          "heapMiB": 3.46,
+          "nodes": 759,
+          "listeners": 136
+        },
+        {
+          "mode": "resume",
+          "run": 1,
+          "ac": null,
+          "raf": [
+            288,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            74,
+            27.8,
+            29
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 0.8,
+          "n": 2,
+          "task": [
+            69,
+            157
+          ],
+          "heapMiB": 4.19,
+          "nodes": 781,
+          "listeners": 138
+        }
+      ]
+    },
+    {
+      "parameters": "background --smoke",
+      "measurements": [
+        {
+          "mode": "minimized",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            0,
+            null,
+            null
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.02,
+          "n": 2,
+          "task": [
+            1,
+            4
+          ],
+          "heapMiB": 1.64,
+          "nodes": 766,
+          "listeners": 110
+        },
+        {
+          "mode": "restored",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            291,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            72,
+            27.8,
+            29.1
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 0.49,
+          "n": 2,
+          "task": [
+            46,
+            54
+          ],
+          "heapMiB": 2.46,
+          "nodes": 766,
+          "listeners": 112
+        }
+      ]
+    },
+    {
+      "parameters": "scenes --baseline",
+      "measurements": [
+        {
+          "mode": "eco",
+          "run": 1,
+          "ac": null,
+          "raf": [
+            290,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            32,
+            62.5,
+            69.2
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.45,
+          "n": 2,
+          "task": [
+            53,
+            57
+          ],
+          "heapMiB": 4.47,
+          "nodes": 773,
+          "listeners": 131,
+          "input": [
+            4,
+            2,
+            4
+          ]
+        },
+        {
+          "mode": "command",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            288,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            73,
+            27.8,
+            29.6
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 0.99,
+          "n": 2,
+          "task": [
+            57,
+            136
+          ],
+          "heapMiB": 4.04,
+          "nodes": 764,
+          "listeners": 133,
+          "input": [
+            4,
+            3.6,
+            4.6
+          ]
+        },
+        {
+          "mode": "reading",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            290,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            30,
+            62.5,
+            69.5
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.38,
+          "n": 2,
+          "task": [
+            45,
+            58
+          ],
+          "heapMiB": 4.14,
+          "nodes": 762,
+          "listeners": 131,
+          "input": [
+            4,
+            3.1,
+            5.3
+          ]
+        },
+        {
+          "mode": "space",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            289,
+            6.9,
+            7.3
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.31,
+          "n": 2,
+          "task": [
+            38,
+            43
+          ],
+          "heapMiB": 3.56,
+          "nodes": 881,
+          "listeners": 182
+        }
+      ]
+    },
+    {
+      "parameters": "scenes",
+      "measurements": [
+        {
+          "mode": "eco",
+          "run": 1,
+          "ac": null,
+          "raf": [
+            288,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            32,
+            62.5,
+            69.6
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.56,
+          "n": 2,
+          "task": [
+            48,
+            85
+          ],
+          "heapMiB": 3.89,
+          "nodes": 775,
+          "listeners": 136,
+          "input": [
+            4,
+            3.4,
+            5.2
+          ]
+        },
+        {
+          "mode": "command",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            286,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            72,
+            27.7,
+            28.8
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 1,
+          "n": 2,
+          "task": [
+            61,
+            137
+          ],
+          "heapMiB": 4.1,
+          "nodes": 776,
+          "listeners": 138,
+          "input": [
+            4,
+            4.6,
+            5.7
+          ]
+        },
+        {
+          "mode": "reading",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            290,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            32,
+            62.4,
+            69.2
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.4,
+          "n": 2,
+          "task": [
+            37,
+            54
+          ],
+          "heapMiB": 4.12,
+          "nodes": 754,
+          "listeners": 136,
+          "input": [
+            4,
+            3.2,
+            5.1
+          ]
+        },
+        {
+          "mode": "space",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            290,
+            6.9,
+            7.1
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.72,
+          "n": 2,
+          "task": [
+            52,
+            125
+          ],
+          "heapMiB": 3.57,
+          "nodes": 883,
+          "listeners": 187
+        }
+      ]
+    },
+    {
+      "parameters": "scenes --baseline",
+      "measurements": [
+        {
+          "mode": "eco",
+          "run": 1,
+          "ac": null,
+          "raf": [
+            288,
+            7,
+            7.2
+          ],
+          "draw": [
+            33,
+            62.4,
+            69.3
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.52,
+          "n": 2,
+          "task": [
+            44,
+            73
+          ],
+          "heapMiB": 4.33,
+          "nodes": 773,
+          "listeners": 131,
+          "input": [
+            4,
+            4,
+            5
+          ]
+        },
+        {
+          "mode": "command",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            287,
+            7,
+            7.2
+          ],
+          "draw": [
+            74,
+            27.8,
+            29
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 0.99,
+          "n": 2,
+          "task": [
+            64,
+            144
+          ],
+          "heapMiB": 4.07,
+          "nodes": 774,
+          "listeners": 133,
+          "input": [
+            4,
+            5,
+            5.8
+          ]
+        },
+        {
+          "mode": "reading",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            291,
+            7,
+            7.2
+          ],
+          "draw": [
+            32,
+            62.5,
+            67.9
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.4,
+          "n": 2,
+          "task": [
+            45,
+            56
+          ],
+          "heapMiB": 3.61,
+          "nodes": 762,
+          "listeners": 131,
+          "input": [
+            4,
+            4.9,
+            6.5
+          ]
+        },
+        {
+          "mode": "space",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            291,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.3,
+          "n": 2,
+          "task": [
+            37,
+            37
+          ],
+          "heapMiB": 3.56,
+          "nodes": 881,
+          "listeners": 182
+        }
+      ]
+    },
+    {
+      "parameters": "scenes",
+      "measurements": [
+        {
+          "mode": "eco",
+          "run": 1,
+          "ac": null,
+          "raf": [
+            288,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            32,
+            62.4,
+            69.4
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.54,
+          "n": 2,
+          "task": [
+            46,
+            63
+          ],
+          "heapMiB": 4.14,
+          "nodes": 777,
+          "listeners": 136,
+          "input": [
+            4,
+            3.3,
+            5
+          ]
+        },
+        {
+          "mode": "command",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            288,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            73,
+            27.8,
+            29.5
+          ],
+          "longTasks": 0,
+          "renderer": "webgl",
+          "cpuSeconds": 0.98,
+          "n": 2,
+          "task": [
+            64,
+            131
+          ],
+          "heapMiB": 5.03,
+          "nodes": 778,
+          "listeners": 138,
+          "input": [
+            4,
+            3.5,
+            5.5
+          ]
+        },
+        {
+          "mode": "reading",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            288,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            31,
+            62.5,
+            69.4
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.4,
+          "n": 2,
+          "task": [
+            41,
+            61
+          ],
+          "heapMiB": 4.24,
+          "nodes": 766,
+          "listeners": 136,
+          "input": [
+            4,
+            2.1,
+            4.8
+          ]
+        },
+        {
+          "mode": "space",
+          "run": 1,
+          "ac": true,
+          "raf": [
+            289,
+            6.9,
+            7.2
+          ],
+          "draw": [
+            0,
+            null,
+            null
+          ],
+          "longTasks": 0,
+          "renderer": "canvas",
+          "cpuSeconds": 0.31,
+          "n": 2,
+          "task": [
+            38,
+            42
+          ],
+          "heapMiB": 3.57,
+          "nodes": 885,
+          "listeners": 187
+        }
+      ]
+    }
+  ],
+  "release": "HOLD"
+}

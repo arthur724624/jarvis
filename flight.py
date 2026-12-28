@@ -13,6 +13,9 @@ def setup(db):
     db.execute('''CREATE TABLE IF NOT EXISTS flights(
         id TEXT PRIMARY KEY, created INTEGER NOT NULL, payload TEXT NOT NULL,
         revision INTEGER NOT NULL DEFAULT 0)''')
+    # Retire the opaque operation ID in the same transaction as undo/forget.
+    # No titles, documents, task contents or authorization tokens are retained.
+    db.execute('CREATE TABLE IF NOT EXISTS retired_flights_v1(id TEXT PRIMARY KEY) WITHOUT ROWID')
 
 
 def clean(value,maximum):
@@ -86,7 +89,7 @@ def source_excerpt(db,sid,version=None):
     return dict(source=sid,version=row['digest'],title=row['title'],total=row['pieces'],quotes=excerpts)
 
 
-def design(goal,review=None,mode='auto',evidence=None):
+def design(goal,review=None,mode='auto',evidence=None,*,correction=False):
     """Strictly bounded structured generation. Review is a separate, non-executing pass."""
     goal=clean(goal,160)
     if review is None:
@@ -143,6 +146,10 @@ def design(goal,review=None,mode='auto',evidence=None):
             for field in prose:
                 field['pattern']=r'^[^%％:：\r\n]+$'
             prompt+='\n分值照抄原单位。不要写百分号、比例符号或冒号，用短句表达。'
+    if evidence:
+        prompt+='\n只逐字采用评分表明确列出的核对项，禁止扩展引用格式或补充任何未列明的字段。'
+        if correction:
+            prompt+='\n上一轮额外增加了评分表以外的字段。请删去任何额外字段，只核对原句是否已覆盖。'
     local_ai.start()
     model,reason=route(mode)
     if mode!='auto' and model!={'fast':local_ai.MODEL,'deep':local_ai.DEEP_MODEL,'expert':local_ai.EXPERT_MODEL}[mode]:
@@ -171,6 +178,10 @@ def design(goal,review=None,mode='auto',evidence=None):
         data=json.loads(''.join(chunks))
         meta=dict(model=model,reason=reason,firstMs=first,elapsedMs=round((time.monotonic()-start)*1000))
         if evidence:
+            prose=re.sub(r'"\w+"\s*:', '', json.dumps(data,ensure_ascii=False))
+            for field in ('作者','标题','author','title'):
+                if field not in str(evidence['quotes']).lower() and field in prose.lower():
+                    raise ValueError('unsupported field')
             def ratios(value):
                 text=json.dumps(value,ensure_ascii=False).replace('：',':').replace('％','%')
                 return {re.sub(r'\s+','',token) for token in re.findall(
@@ -205,6 +216,11 @@ def design(goal,review=None,mode='auto',evidence=None):
     except (pulse.Cancelled,pulse.ResourceLimit,local_ai.AccessDenied):
         raise
     except (KeyError,ValueError,OSError,TypeError) as exc:
+        if str(exc)=='unsupported field':
+            if not correction:
+                pulse.check()
+                return design(goal,review,mode,evidence,correction=True)
+            raise ValueError('评分表未要求对应字段，无法当作必填。已保留草稿，请核对原文。') from exc
         if str(exc)=='unsupported ratio':
             raise ValueError('模型添加了原文没有的数值比例。原草稿已保留，请核对评分单位后手动修改。') from exc
         raise ValueError('本机模型未返回合格方案。原草稿已保留，可手动编辑或重试。') from exc
@@ -292,6 +308,7 @@ def changed(f):
 
 def save(db,f):
     data={k:f[k] for k in ('plan','layout','ids','original','clock','spent','notes')}
+    if 'studio' in f:data['studio']=f['studio']
     db.execute('UPDATE flights SET revision=revision+1,payload=? WHERE id=?',(json.dumps(data,ensure_ascii=False),f['id']))
 
 
@@ -323,7 +340,7 @@ def brief(connect):
     return ready or '没有可开始的步骤，请在任务指挥舱核对计划。'
 
 
-def handle(connect,d):
+def handle(connect,d,*,studio=None):
     op=d.get('op')
     if op=='source':
         with closing(connect()) as db:
@@ -351,15 +368,24 @@ def handle(connect,d):
         if d.get('confirmed') is not True:
             raise ValueError('请先确认本次改动。')
         key=clean(d.get('id'),32)
-        if not re.fullmatch('[a-f0-9]{32}',key):
+        if not re.fullmatch('[a-f0-9s][a-f0-9]{31}',key):
             raise ValueError('计划编号无效。')
         row=db.execute('SELECT * FROM flights WHERE id=?',(key,)).fetchone()
         if op=='publish':
+            if key.startswith('s') != bool(studio):
+                raise ValueError('请从原始草稿核对来源并确认。')
+            if db.execute('SELECT 1 FROM retired_flights_v1 WHERE id=?',(key,)).fetchone():
+                raise ValueError('原计划已撤销或移除，旧确认已失效。')
             plan=config(d.get('plan'))
             if row:
                 if json.loads(row['payload'])['plan']!=plan:
                     raise ValueError('同一份草稿已经发布，请刷新。')
                 return dict(id=key)
+            if studio:
+                for ref in studio['refs']:
+                    source_excerpt(db,ref['source'],ref['version'])
+                if time.monotonic()>=studio['expires']:
+                    raise ValueError('彩排授权已过期。')
             if 'source' in d:
                 source_excerpt(db,d['source'],d.get('version') or '')
             if db.execute('SELECT count(*) FROM flights').fetchone()[0]>=60:
@@ -377,6 +403,8 @@ def handle(connect,d):
                 records[i]=dict(id=cur.lastrowid,**record)
             data=dict(plan=plan,layout=layout,ids=[r['id'] for r in records],original=records,
                       clock=None,spent=[0]*len(records))
+            if studio:
+                data['studio']={k:studio[k] for k in ('project','revision','refs')}
             db.execute('INSERT INTO flights(id,created,payload) VALUES(?,?,?)',(key,now,json.dumps(data,ensure_ascii=False)))
             return dict(id=key)
         if not row:
@@ -389,6 +417,7 @@ def handle(connect,d):
                 if changed(f) or any(f['spent']) or f['clock'] or any(f['notes']):
                     raise ValueError('已有执行记录或待办发生变化，不能整批撤销。可单独编辑待办。')
                 db.executemany("DELETE FROM entries WHERE kind='task' AND id=?",[(i,) for i in f['ids']])
+            db.execute('INSERT INTO retired_flights_v1 VALUES(?)',(key,))
             db.execute('DELETE FROM flights WHERE id=?',(key,))
             return {}
         if op=='pause':

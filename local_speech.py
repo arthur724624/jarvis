@@ -25,3 +25,10 @@ def transcribe(model,audio,partial=False,language=None):
         hotwords=None if partial else 'UTAR, WBLE, Kampar, assignment, VS Code',
         condition_on_previous_text=False,vad_filter=not partial,vad_parameters={'min_silence_duration_ms':550})
     return ''.join(s.text for s in segments if s.no_speech_prob<.65).strip()
+
+
+def spoken_text(text):
+    import re
+    if re.search(r'密码|验证码|密钥|令牌|口令|password|passcode|api[_ -]?key|bearer\s|token\s*[:=]|sk-[a-z0-9]{12}',text,re.I):
+        return ''
+    return re.sub(r'\x60{3}[\s\S]*?(?:\x60{3}|$)|\x60[^\x60]*\x60|https?://\S+','',text)

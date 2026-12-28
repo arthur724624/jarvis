@@ -71,6 +71,8 @@ def slot(model,voice=False,*,lane=None,timeout=120):
     start=time.monotonic()
     ticket=(lane,start,voice,object())
     with gate:
+        if len(waiting)>=24:
+            raise ResourceLimit('等待推理的任务已满，请稍后重试。')
         waiting.append(ticket)
         try:
             while True:
@@ -146,7 +148,7 @@ def track(body,source,voice=False):
         first=None
         for part in source(body):
             check()
-            if part.get('text') and first is None:
+            if part.get('text','').strip() and first is None:
                 first=round((time.monotonic()-start)*1000)
             if part.get('done'):
                 row=dict(model=body['model'],voice=voice,queue=delay+_active.get()['extra'],first=first,

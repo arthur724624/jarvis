@@ -5,6 +5,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
   let current=null;
   function disconnect(){
     const s=current;if(!s)return;
+    if(s.lease)api('portable',{op:'unpair',lease:s.lease}).catch(()=>{});
     current=null;clearTimeout(s.limit);clearInterval(s.timer);s.aborter.abort();s.peer.close();
     s.box.replaceChildren();
     badge.hidden=true;
@@ -23,7 +24,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
       const c=node('input'),label=node('label','','inline');c.type='checkbox';label.append(c,r.title);
       choices.push([r.id,c]);list.append(label);
     }
-    box.append(node('small','手机和电脑需能在同一网络直接通信。将配对页传到自己的手机，再将回执传回电脑。仅发送所选待办和聊天回复。每次改动需在电脑确认，不允许远程操作软件。配对信息包含临时连接地址，请勿公开。'),list);
+    box.append(node('small','手机和电脑需能在同一网络直接通信。将配对页传到自己的手机，再将回执传回电脑。仅发送所选待办标题、到期时间、完成状态、版本、进度和本轮聊天回复。记忆、附件与原始资料仅在电脑上。每次改动需在电脑确认，不允许远程操作软件。配对信息包含临时连接地址，请勿公开。'),list);
     const follow=node('input'),option=node('label','','inline');
     follow.type='checkbox';option.append(follow,'同步双助理工作状态（仅角色、状态、步数，不含任务文字）');
     box.append(option);
@@ -56,7 +57,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
       if(!approved||loading||!valid())return;
       loading=true;
       try{
-        const {items}=await api('portable',{op:'snapshot',ids,progress:true},s.aborter.signal);
+        const {items}=await api('portable',{op:'live-snapshot',lease:s.lease},s.aborter.signal);
         if(!valid())return;
         info.textContent='已授权 '+items.length+' 项待办及进度 · '+new Date(s.expires).toLocaleTimeString()+' 到期 · 最近同步 '+new Date().toLocaleTimeString();
         rows=items;
@@ -118,7 +119,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
         if(row&&keys.every(k=>item[k]===row[k]))return finish('保留电脑版本，未写入。');
         pending.inert=true;
         try{
-          const result=await api('portable',{op:'merge',confirmed:true,changes:[item]},s.aborter.signal);
+          const result=await api('portable',{op:'live-merge',lease:s.lease,confirmed:true,changes:[item]},s.aborter.signal);
           if(!valid())return;
           ids.push(...result.created);finish('电脑已确认。');await sync();await refresh();
         }catch(e){if(valid()&&review)finish('未确认写入结果，请在电脑核对，勿重复提交。');throw e}finally{pending.inert=false}
@@ -135,7 +136,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
       if(d?.type!=='question'||working||typeof d.text!=='string'||d.text.length>600)return;
       working=true;
       const role=d.role==='friday'?'friday':'jarvis';
-      try{const r=await api('portable',{op:'question',text:d.text,role},s.aborter.signal);send({type:'reply',text:r.text,role})}
+      try{const r=await api('portable',{op:'question',lease:s.lease,text:d.text,role},s.aborter.signal);send({type:'reply',text:r.text,role})}
       catch{send({type:'reply',text:'本机模型暂不可用。'})}finally{working=false}
     };
     channel.onclose=()=>{if(valid())disconnect()};
@@ -144,7 +145,13 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
       if(!valid())return;
       status.textContent='请在手机核对编号 '+answerCode+'，一致后再允许连接。'+(follow?'将共享工作状态。':'');
       panel.replaceChildren(button('编号一致，允许连接',async()=>{
-        if(!valid()||approved)return;
+        if(!valid()||approved||s.pairing)return;
+        s.pairing=true;
+        try{
+          const result=await api('portable',{op:'pair',confirmed:true,ids,follow},s.aborter.signal);
+          if(!valid()){api('portable',{op:'unpair',lease:result.lease}).catch(()=>{});return}
+          s.lease=result.lease;
+        }finally{s.pairing=false}
         approved=true;setLimit(3600000);label('手机已连接');
         status.textContent='连接有效期 1 小时。关闭面板仍保持连接，休眠或关闭控制台会断开。'+(follow?'工作状态已共享。':'');
         panel.replaceChildren(node('small','已配对设备 1 · 手机 '+answerCode+' · 聊天仅使用本机 2B。失联后须重新配对。'));

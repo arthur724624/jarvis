@@ -109,6 +109,24 @@ try{
      if(background&&await p.evaluate(()=>document.hidden)!==(mode==='minimized'))throw Error('Unexpected visibility during measurement');
      if(mode==='minimized'&&stats.draw[0])throw Error('Core drew while hidden');
      if(mode==='restored'&&!stats.draw[0])throw Error('Core did not resume');
+     // Measure keyboard event to next frame separately, after idle metrics.
+     if(!background&&!['space','minimized','sleep','audio'].includes(mode)&&await p.locator('#message').isEditable()){
+       const field=p.locator('#message');
+       await field.focus();
+       const delays=[];
+       for(let i=0;i<(smoke?4:20);i++){
+         await p.evaluate(()=>{
+           const el=document.querySelector('#message');
+           window.keyFrame=new Promise(resolve=>el.addEventListener('keydown',e=>
+             requestAnimationFrame(()=>resolve(performance.now()-e.timeStamp)),{once:true}));
+         });
+         await p.keyboard.press('a');
+         delays.push(await p.evaluate(()=>window.keyFrame));
+       }
+       await field.fill('');
+       delays.sort((a,b)=>a-b);
+       row.input=[delays.length,...[.5,.95].map(q=>+delays[Math.ceil(q*delays.length)-1].toFixed(2))];
+     }
      result.push(row);console.log(JSON.stringify(row));
      writeFileSync(join(out,process.argv.includes('--restore-only')?'restored.json':'profile.json'),JSON.stringify(result,null,2));
    }

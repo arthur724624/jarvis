@@ -44,6 +44,7 @@ def _rows(db,scope,role=None,project=None):
         return list(db.execute("""SELECT id AS item,CASE category WHEN 'procedure' THEN '操作经验'
                 WHEN 'episode' THEN '事件' WHEN 'project' THEN project ELSE '长期记忆' END AS title,
                 owner AS location,title AS body FROM entries WHERE kind='memory'
+                AND inactive=0 AND (expires=0 OR expires>CAST(strftime('%s','now') AS INTEGER))
                 AND (? IS NULL OR owner='shared' OR owner=?)
                 AND (? IS NULL OR category!='project' OR project=?) ORDER BY id DESC""",(role,role,project,project)))
     sql="""SELECT p.rowid AS item,s.title,p.location,p.body FROM passages p
@@ -72,6 +73,7 @@ def resume(connect,role,project,period,now=None):
         end=start+timedelta(days=1)
     with closing(connect()) as db:
         rows=list(db.execute("""SELECT id,title,reviewed FROM entries WHERE kind='memory'
+            AND inactive=0 AND (expires=0 OR expires>CAST(strftime('%s','now') AS INTEGER))
             AND category='project' AND project=? AND owner IN ('shared',?)
             AND reviewed>=? AND reviewed<? ORDER BY reviewed DESC,id DESC LIMIT 5""",
             (project,role,start.timestamp(),min(end.timestamp(),now.timestamp()+1))))

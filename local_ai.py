@@ -76,8 +76,11 @@ def budget(ram,loaded,vram=0):
     cpu=gpu=0
     for m in loaded:
         if m.get('name') in BUDGET:
-            size=max(0,int(m.get('size',0))//1048576)
-            gpu=min(size,max(0,int(m.get('size_vram',0))//1048576))
+            size,gpu_size=m.get('size',0),m.get('size_vram',0)
+            if type(size) is not int or type(gpu_size) is not int or not 0<=gpu_size<=size<=BUDGET[m['name']]*1048576:
+                continue
+            size//=1048576
+            gpu=gpu_size//1048576
             cpu=size-gpu
             break
     ram+=cpu

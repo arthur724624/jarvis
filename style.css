@@ -78,7 +78,7 @@ p{margin:6px 0;color:var(--muted);font-size:14px;line-height:1.7}
 .entry .overdue,.warn{color:var(--gold)}
 #tasks,#memories{max-height:32vh;overflow:auto}
 #tasks .icon{color:var(--ice)}
-dialog{color:inherit;background:#0c1d2d;border:1px solid #325468;border-radius:18px;width:min(500px,94vw);padding:0;max-height:86dvh;box-shadow:0 20px 90px #0009}
+dialog{color:inherit;background:#0c1d2d;border:1px solid #325468;border-radius:18px;width:min(500px,94vw);padding:0;max-height:min(86%,86dvh);max-width:94%;box-shadow:0 20px 90px #0009}
 dialog::backdrop{background:#010710be;backdrop-filter:blur(6px)}
 .dialogTitle{position:sticky;top:0;justify-content:space-between;background:#0c1d2d;padding:20px 24px 12px;border-bottom:1px solid var(--line);z-index:1}
 .dialogTitle h2{margin:0;font-size:19px}

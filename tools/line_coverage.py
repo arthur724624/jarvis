@@ -20,7 +20,7 @@ voice='--voice' in sys.argv
 if voice:
     modules=['voice_worker','local_speech','duplex']
 else:
-    modules.append('availability')
+    modules.extend(['availability','studio','advice'])
 paths={str(ROOT/(m+'.py')):m for m in modules}
 
 def lines(code):
@@ -63,8 +63,12 @@ def measure():
             print('Uncovered',name,','.join(map(str,sorted(source-covered[name]))))
     print('Approx. monitored lines:',count,'/',total,round(count*100/total,2),'%')
     if not voice:
-        old=count-len(covered['availability']&totals['availability'])
-        base=total-len(totals['availability'])
+        extra=('availability','studio','advice')
+        old=count-sum(len(covered[k]&totals[k]) for k in extra)
+        base=total-sum(len(totals[k]) for k in extra)
+        n=sum(len(covered[k]&totals[k]) for k in extra[1:])
+        new=sum(len(totals[k]) for k in extra[1:])
+        print('New modules:',n,'/',new,round(n*100/new,2),'%')
         print('Comparable 29 modules:',old,'/',base,round(old*100/base,2),'%')
     if not covered['voice_worker' if voice else 'server']:
         raise SystemExit('No line data for server.py')

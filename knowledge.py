@@ -44,20 +44,49 @@ def sections(raw, ext):
             yield f'第 {i} 页',page.extract_text() or ''
     elif ext in {'.docx','.pptx'}:
         with ZipFile(io.BytesIO(raw)) as doc:
+            names=doc.namelist()
+            if len(names)>3000 or len(set(names))!=len(names) or sum(i.file_size for i in doc.infolist())>64*1024**2:
+                raise ValueError('归档过大或存在重名条目，请导出纯文本。')
+            if any(n.startswith(('/','\\')) or '\\' in n or ':' in n or '..' in n.split('/') or
+                   n.lower().endswith(('vbaproject.bin','.exe')) for n in names):
+                raise ValueError('包含不安全路径或宏，未读取，请导出纯文本。')
+            def tree(name):
+                xml=doc.read(name)
+                if b'\0' in xml or b'<!DOCTYPE' in xml.upper() or b'<!ENTITY' in xml.upper():
+                    raise ValueError('不支持含自定义 XML 实体的文件。')
+                return ET.fromstring(xml)
             files=['word/document.xml'] if ext=='.docx' else sorted(
                 (n for n in doc.namelist() if re.fullmatch(r'ppt/slides/slide\d+\.xml', n)),
                 key=lambda n:int(re.search(r'\d+',n)[0]))
             if sum(doc.getinfo(n).file_size for n in files)>20000000 or len(files)>300:
                 raise ValueError('Office 文档解压后过大。')
-            for path in files:
-                xml=doc.read(path)
-                if b'<!DOCTYPE' in xml.upper() or b'<!ENTITY' in xml.upper():
-                    raise ValueError('不支持含自定义 XML 实体的文件。')
-                root=ET.fromstring(xml)
+            if ext=='.pptx' and 'ppt/presentation.xml' in names and 'ppt/_rels/presentation.xml.rels' in names:
+                links={r.get('Id'):'ppt/'+r.get('Target','') for r in tree('ppt/_rels/presentation.xml.rels')
+                       if r.get('TargetMode')!='External'}
+                order=[links.get(i.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'))
+                       for i in tree('ppt/presentation.xml').iter() if i.tag.endswith('}sldId')]
+                if not order or len(order)>300 or any(path not in files for path in order) or len(set(order))!=len(order):
+                    raise ValueError('幻灯片页序或页面缺失，未导入。请另存为 PDF 或文本。')
+                files=order
+            for index,path in enumerate(files,1):
+                root=tree(path)
                 paragraphs=[''.join(t.text or '' for t in p.iter() if t.tag.endswith('}t'))
                             for p in root.iter() if p.tag.endswith('}p')]
-                place='正文' if ext=='.docx' else '幻灯片 '+re.search(r'\d+',path)[0]
-                yield place,'\n'.join(paragraphs)
+                place='正文' if ext=='.docx' else '幻灯片 '+str(index)
+                content='\n'.join(paragraphs)
+                if ext=='.pptx':
+                    if not content.strip():content='〔无可提取文字，图像未解读〕'
+                    rels='ppt/slides/_rels/'+Path(path).name+'.rels'
+                    if rels in names:
+                        for rel in tree(rels):
+                            target=rel.get('Target','')
+                            if rel.get('TargetMode')=='External' or not re.fullmatch(r'\.\./notesSlides/notesSlide\d+\.xml',target):
+                                continue
+                            note='ppt/'+target[3:]
+                            if note in names:
+                                content+=' | 备注 '+' '.join(t.text or '' for t in tree(note).iter() if t.tag.endswith('}t'))
+                            break
+                yield place,content
     elif ext in {'.txt','.md','.csv','.json','.py','.js','.css','.html','.log'}:
         yield '正文',raw.decode('utf-8-sig')
     else:
@@ -123,7 +152,7 @@ def manage(connect,data):
             db.execute('DELETE FROM sources WHERE id=?',(sid,))
         elif op!='list':
             raise ValueError('未知知识库操作。')
-        return [dict(r) for r in db.execute('SELECT id,title,pieces FROM sources ORDER BY id DESC')]
+        return [dict(r) for r in db.execute('SELECT id,title,pieces,digest AS version FROM sources ORDER BY id DESC')]
 
 
 def retrieve(connect,question,source=None):

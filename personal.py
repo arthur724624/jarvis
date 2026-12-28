@@ -45,13 +45,64 @@ def setup(db):
     db.execute('CREATE TABLE IF NOT EXISTS synced_changes (change_id TEXT PRIMARY KEY)')
 
 
-def merge(connect,data):
+class LivePair:
+    """One console-approved WebRTC connection. Never send the lease to the phone."""
+    def __init__(self):
+        self.lock=threading.RLock()
+        self.token=None
+        self.until=self.idle=0
+        self.ids=set()
+
+    def check(self,token):
+        with self.lock:
+            if not self.token or self.token!=token or time.monotonic()>=min(self.until,self.idle):
+                raise ValueError('手机配对已撤销或过期，请重新核对编号。')
+
+    def handle(self,connect,d):
+        op=d.get('op')
+        with self.lock:
+            now=time.monotonic()
+            if op=='pair':
+                if d.get('confirmed') is not True:raise ValueError('请在电脑核对配对编号。')
+                items=snapshot(connect,d.get('ids'),True)
+                if len(items)!=len(d['ids']):raise ValueError('所选待办已变化，请重选。')
+                self.ids=set(d['ids'])
+                self.token=secrets.token_hex(24)
+                self.until,self.idle=now+3600,now+25
+                self.follow=d.get('follow') is True
+                return dict(lease=self.token)
+            self.check(d.get('lease'))
+            if op=='unpair':
+                self.token=None
+                self.ids.clear()
+                return {}
+            if op=='live-snapshot':
+                items=snapshot(connect,list(self.ids),True)
+                self.idle=now+25
+                return dict(items=items,follow=self.follow)
+            if op=='live-merge':
+                changes=d.get('changes')
+                if not isinstance(changes,list) or len(changes)!=1 or not isinstance(changes[0],dict):
+                    raise ValueError('请逐条确认手机修改。')
+                target=changes[0].get('id')
+                if target is None:
+                    if len(self.ids)>=40:raise ValueError('已达到本次共享上限。')
+                elif type(target) is not int or target not in self.ids:
+                    raise ValueError('未授权的手机待办。')
+                result=merge(connect,d,verify=lambda:self.check(d['lease']))
+                self.ids.update(result['created'])
+                return result
+            raise ValueError('未知手机会话操作。')
+
+
+def merge(connect,data,*,verify=None):
     created=[]
     changes=data.get('changes')
     if data.get('confirmed') is not True or not isinstance(changes,list) or not 1<=len(changes)<=100:
         raise ValueError('请先预览并确认 1 至 100 条待办变更。')
     with closing(connect()) as db,db:
         db.execute('BEGIN IMMEDIATE')
+        if verify:verify()
         for item in changes:
             fields={'cid','id','title','due','done','base'}
             if not isinstance(item,dict) or set(item) not in (fields,fields|{'progress'}):
@@ -82,6 +133,7 @@ def merge(connect,data):
                            'due=?,done=?,progress=COALESCE(?,progress) WHERE id=?',(title.strip(),due,done,due,done,progress,item['id']))
             else:
                 raise ValueError('变更格式不正确。')
+        if verify:verify()
     return dict(count=len(changes),created=created)
 
 

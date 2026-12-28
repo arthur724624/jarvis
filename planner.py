@@ -273,6 +273,7 @@ def _clock_time(match,now):
 
 
 def _duration(s):
+    s=re.sub(r'(?<=小时)('+NUM+r')分$',r'\1分钟',s)
     mixed=re.fullmatch(rf'({NUM})个?半小时',s)
     if mixed:
         return (number(mixed[1])*60+30)*60
@@ -514,3 +515,37 @@ def propose(text,allowed):
             fallback['due']=explicit_time(text,now,fallback['title'])
         return fallback
     return assemble(text,allowed,now,calls,native_calls)
+
+
+def contract(text,now):
+    """A dated interpretation. Preview only, never permission to act."""
+    decision=screen(text)
+    preview=None
+    if decision['code']=='R':
+        preview=word_reminder(text,now)
+        match=re.fullmatch(r'(?:.+?提醒我\s*|(?:please )?remind me in \d+ (?:seconds?|minutes?|hours?|days?) (?:to )?)(.{1,150})',text,re.I)
+        if not preview and match and (due:=explicit_time(text,now)):
+            preview=dict(tool='reminder',title=match[1].strip(),due=due)
+    title=(preview or {}).get('title')
+    due=(preview or {}).get('due')
+    correction=re.search(r'改成|改为|instead|actually|tukar',text,re.I)
+    decision['contract']=dict(action=decision['kinds'],object=title,due=due,timezone=now.strftime('%z'),
+        negated=bool(DENIED.search(text)),correction=bool(correction),
+        ambiguous=decision['code']=='Q' or bool(correction) or decision['code']=='R' and not due,
+        evidence=text[:220])
+    if correction and (change:=re.fullmatch(rf'不是({NUM}点(?:半)?)[，, ]*改成({NUM}点(?:半)?)',text)):
+        decision['contract']['replacement']=change[2]
+    if title and due:
+        preview['proof']=dict(text=text,base=int(now.timestamp()))
+        decision['preview']=preview
+    return decision
+
+
+def verify(proof,item,now):
+    if not isinstance(proof,dict) or type(proof.get('base')) is not int or not isinstance(proof.get('text'),str) or len(proof['text'])>220:
+        raise ValueError('请重新预览提醒。')
+    if not 0<=now.timestamp()-proof['base']<300:
+        raise ValueError('预览已过期，请重新核对。')
+    result=contract(proof['text'],datetime.fromtimestamp(proof['base'],now.tzinfo)).get('preview')
+    if not result or any(item.get(k)!=result[k] for k in ('title','due')):
+        raise ValueError('时间或对象与预览不同，请重新核对。')

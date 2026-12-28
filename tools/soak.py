@@ -115,6 +115,8 @@ def run(args):
                     print(json.dumps(row),file=log,flush=True)
                     if milestones or not args.hours or stats['checks']%120==1:
                         print(row,flush=True)
+                    if mem is not None and mem>1024 or handles is not None and handles>5000:
+                        raise SystemExit('Resource ceiling exceeded, inspect before restarting')
                     if not ok or stats['duplicates']:
                         raise SystemExit('Soak stopped on failed check')
                     if stats['active']<limit:

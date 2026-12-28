@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="genesis-build" content="GENESIS R24.1">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>J.A.R.V.I.S. · 个人控制台</title>
 <link rel="icon" href="data:,">
@@ -9,6 +10,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="flight.css">
 <link rel="stylesheet" href="space.css">
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
 <div id="launchHelp"><h1>启动 J.A.R.V.I.S.</h1><p>请双击同一文件夹里的 <b>Start-Jarvis.cmd</b>。本地服务启动后会自动打开控制台。</p><p>如果服务已经启动，请访问 <a href="http://127.0.0.1:8765/">本机控制台</a>。</p></div>
@@ -89,7 +91,7 @@
       <div id="listenInfo" hidden><meter id="micLevel" min="0" max="1" value="0" aria-label="语音输入电平"></meter><span id="listenState" role="status"></span></div>
       <div id="attachment" hidden><img id="preview" alt="将要发送的画面"><span id="filename"></span><button id="analyzeFrame" hidden>本机视觉分析</button><button id="detach" data-icon="close" aria-label="移除附件"></button></div>
       <form id="chat">
-        <button type="button" id="once" title="单次说话，不需要唤醒词" aria-label="单次说话">单次</button>
+        <button type="button" id="once" title="单次说话，不需要唤醒词。本机 Whisper 可按住 Ctrl + 空格" aria-label="单次说话">单次</button>
         <button type="button" id="mic" data-icon="mic" aria-label="语音控制" title="语音控制"></button>
         <textarea rows="1" id="message" aria-label="指令" maxlength="4000" autocomplete="off" placeholder="问问 JARVIS，或输入指令…"></textarea>
         <button type="button" id="stop" data-icon="stop" title="停止回复 (Esc)" aria-label="停止回复" hidden></button>

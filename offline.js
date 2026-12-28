@@ -38,7 +38,7 @@ export function segmenter(mode,emit,begin,tooLong){
 
 export function offline({$,api,hud,prefs,ready,result,fail,status,idle,heard,measure}){
   const controller=new AbortController(),signal=controller.signal;
-  let tap,busy=0,loading,sequence=0,delivered=0;
+  let feed,tap,busy=0,loading,sequence=0,delivered=0;
   function abort(){
     controller.abort();tap?.disconnect();tap?.port.close();hud.endWave();
   }
@@ -80,7 +80,7 @@ export function offline({$,api,hud,prefs,ready,result,fail,status,idle,heard,mea
       await audio.context.audioWorklet.addModule('/capture.js');
       if(signal.aborted)return;
       tap=new AudioWorkletNode(audio.context,'mono-speech');
-      const feed=segmenter(prefs.sensitivity||'sensitive',decode,()=>{sequence++;heard();status('正在听 · 本机')},
+      feed=segmenter(prefs.sensitivity||'sensitive',decode,()=>{sequence++;heard();status('正在听 · 本机')},
         ()=>status('单句超过 19 秒，已丢弃，请分段说。'));
       tap.port.onmessage=e=>{if(!signal.aborted)feed(e.data)};
       loading=api('speech',{op:'warm'},signal);
@@ -92,5 +92,12 @@ export function offline({$,api,hud,prefs,ready,result,fail,status,idle,heard,mea
       if(!busy)status(idle());
     }catch(e){if(!signal.aborted)fail(e.name==='NotAllowedError'?'未授权麦克风。':e.message)}
   }
-  return {init,abort};
+  function finish(){
+    if(!feed||signal.aborted)return false;
+    tap.port.onmessage=null;
+    tap.disconnect();hud.endWave();
+    for(let i=0;i<20;i++)feed(new Int16Array(640));
+    return busy>0;
+  }
+  return {init,abort,finish};
 }

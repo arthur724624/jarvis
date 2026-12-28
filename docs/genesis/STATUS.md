@@ -1,5 +1,29 @@
 # Genesis 本机进度
 
+## GENESIS R24.1 · 2026-12-28
+
+**本机试用，暂缓发布。** 先读[本轮验收与接续](ROUND15-24-ACCEPTANCE.md)、[分项状态](ROUND15-24-PROGRESS.md)和[HUD 实测](HUD24.md)。恢复旧服务前先核对任务，切勿重发未知操作。以下 9–14 及更早测试数字均为历史基线。
+
+- [R24 整体验收与回退](ROUND24.md) · FAIL · 固定模块行覆盖低于 90%
+
+- [R23 Windows 与手机接续](ROUND23.md) · PARTIAL · 详见[本轮记录](ROUND15-24-PROGRESS.md)
+
+- [R22 独立依据与草稿复核](ROUND22.md) · FAIL · 详见[本轮记录](ROUND15-24-PROGRESS.md)
+
+- [R21 汇报空间与离线手势](ROUND21.md) · PARTIAL · 详见[本轮记录](ROUND15-24-PROGRESS.md)
+
+- [R20 可关闭的建议收件箱](ROUND20.md) · PARTIAL · 详见[本轮记录](ROUND15-24-PROGRESS.md)
+
+- [R19 单帧区域与文档视觉](ROUND19.md) · PARTIAL · 详见[本轮记录](ROUND15-24-PROGRESS.md)
+
+- [R18 汇报草稿与可核实发布](ROUND18.md) · PARTIAL · 详见[本轮记录](ROUND15-24-PROGRESS.md)
+
+- [R17 记忆检索与失效](ROUND17.md) · PARTIAL · 详见[本轮记录](ROUND15-24-PROGRESS.md)
+
+- [R16 语音所有权与打断](ROUND16.md) · PARTIAL · 详见[本轮记录](ROUND15-24-PROGRESS.md)
+
+- [R15 推理、时间与资源](ROUND15.md) · FAIL · 详见[本轮记录](ROUND15-24-PROGRESS.md)
+
 ## Round 9–14 · 2026-12-28
 
 本机已按顺序完成六轮可独立验证的升级。**六轮均为 PARTIAL，暂缓发布。** 工作树基于 42b3a62，未提交、未推送。入口与复测见 [最新验收报告](RELEASE.md)、[分项进度](ROUND9-14-PROGRESS.md)、[HUD 指标](HUD14.md)。以下 Round 1–8 说明均为历史。

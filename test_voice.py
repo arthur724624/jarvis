@@ -29,11 +29,19 @@ class VoiceTest(unittest.TestCase):
         import duplex
         with patch.object(duplex.threading,'Thread'):
             player=duplex.Player()
+        import time
+        samples=[]
+        player.speak('验证码 123456')
+        self.assertTrue(player.events.empty())
         for _ in range(30):
             player.speak('please stop.')
+            start=time.monotonic_ns()
             player.clear()
+            samples.append((time.monotonic_ns()-start)/1e6)
             self.assertTrue(player.events.empty())
             self.assertFalse(player.busy())
+        print('queue clear n=30 p50/p95 ms',sorted(samples)[14],sorted(samples)[28])
+        self.assertLessEqual(sorted(samples)[28],150)
         player.speak('https://example.org/abc')
         self.assertTrue(player.events.empty())
 

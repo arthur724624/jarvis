@@ -94,3 +94,12 @@ export function performanceReport(stats,samples){
   const {facts,advice}=performanceDetails(stats,samples);
   return facts+'\n'+advice;
 }
+
+export function safeSpeech(text){
+  if(/密码|验证码|密钥|令牌|口令|password|passcode|api[_ -]?key|bearer\s|token\s*[:=]|sk-[a-z0-9]{12}/i.test(text))return '';
+  return text.replace(/\x60{3}[\s\S]*?(?:\x60{3}|$)|\x60[^\x60]*\x60/g,'').replace(/https?:\/\/\S+/g,'').replace(/[*#_~·]/g,'').slice(0,420);
+}
+
+export function interruption(text){
+  return text.trim().match(/^(?:停(?:一下|止)?|stop|berhenti)[，,。.!！\s]+(.+)$/i)?.[1]?.trim()||'';
+}

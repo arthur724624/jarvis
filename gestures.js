@@ -2,21 +2,22 @@
 (async()=>{
   let point=null;
   const send=(label,op='',x=0,y=0,ready=false)=>parent.postMessage({label,op,x,y,ready,point},'*');
-  const cdn='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const cdn=new URL('./gesture-assets',location.href).href;
+  let previous=null,held=false;
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const analyze=h=>{
     const size=distance(h[0],h[9])||.001;
     const fist=[8,12,16,20].every(i=>distance(h[i],h[0])/size<1.25);
-    const pinch=!fist&&distance(h[4],h[8])/size<.4;
+    const pinch=!fist&&distance(h[4],h[8])/size<(held?.47:.35);
     const palm=!pinch&&[8,12,16,20].every(i=>distance(h[i],h[0])/size>1.52);
-    return {pinch,fist,palm,x:1-h[8].x,y:h[8].y};
+    return {pinch,fist,palm,x:1-h[8].x,y:h[8].y,size};
   };
   try{
     const {FilesetResolver,HandLandmarker}=await import(cdn+'/vision_bundle.mjs');
     const vision=await FilesetResolver.forVisionTasks(cdn+'/wasm');
     const detector=await HandLandmarker.createFromOptions(vision,{
-      baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},
-      runningMode:'VIDEO',numHands:2
+      baseOptions:{modelAssetPath:cdn+'/hand_landmarker.task'},
+      runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.6,minHandPresenceConfidence:.6,minTrackingConfidence:.6
     });
     let start=0,grab=null,zoom=0;
     window.onmessage=e=>{
@@ -24,7 +25,17 @@
       point=null;
       try{
         const now=performance.now(),result=detector.detectForVideo(e.data,now),hands=result.landmarks.map(analyze);
-        if(hands.length===1)point={...hands[0],score:result.handedness?.[0]?.[0]?.score||0};
+        if(hands.length===1){
+          const p=hands[0],h=result.landmarks[0];
+          p.side=result.handedness?.[0]?.[0]?.categoryName;
+          const stable=previous&&previous.side===p.side&&distance(previous,p)<.28&&Math.abs(previous.size-p.size)<.1;
+          const valid=p.size>.055&&p.size<.65&&h.length===21&&h.every(k=>k.x>=0&&k.x<=1&&k.y>=0&&k.y<=1);
+          if(valid&&stable){
+            point={...p,x:p.x*.65+previous.x*.35,y:p.y*.65+previous.y*.35,
+              tracked:true};
+          }
+          previous=valid?p:null;held=!!point?.pinch;
+        }else{previous=null;held=false}
         const fingers=hands.filter(h=>h.pinch);
         if(fingers.length!==1)grab=null;
         if(fingers.length!==2)zoom=0;
@@ -40,7 +51,7 @@
           if(now-start>850){send('换模型','next');start=Infinity}
           else send('握拳');
         }else send(hands.length?'已检测到手':'手势就绪');
-      }catch{send('手势检测失败')}
+      }catch{previous=grab=null;held=false;zoom=start=0;send('手势检测失败')}
       finally{e.data.close()}
     };
     send('手势就绪','',0,0,true);

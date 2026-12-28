@@ -1,0 +1,104 @@
+import {chromium} from './project/node_modules/playwright-core/index.mjs';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const url=process.argv[2];
+assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/$/);
+const browser=await chromium.launch({channel:'chrome',headless:true});
+try{
+ const p=await browser.newPage({timezoneId:'Asia/Kuala_Lumpur',viewport:{width:1366,height:768}});
+ const errors=[],external=[],writes=[];
+ p.on('pageerror',e=>console.error('page',e.message));
+ p.on('pageerror',e=>errors.push(e.message));
+ p.setDefaultTimeout(7000);
+ p.on('dialog',d=>d.accept());
+ await p.route('**/*',r=>{
+   const q=r.request();
+   if(!q.url().startsWith(url)){external.push(new URL(q.url()).hostname);return r.abort()}
+   if(q.url().endsWith('/studio')&&q.postDataJSON().op==='model')return r.abort('connectionfailed');
+   if(q.url().endsWith('/entries')&&q.postDataJSON()?.op)writes.push(q.postDataJSON().op);
+   return r.continue();
+ });
+ await p.clock.setFixedTime(new Date('2026-12-28T20:00:00+08:00'));
+ await p.addInitScript(()=>localStorage.setItem('jarvis.preferences',JSON.stringify({sound:false})));
+ await p.coverage.startJSCoverage({resetOnNavigation:false});
+ await p.goto(url+'#command');
+ await p.waitForFunction(()=>!!document.querySelector('#displayMode').onchange);
+ const btn=name=>p.getByRole('button',{name,exact:true}).first();
+ async function ask(s){await p.fill('#message',s);await p.press('#message','Enter')}
+ await ask('电脑为什么这么慢？');
+ await p.locator('#response').getByText(/没有结束任何进程/).waitFor();
+ await btn('查看计时').click();
+ await p.getByText('页面 GENESIS R24.1 · 服务 GENESIS R24.1',{exact:true}).waitFor();
+ await p.getByText(/网页权限 · 麦克风/).waitFor();
+ await p.click('#close');
+ await p.click('#library');
+ for(const [name,data] of [['slides.pptx',await readFile('slides.pptx')],['rubric.txt','旧版本 50'],
+    ['rubric.txt','问题定义 20 证据 30 方案 30 表达 20 图表需标来源和页码']]){
+   const done=p.waitForResponse(r=>r.url().endsWith('/library')&&r.request().postDataJSON().op==='add');
+   await p.locator('#sourceInput').setInputFiles({name,mimeType:'application/octet-stream',buffer:Buffer.from(data)});
+   assert.equal((await done).status(),200);
+   await p.locator('text=已导入，请选择要引用的资料。').waitFor();
+ }
+ await p.click('#close');
+ await ask('Jarvis，明天下午两点有 presentation，帮我检查 slides，准备 5 分钟英文稿，再叫 Friday 看看哪里会扣分。先别动我的日历。');
+ const field=name=>p.locator('#courseCard [name='+name+']');
+ await field('project').fill('UTAR A');
+ assert.equal(await field('due').inputValue(),'2026-12-29T14:00');
+ await field('source0').selectOption('1');await field('source1').selectOption('3');
+ await btn('检查所选版本').click();
+ await btn('另存为 Markdown').waitFor();
+ const content=await p.textContent('#courseCard');
+ assert.match(content,/图表来源待补/);assert.match(content,/无可提取文字/);assert.doesNotMatch(content,/把文件发给同学/);
+ await btn('本机双助理写稿与复核').click();
+ await p.locator('#courseCard').getByText(/原稿保留/).waitFor();
+ const save=p.waitForEvent('download');
+ await btn('另存为 Markdown').click();
+ const file=await readFile(await (await save).path(),'utf8');
+ assert.match(file,/We study waiting times/);
+ await p.click('#close');
+ await p.click('#spaceOpen');await btn('汇报并排').click();
+ await p.locator('.spaceBoard').getByText(/We study waiting times/).first().waitFor();
+ await btn('返回对话').click();
+ await ask('改成三点，讲稿缩到四分钟');
+ assert.equal(await field('due').inputValue(),'2026-12-29T15:00');
+ assert.equal(await field('minutes').inputValue(),'4');
+ assert.match(await p.textContent('#courseCard'),/已过期/);
+ await btn('检查所选版本').press('Enter');
+ await p.locator('#courseCard h3').filter({hasText:/v2/}).waitFor();
+ await btn('只发布彩排待办').click();
+ await p.locator('#courseCard').getByText(/已读回/).waitFor();
+ await btn('核对回执').click();
+ for(const scale of [1.25,1.5]){
+   await p.setViewportSize({width:1920,height:1080});
+   await p.emulateMedia({reducedMotion:'reduce'});
+   await p.evaluate(n=>document.documentElement.style.zoom=n,scale);
+   const closeRect=await p.locator('#close').boundingBox();
+   console.log('close geometry',scale,closeRect);
+   assert(closeRect.y>=0&&closeRect.y+closeRect.height<=1080&&closeRect.x+closeRect.width<=1920);
+   assert(await p.locator('#courseCard').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ }
+ await p.click('#close');
+ await p.evaluate(()=>document.documentElement.style.zoom='');
+ await ask('这个周末别提醒这门课');
+ await btn('这个周末静默彩排建议 · UTAR A').click();
+ await btn('开启前台提示（不显示正文）').click();
+ await btn('关闭前台提示').waitFor();
+ await btn('恢复全部建议').click();
+ await btn('开启前台提示（不显示正文）').waitFor();
+ const coverage=(await p.coverage.stopJSCoverage()).filter(x=>x.url.startsWith(url)&&x.url.endsWith('.js'));
+ for(const match of [()=>true,x=>x.url.endsWith('/studio.js')]){
+   const group=coverage.filter(match);
+   let total=0,used=0;
+   for(const script of group){
+     assert.equal(typeof script.source,'string');
+     const mask=new Uint8Array(script.source.length);
+     const length=r=>r.endOffset-r.startOffset;
+     for(const r of script.functions.flatMap(fn=>fn.ranges).sort((a,b)=>length(b)-length(a)))
+       mask.fill(r.count>0?1:0,r.startOffset,r.endOffset);
+     total+=mask.length;used+=mask.reduce((a,b)=>a+b,0);
+   }
+   assert(used>0&&used<=total);console.log('V8 covered character ranges',group.length,used,total);
+ }
+ assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+ console.log('Studio UI, source versions, revision, Markdown readback, receipt OK',external.length,'external requests blocked');
+}finally{await browser.close()}

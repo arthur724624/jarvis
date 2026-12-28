@@ -80,6 +80,11 @@ function localClock(s,now){
 }
 
 export function reminder(text,now=new Date()){
+  const malay=text.trim().match(/^ingatkan (?:saya|aku) dalam (satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|sepuluh) jam(?: (suku|setengah))? untuk (.+)$/i);
+  if(malay&&!/\b(?:jangan|batal|tukar)\b/i.test(text)){
+    const h='satu dua tiga empat lima enam tujuh lapan sembilan sepuluh'.split(' ').indexOf(malay[1].toLowerCase())+1;
+    return {title:malay[3],due:Math.ceil(+now/1000)+3600*h+({suku:900,setengah:1800}[malay[2]?.toLowerCase()]||0)};
+  }
   const quarter=text.trim().match(/^remind me in an hour and a quarter to (.+)$/i);
   if(quarter&&!/\b(?:cancel|instead|actually|rather)\b/i.test(text))return {title:quarter[1],due:Math.ceil(+now/1000)+4500};
   const english=text.match(/^remind me in (\d{1,4}) (seconds?|minutes?|hours?|days?) (?:to )?(.+)$/i);
@@ -93,13 +98,13 @@ export function reminder(text,now=new Date()){
     .replace(/(?:记得|请|帮我|，|,)+$/,'').replace(/([天日号]|(?:周|星期|礼拜)[一二三四五六1-7])[,，]/,'$1');
   const title=request[2].trim();
   if(!s||/不要|别(?!忘)|取消|禁止|如何|怎么|举例|解释|翻译|假如|如果/.test(s))return null;
-  const rel=s.match(/^(\d{1,4}|[零〇一二两三四五六七八九十]{1,3}|半)个?(半)?(秒钟?|分钟|小时|刻钟|天)(半|[\d零〇一二两三四五六七八九十]{1,4}分钟)?(?:之后|以后|后)$/);
+  const rel=s.match(/^(\d{1,4}|[零〇一二两三四五六七八九十]{1,3}|半)个?(半)?(秒钟?|分钟|小时|刻钟|天)(半|[\d零〇一二两三四五六七八九十]{1,4}分钟?)?(?:之后|以后|后)$/);
   if(rel){
     const n=rel[1]==='半'?0.5:timeNumber(rel[1]);
     const factor={秒:1,秒钟:1,分钟:60,刻钟:900,小时:3600,天:86400}[rel[3]];
     const extra=rel[2]||rel[4];
     if(extra&&(rel[3]!=='小时'||rel[1]==='半'||(rel[2]&&rel[4])))return {title,due:null};
-    const seconds=n*factor+(!extra?0:extra==='半'?1800:timeNumber(extra.slice(0,-2))*60);
+    const seconds=n*factor+(!extra?0:extra==='半'?1800:timeNumber(extra.replace(/分钟?$/,''))*60);
     return {title,due:seconds>0&&seconds<=366*86400?Math.ceil(+now/1000+seconds):null};
   }
   // Only convert numerals belonging to time fields. Never strip date qualifiers.

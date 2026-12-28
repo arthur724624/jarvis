@@ -1,0 +1,8 @@
+.course{display:grid;gap:12px;min-width:0}
+.courseFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px}
+.courseFields label{display:grid;gap:5px;min-width:0}
+.courseFields :is(input,select){width:100%;min-width:0}
+.course details{padding:12px 0;border-top:1px solid #869aa344}
+.course summary{color:var(--ice);cursor:pointer}
+.course p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+.course .row{flex-wrap:wrap}
