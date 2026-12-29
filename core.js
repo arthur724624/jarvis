@@ -153,7 +153,8 @@ function frame(now){
   raf=0;
   if(document.hidden||document.body.classList.contains('sleep'))return;
   if(document.getElementById('modal')?.open)return;
-  reduced=motion.matches;
+  // Reading the query right before its change event makes Chrome drop that event. The switch then shows up here only.
+  if(reduced!==motion.matches){reduced=!reduced;dirty=true}
   const started=performance.now();
   renderCore(now);
   const cost=performance.now()-started;
@@ -182,13 +183,7 @@ new MutationObserver(()=>{
   }
   invalidate();
 }).observe(document.documentElement,{attributes:true,attributeFilter:['data-assistant']});
-motion.addEventListener('change',()=>{
-  reduced=motion.matches;
-  if(!reduced||c.dataset.renderer==='webgl'){invalidate();return}
-  // Freeze an existing Canvas frame. WebGL must switch to Canvas first.
-  clearTimeout(timer);timer=0;
-  if(!dirty&&!drag){cancelAnimationFrame(raf);raf=0}
-});
+motion.addEventListener('change',()=>{reduced=motion.matches;invalidate()});
 document.addEventListener('visibilitychange',invalidate);
 new ResizeObserver(invalidate).observe(c);
 const changes=new MutationObserver(invalidate);
@@ -270,7 +265,8 @@ export function renderCore(now){
   dirty=false;
   const w=c.clientWidth,h=c.clientHeight;
   const body=document.body;
-  const pose=still||!drag?[w,h,devicePixelRatio,mode,index,zoom,pitch,body.dataset.joint,
+  // A moving frame never counts as the still one, or a later repaint would make the core jump.
+  const pose=still||!drag?[still,w,h,devicePixelRatio,mode,index,zoom,pitch,body.dataset.joint,
     body.dataset.progress,body.classList.contains('busy'),document.documentElement.dataset.assistant].join('/'):'';
   if(still&&!drag&&c.dataset.renderer==='canvas'&&points===lastShape&&lastPose===pose+'/'+angle)return;
   const d=Math.min(160,now-last); last=now;

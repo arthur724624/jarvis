@@ -50,6 +50,18 @@ try{
   accept=false;await publish.click();assert.equal(await p.locator('#tasks .entry').count(),0);
   accept=true;await publish.click();await btn('撤销整批待办').waitFor();
   await p.waitForFunction(()=>document.querySelectorAll('#tasks .entry').length===5);
+  // A step that was made a daily reminder cannot be ticked off, and the plan is no longer removed with it.
+  for(const [value,shown,disabled] of [['daily','待办有变动',true],['','完成状态与待办同步',false]]){
+    await p.keyboard.press('Escape');await p.locator('#modal').waitFor({state:'hidden'});
+    await p.locator('#tasks .entry').first().getByRole('button').last().click();
+    await p.selectOption('#repeat',value);await p.locator('#editor .primary').click();
+    await p.waitForFunction(n=>document.querySelectorAll('#tasks .repeats').length===n,value?1:0);
+    await p.click('#flight');await p.locator('#flightNote').getByText(shown).waitFor();
+    assert.equal(await btn('撤销整批待办').isDisabled(),disabled);
+    if(!value)continue;
+    await btn('确认完成').click();await p.locator('.toast,#toast,#flightNote').getByText('这一步已改成重复提醒').first().waitFor();
+    assert.equal(await p.locator('#tasks .repeats').count(),1);
+  }
   await btn('撤销整批待办').click();await btn('编辑草稿').waitFor();
   await p.waitForFunction(()=>document.querySelectorAll('#tasks .entry').length===0);
   await btn('开发与验收').click();await publish.click();

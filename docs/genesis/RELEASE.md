@@ -1,5 +1,47 @@
 # GENESIS 本地验收记录
 
+## GENESIS R24.6 · 2026-12-29 · 工作树
+
+**可以受监督试用，暂缓正式发布。** 证据见[验收报告](GENESIS-24.6-ACCEPTANCE.md)，日常操作见[手册](GENESIS-24.6-MANUAL.md)。以下命令都在项目根目录的 PowerShell 中运行。
+
+**启动**。第一条只做检查，不打开你的数据库。页面与服务都应显示 R24.6。
+
+```powershell
+python -B server.py --safe-mode
+.\Start-Command.cmd
+```
+
+**重启**。先确认没有进行中的任务，在后台设置里选「退出本机服务」，再运行 `.\Start-Command.cmd`。停服期间提醒不响，重启后旧的确认失效。
+
+**数据迁移**。第一次正常启动会给待办表加一列 `repeat` 和触发器 `task_repeat_revision`，原有内容不变，不用手动操作。
+
+**回退到 24.5**。先退出本机服务。旧版放进新目录，当前目录原样保留：
+
+```powershell
+git archive --format=zip --output ..\Jarvis-24.5.zip f3cf0b4
+Expand-Archive -LiteralPath ..\Jarvis-24.5.zip -DestinationPath ..\Jarvis-24.5
+python -B vault.py jarvis.db ..\Jarvis-24.5\jarvis.db --confirm-copy
+cd ..\Jarvis-24.5
+python -B server.py --safe-mode
+.\Start-Command.cmd
+```
+
+- 第三条把数据复制一份给旧版，不改原文件。之后两边的数据各走各的。
+- 前五条已在临时副本上用加密的临时库跑通，旧版显示 R24.5，能读出待办。
+- 旧目录里没有 `.local-ai`（模型、语音和依赖）。要用本地模型，先把它从当前目录复制过去。
+
+**只想退回 CPU 或原来的双服务**，不用换版本：设置 → 响应诊断 → 推理设备与实际驻留，选「仅 CPU」或「沿用原策略」，按「保存到下次启动」，再重启。
+
+**对旧版的影响**。24.5 可以直接打开升级后的库，但不认识「重复」：每天或每周的提醒在旧版里只响一次，回到新版后补提醒一次，然后照常重复。旧版也不认识这次新增的推理设备选项。
+
+**复验**
+
+```powershell
+python -B tools/isolated.py check
+python -B tools/isolated.py all
+python -B tools/isolated.py coverage
+```
+
 ## GENESIS R24.5 · 2026-12-28 · 工作树
 
 暂缓正式发布。先看 [24.5 验收](GENESIS-24.5-ACCEPTANCE.md) 和 [操作手册](GENESIS-24.5-MANUAL.md)。支持本机文字、三语提醒预览、记忆版本检查、交互式讲稿摘编和本机草稿恢复。真实 4B 一次充分材料验收成功，不能代替多项目、真人、手机、长期与低余量测试。未推送。各阶段的退出码和指纹参见[脱敏测试摘要](GENESIS-24.5-RESULTS.json)。

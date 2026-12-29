@@ -25,7 +25,7 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
     const {stats:s,recent,tips,top}=data,r=recent.at(-1);
     if(measure.peak&&measure.peak<.012)tips.unshift('输入峰值偏低，检查所选麦克风并靠近一点。');
     if(measure.stt>1300)tips.unshift('本机转写耗时较长，试试指定常用语言。');
-    const state='CPU '+percent(s.cpu)+' · GPU '+percent(s.gpu)+' · 内存 '+percent(s.ram)+' · 磁盘 '+percent(s.disk);
+    const state='CPU '+percent(s.cpu)+' · GPU '+(s.gpuAsleep?'休眠':percent(s.gpu))+' · 内存 '+percent(s.ram)+' · 磁盘 '+percent(s.disk);
     const detail=pc?(top?.length?'内存工作集较大的应用有 '+top.map(x=>x.app+' '+x.mb+' MB').join('、')+'。':'未读取到应用工作集。'):
       (r?'最近 '+r.model+' 首字等待 '+ms(r.first)+'，排队 '+ms(r.queue)+'。':'还没有本地模型计时样本。');
     const advice=(tips.join(' ')||'这次采样未发现明确瓶颈，建议在卡顿发生时再测一次。')+
@@ -63,6 +63,7 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
           '可用内存 '+(d.freeMiB??'未知')+' / '+(d.totalMiB??'未知')+' MiB',
           (gpu.name||gpu.reason||'独显未知')+' · 已用 '+(gpu.usedMiB??'未知')+' / '+(gpu.totalMiB??'未知')+' MiB',
           '该模型显存驻留 '+(d.vramBytes==null?'未知':Math.round(d.vramBytes/1048576)+' MiB'),
+          ...(d.whole?.length?['这张显卡放得下整个 '+d.whole.map(m=>m.split(':')[1].toUpperCase()).join('、')+'，可选自动加速']:[]),
           '推理中 '+d.active+' · 排队 '+d.queued,
           '最近一次计时 '+(d.generation.model||'—')+' · 首字 '+ms(d.generation.first)+' · '+(d.generation.rate??'—')+' tok/s',
           '最近暂缓或降级 '+(d.reason||'无记录')].join(' · ');
@@ -71,7 +72,8 @@ export function diagnostics({api,node,button,dialog,answer,toast,isListening}){
     };
     const apply=button('保存到下次启动',async()=>{
       const selected=choice.value;
-      if(!confirm('下次启动使用「'+modes[selected]+'」？自动与 GPU 优先在余量不足时可使用 CPU。当前推理 '+data.active+'，排队 '+data.queued+'。本次不重启，请先核对任务。'))return;
+      if(!confirm('下次启动使用「'+modes[selected]+'」？自动与 GPU 优先在余量不足时可使用 CPU。'+
+        (['auto','gpu'].includes(selected)?'首次使用显卡要准备一次，约 1 到 2 分钟，之后不用再等。':'')+'当前推理 '+data.active+'，排队 '+data.queued+'。本次不重启，请先核对任务。'))return;
       try{await api('pulse',{op:'compute',mode:selected,confirmed:true});await refresh()}
       catch{status.textContent='保存状态未知，请刷新核对。'}
     });

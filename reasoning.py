@@ -34,42 +34,51 @@ def arithmetic(text):
         return
     if sum(len(list(ast.walk(t))) for t in trees) > 75:
         raise ValueError('算式过长，请分步计算。')
-    import sympy as sp
-    x = sp.Symbol('x', real=True)
+    number = Fraction
+    if 'x' in expr:
+        # Only algebra needs the library: loading it takes seconds after every start.
+        import sympy as sp
+        x = sp.Symbol('x', real=True)
+        number = sp.Rational
 
     def parse(n):
+        """The value, the same value as a plain pair of integers for the check, and the degree in x."""
         if isinstance(n, ast.Constant) and type(n.value) in (int, float):
             if not math.isfinite(n.value):
                 raise ValueError('数字过大。')
             v = Fraction(str(n.value))
-            return sp.Rational(v.numerator, v.denominator), v, 0
+            return number(v.numerator, v.denominator), (v.numerator, v.denominator), 0
         if isinstance(n, ast.Name) and n.id == 'x':
             return x, None, 1
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd)):
             a, b, deg = parse(n.operand)
             sign = -1 if isinstance(n.op, ast.USub) else 1
-            return sign*a, None if b is None else sign*b, deg
+            return sign*a, None if b is None else (sign*b[0], b[1]), deg
         if not isinstance(n, ast.BinOp):
             raise ValueError('不支持此算式。')
         a, u, da = parse(n.left)
         b, v, db = parse(n.right)
         if isinstance(n.op, ast.Pow):
-            if not isinstance(n.right, ast.Constant) or not b.is_Integer or not 0 <= b <= 12 or da*b > 4:
+            if not isinstance(n.right, ast.Constant) or v[1] != 1 or not 0 <= v[0] <= 12 or da*v[0] > 4:
                 raise ValueError('仅支持 0 到 12 的整数次幂，含 x 的多项式最高四次。')
-            result, check, deg = a**b, None if u is None else u**int(b), da*int(b)
+            power = v[0]
+            result, check, deg = a**power, None if u is None else (u[0]**power, u[1]**power), da*power
         else:
             if isinstance(n.op, ast.Div) and (db or b == 0):
                 raise ValueError('分母不能为零，暂不支持分母含 x。')
-            ops = {ast.Add: lambda p,q:p+q, ast.Sub: lambda p,q:p-q,
-                   ast.Mult: lambda p,q:p*q, ast.Div: lambda p,q:p/q}
-            op = ops.get(type(n.op))
-            if op is None:
+            ops = {ast.Add: (lambda p,q:p+q, lambda p,q:(p[0]*q[1]+q[0]*p[1], p[1]*q[1])),
+                   ast.Sub: (lambda p,q:p-q, lambda p,q:(p[0]*q[1]-q[0]*p[1], p[1]*q[1])),
+                   ast.Mult: (lambda p,q:p*q, lambda p,q:(p[0]*q[0], p[1]*q[1])),
+                   ast.Div: (lambda p,q:p/q, lambda p,q:(p[0]*q[1], p[1]*q[0]))}
+            if type(n.op) not in ops:
                 raise ValueError('不支持此运算。')
+            op, pair = ops[type(n.op)]
             deg = da+db if isinstance(n.op, ast.Mult) else max(da, db)
             if deg > 4:
                 raise ValueError('多项式最高四次。')
-            result, check = op(a, b), None if u is None or v is None else op(u, v)
-        if len(str(result)) > 300:
+            result, check = op(a, b), None if u is None or v is None else pair(u, v)
+        # The pair is never reduced, so it has its own limit.
+        if len(str(result)) > 300 or check and max(map(int.bit_length, check)) > 20000:
             raise ValueError('中间结果过大。')
         return result, check, deg
 
@@ -80,9 +89,9 @@ def arithmetic(text):
             if sp.expand(expanded-a) != 0:
                 raise ValueError('未通过多项式验算。')
             return '代数化简', str(expanded).replace('**', '^')
-        if check is None or Fraction(int(a.p), int(a.q)) != check:
+        if check is None or a.numerator*check[1] != check[0]*a.denominator:
             raise ValueError('两种计算结果不一致。')
-        return '双重验算', f'{expr.replace("**","^")} = {a}' + (f' ≈ {float(check):.10g}' if check.denominator != 1 else '')
+        return '双重验算', f'{expr.replace("**","^")} = {a}' + (f' ≈ {float(a):.10g}' if a.denominator != 1 else '')
     b = parse(trees[1])[0]
     poly = sp.Poly(a-b, x)
     if poly.degree() > 2:
@@ -97,26 +106,37 @@ def arithmetic(text):
     return '代入验算', ' 或 '.join(f'x = {r}' for r in roots) + '。已代回原方程，两边相等。'
 
 
+WAITS = r'(?:且|并)?(?:必须|需|需要)?等(?:待)?[ A-Z和与、]+(?:都|全部)?完成(?:后)?(?:(?:才|再)?(?:能|可以)?开始)?'
+# A request for the result. Every other clause may be a condition.
+ASKS = ('(?:请|帮我|问|求|并|那么|给出|说明|列出|计算|算出|算一下|算|告诉我|写出|整个|全部|所有|总|最短|最快|最少|最小|的|工作|任务|项目|工期|排程|排班|调度|安排|'
+        '需要|需|多久|多少|多长|几|个|小时|时间|做完|完成|能|可以|是|为|要|和|与|过程|步骤|方案|怎么|如何|吗|呢|用一句话|回答|只|即可|结果|答案)+')
+
+
 def schedule(text):
     """Recognise single-worker nonpreemptive jobs. Enumerate feasible start orders."""
     if not re.search('工期|排程|排班|调度', text):
         return
-    match = re.search(r'([1-4一二两三四])\s*(?:名|个)?工人', text)
+    match = re.search(r'(?<![\d一二两三四五六七八九十百])([1-4一二两三四])\s*(?:名|个)?工人', text)
     if not match:
         return
     workers = int(match[1].translate(str.maketrans('一二两三四','12234')))
     parts = list(re.finditer(r'\b([A-Z])\s*(?:耗时|需要|需|用|[:：])\s*(\d+)\s*小时', text))
     if len(parts) < 2:
         return
-    if len(parts)>8 or re.search(r'休息|换班|最早|最晚|截止|必须同时|(?:需要|需)[两二2]人|不能同时|或', text):
+    if len(parts)>8 or re.search(r'休息|换班|最早|最晚|截止|必须同时|(?:需要|需)[两二2]人|不能同时|或|每[天日班]', text):
+        return
+    # The answer claims that all conditions were checked, so a statement that is not understood ends it here.
+    if re.search(r'(?<![A-Za-z])[A-Z](?![A-Za-z])|只|不[能会可]|必须|先|[之以]后|才|除|请假|迟到|早退|[上下]午|晚上', text[:parts[0].start()]):
         return
     jobs = {}
     for i, m in enumerate(parts):
         tail = text[m.end():parts[i+1].start() if i+1<len(parts) else len(text)]
-        clause = re.split(r'[。；;，,？?]',tail)[0].strip()
-        deps = set(re.findall('[A-Z]', clause))
-        if clause and not re.fullmatch(r'(?:且|并)?(?:必须|需|需要)?等(?:待)?[ A-Z和与、]+(?:都|全部)?完成(?:后)?', clause):
-            return
+        deps = set()
+        for clause in map(str.strip, re.split(r'[。；;，,？?！!\n]',tail)):
+            if re.fullmatch(WAITS, clause):
+                deps |= set(re.findall('[A-Z]', clause))
+            elif clause and not re.fullmatch(ASKS, re.sub(r'\s','',clause)):
+                return
         if not 1<=int(m[2])<=10000 or m[1] in jobs:
             return
         jobs[m[1]] = (int(m[2]),deps)
@@ -199,7 +219,8 @@ def latest_start(text):
         return
     import planner
     s=re.sub(r'\s+','',text.lower()).replace('：',':')
-    if re.search(r'大约|左右|至少|最多|同时|休息|分别|每次|每人|暂停|还剩|break|about|each|[0-9]\.[0-9]',s):
+    # Another stage without a duration would be left out without a word.
+    if re.search(r'大约|左右|至少|最多|同时|休息|分别|每次|每人|暂停|还剩|按顺序|依次|然后|接着|随后|还要|还得|另外|break|about|each|[0-9]\.[0-9]',s):
         return
     num=planner.NUM
     clocks=list(re.finditer(rf'(?P<period>凌晨|上午|中午|下午|傍晚|晚上|早上)?(?P<h>{num})(?::(?P<m>\d{{2}})|点(?P<zh>半|一刻|三刻|{num}分?)?(?!钟)|(?=am|pm))(?P<meridiem>am|pm)?',s))

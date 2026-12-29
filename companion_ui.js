@@ -9,8 +9,9 @@ export function extras({$,node,button,dialog,api,refresh,entries,toast,close}){
     box.append(node('small','只带走勾选的待办。用手机浏览器打开下载的 HTML，输入口令。修改后将 .jvs 文件传回这里。请单独保管口令。'),label);
     const list=node('details'),choices=[];
     list.append(node('summary','选择待办（默认不带出任何记录）'));
-    for(const {kind,id,title,due,done} of entries()){
-      if(kind!=='task')continue;
+    for(const {kind,id,title,due,done,repeat} of entries()){
+      // The phone page has no repeat and would turn it into a single reminder.
+      if(kind!=='task'||repeat)continue;
       const check=node('input'),row=node('label','','inline');
       check.type='checkbox';row.append(check,describe([title,due,done]));list.append(row);
       choices.push({check,item:{id,title,due,done:!!done}});

@@ -173,7 +173,7 @@ export function courseDesk({$,api,dialog,node,button,answer,toast,refresh,projec
               r.review={text:'FRIDAY · '+step.model+' · '+step.ms+' ms\n'+step.content.basis+' · 模型建议 '+step.content.finding+' '+Object.entries(step.content).filter(([key])=>!['basis','finding'].includes(key)).map(([key,v])=>key+' '+v).join('，')+'\n规则复算 · '+r.checks};
             }else if(stage==='compare'){
               d.comparison=step;
-              r.review.text+='\nFRIDAY 对照原文和初稿 · '+step.model+' · '+step.ms+' ms · 原文和稿件逐页核对，每项最长 '+step.limit+' 字。仅供人工判断。\n'+Object.entries(step.content).map(([page,finding])=>page+' · '+finding).join('\n');
+              r.review.text+='\nFRIDAY 对照原文和初稿 · '+step.model+' · '+step.ms+' ms · 原文和稿件逐页核对，每项最长 '+step.limit+' 字。仅供人工判断。\n'+step.rows.map(row=>row.page+' · '+row.issue).join('\n');
             }else{
               d.writer=step;
               const delta=step.words-r.target;

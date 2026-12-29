@@ -68,7 +68,7 @@ class Session:
                 if not pending or time.monotonic()>pending[0]:
                     return dict(text='没有待确认的操作。')
                 _,kind,value=pending
-                if (kind=='task')!=(q in ('确认设置','confirm reminder')):
+                if kind=='deadline' or (kind=='task')!=(q in ('确认设置','confirm reminder')):
                     return dict(text='确认内容不匹配，已取消。')
                 if kind=='task':
                     if value['due']<=time.time():
@@ -88,14 +88,17 @@ class Session:
                 return dict(text=self.action(value))
             if q in ('几点了','现在几点','现在几点钟','what time is it'):
                 return dict(text=datetime.now().strftime('现在是 %H 点 %M 分。'))
-            if q in ('我的任务','今天的任务','任务列表','my tasks'):
-                tasks=[e['title'] for e in self.entries() if e['kind']=='task' and not e['done']]
+            policy=planner.screen(q)
+            if q in ('我的任务','今天的任务','任务列表','my tasks') or policy.get('tasks'):
+                tasks=[(datetime.fromtimestamp(e['due']).strftime('%m月%d日 %H点%M分 ') if e['due'] else '')+e['title']
+                       for e in self.entries() if e['kind']=='task' and not e['done']]
                 return dict(text='。'.join(tasks[:5]) or '暂时没有待办。')
             if self.brief and q in ('下一步做什么','下一步该做什么','专注进度','当前专注',"what's next"):
                 return dict(text=self.brief())
             if q in ('响应诊断','语音诊断','为什么你今天反应这么慢','你为什么这么慢','为什么反应这么慢','why are you so slow'):
                 return dict(text=pulse.spoken_report(self.metrics()))
-            policy=planner.screen(q)
+            if policy.get('reason')=='existing':
+                return dict(text='已有的提醒请在电脑的任务与提醒里修改或删除，现在没有改动。')
             if policy['code'] in ('B','Q') or len(policy['kinds'])>1:
                 return dict(text='没有执行。请一次说一项明确的要求。')
             if policy['code']=='P':
@@ -121,8 +124,13 @@ class Session:
                 if not when or not title:
                     return dict(text='请重新说出明确的时间和提醒内容，例如十分钟后提醒我喝水。')
                 task=dict(kind='task',due=when,title=title[1])
+                day=datetime.fromtimestamp(when)
+                said=day.strftime('%m月%d日 %H点%M分')
+                if often:=(preview or {}).get('repeat'):
+                    task['repeat']=often
+                    said=('每天' if often=='daily' else '每周'+'一二三四五六日'[day.weekday()])+day.strftime(' %H点%M分，从%m月%d日起，')
                 self.pending=(time.monotonic()+35,'task',task)
-                return dict(text=datetime.fromtimestamp(when).strftime('%m月%d日 %H点%M分')+'提醒你'+title[1]+'。请说确认设置，或取消。')
+                return dict(text=said+'提醒你'+title[1]+'。请说确认设置，或取消。')
             history=list(self.history)
             role=self.role
         output=''

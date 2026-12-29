@@ -478,6 +478,9 @@ class Restore(Fixture):
             server.setup()
             self.assertEqual(len(server.entries()),1)
             self.assertEqual(studio.handle(server.connect,dict(publish(d),op='receipt')),receipt)
+            # The old confirmation is worth nothing in the restored database.
+            with self.assertRaises(ValueError):studio.handle(server.connect,publish(d))
+            self.assertEqual(len(server.entries()),1)
             self.assertTrue(server.vault.status(target)['encrypted'])
             import http.client, threading
             with server.LocalServer(('127.0.0.1',0),server.Handler) as srv:

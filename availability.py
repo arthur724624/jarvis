@@ -1,23 +1,41 @@
 """Pure minute-resolution [start, end) occupancy for both schedulers."""
+from planner import next_due
+
+
+def times(row,start,end):
+    """When the task is due. A repeating one comes back until end."""
+    due=row['due']
+    repeat='repeat' in row.keys() and row['repeat']
+    if not repeat:
+        return [due]
+    if due<start:
+        due=next_due(due,repeat,start-1)
+    found=[]
+    while due<end:
+        found.append(due)
+        due=next_due(due,repeat,due)
+    return found
+
+
 def windows(rows,start,end):
     blocks=[]
     points=[]
     for row in rows:
         if row['kind']!='task' or row['done'] or not row['due']:
             continue
-        due=row['due']
         minutes=(row['effort']*(100-row['progress'])+99)//100+row['travel']+row['buffer']
-        if minutes:
-            left=due//60*60-minutes*60
-            right=(due+59)//60*60
-        else:
-            # A point reminder reserves its minute, not the hour preceding it.
-            left=due//60*60
-            right=left+60
-            if start<=left<end:
-                points.append(left)
-        if left<end and right>start:
-            blocks.append((max(left,start),right))
+        for due in times(row,start,end+minutes*60):
+            if minutes:
+                left=due//60*60-minutes*60
+                right=(due+59)//60*60
+            else:
+                # A point reminder reserves its minute, not the hour preceding it.
+                left=due//60*60
+                right=left+60
+                if start<=left<end:
+                    points.append(left)
+            if left<end and right>start:
+                blocks.append((max(left,start),right))
     merged=[]
     for a,b in sorted(blocks):
         if merged and merged[-1][1]>=a:

@@ -16,13 +16,14 @@ import learning
 import research
 import json
 from contextlib import closing
+from datetime import datetime,timedelta
 from concurrent.futures import ThreadPoolExecutor
 
 ROLES=('jarvis','friday')
 TYPES=('preference','episode','procedure','project')
 COLUMNS={'revision':'INTEGER DEFAULT 1','revision_source':"TEXT DEFAULT 'legacy'",'reviewed':'INTEGER DEFAULT 0','category':"TEXT DEFAULT 'preference'",'owner':"TEXT DEFAULT 'shared'",
          'project':"TEXT DEFAULT ''",'progress':'INTEGER DEFAULT 0','effort':'INTEGER DEFAULT 0',
-         'travel':'INTEGER DEFAULT 0','buffer':'INTEGER DEFAULT 0'}
+         'travel':'INTEGER DEFAULT 0','buffer':'INTEGER DEFAULT 0','repeat':"TEXT DEFAULT ''"}
 
 
 def setup(db):
@@ -53,6 +54,9 @@ def setup(db):
                   WHEN new.kind='task' AND (new.title IS NOT old.title OR new.due IS NOT old.due
                   OR new.done IS NOT old.done OR new.progress IS NOT old.progress OR new.travel IS NOT old.travel
                   OR new.effort IS NOT old.effort OR new.buffer IS NOT old.buffer)
+                  BEGIN UPDATE entries SET revision=revision+1 WHERE id=new.id; END""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS task_repeat_revision AFTER UPDATE OF repeat ON entries
+                  WHEN new.kind='task' AND new.repeat IS NOT old.repeat
                   BEGIN UPDATE entries SET revision=revision+1 WHERE id=new.id; END""")
     db.execute("""CREATE TRIGGER IF NOT EXISTS memory_review AFTER UPDATE OF title,category,project,owner ON entries
                   WHEN new.kind='memory' BEGIN
@@ -91,6 +95,17 @@ def attributes(db,ident,item):
                 raise ValueError('请检查任务进度、工时和通勤分钟数。')
             values.append(value)
         db.execute('UPDATE entries SET progress=?,effort=?,travel=?,buffer=? WHERE id=?',(*values,ident))
+        repeat=data['repeat'] or ''
+        if repeat not in ('',*planner.REPEATS):
+            raise ValueError('重复方式仅支持每天或每周。')
+        if repeat and not data['due']:
+            raise ValueError('重复提醒需要日期和时间。')
+        if repeat!=(row['repeat'] or ''):
+            db.execute('UPDATE entries SET repeat=? WHERE id=?',(repeat,ident))
+        if repeat:
+            # It comes back by itself, so it cannot stay ticked off.
+            due=data['due'] if data['due']>(now:=int(time.time())) else planner.next_due(data['due'],repeat,now)
+            db.execute('UPDATE entries SET due=?,done=0,alerted=0 WHERE id=?',(due,ident))
 
 
 def task_advice(row,now):

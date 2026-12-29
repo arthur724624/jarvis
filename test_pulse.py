@@ -117,6 +117,45 @@ class Integration(unittest.TestCase):
         stream.close()
         self.assertFalse(pulse.running)
 
+    def timed(self,**fields):
+        pulse.samples.append(dict(dict(model=local_ai.DEEP_MODEL,first=900,queue=0),**fields))
+
+    def test_the_report_names_what_slows_the_answer(self):
+        def tips(**stats):
+            return ''.join(pulse.report(dict(dict(ram=84,cpu=84),**stats),0)['tips'])
+        with patch.object(pulse,'samples',[]),patch.dict(pulse.failures,clear=True),patch.object(pulse,'waiting',[]):
+            self.assertIn('还没有本地回答计时',pulse.spoken_report({}))
+            for fields in (dict(queue=800,load=1500,rate=5),{},dict(rate=0)):
+                self.timed(**fields)
+                self.assertEqual(tips(),'')
+            self.assertEqual(tips(ram=85),'内存紧张，先暂停大型构建或关闭闲置应用。')
+            self.assertIn('处理器负载较高',tips(cpu=85))
+            for change,text in ((dict(queue=801),'有推理排队'),(dict(load=1501),'加载超过 1.5 秒'),(dict(rate=4.9),'低于每秒 5 个')):
+                with self.subTest(change=change):
+                    self.timed(**change)
+                    self.assertIn(text,tips())
+            self.assertIn('首字约 0.9 秒',pulse.spoken_report(dict(cpu=3,ram=4)))
+            self.assertNotIn('冷却',tips())
+            for reason,text in (('access','清单访问被拒'),('timeout','请求超时'),('http500','服务 HTTP 500'),('other','请求失败')):
+                pulse.failures[local_ai.MODEL]=(3,time.monotonic()+30,reason)
+                self.assertIn(local_ai.MODEL+' · '+text,tips())
+            pulse.failures[local_ai.MODEL]=(3,time.monotonic()-1,'timeout')
+            self.assertNotIn('请求超时',tips())
+
+    def test_three_slow_answers_count_as_constrained(self):
+        with patch.object(pulse,'samples',[]),patch.object(pulse,'waiting',[]):
+            for first in (5001,5001):
+                self.timed(first=first)
+            self.timed(model=local_ai.MODEL,first=9000)
+            self.timed(first=None)
+            self.assertFalse(pulse.constrained(local_ai.DEEP_MODEL))
+            self.timed(first=5001)
+            self.assertTrue(pulse.constrained(local_ai.DEEP_MODEL))
+            self.timed(first=5000)
+            self.assertFalse(pulse.constrained(local_ai.DEEP_MODEL))
+            pulse.waiting.append(1)
+            self.assertTrue(pulse.constrained(local_ai.DEEP_MODEL))
+
     def test_priority(self):
         order=[]
         def run(voice):

@@ -12,9 +12,9 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = {'time246.json','course245.txt','time245.json','intent_cases.json','OFL.txt','reminder_cases.json','routing_200.tsv','routing_extra.tsv',
+ASSETS = {'routing_ordinary.tsv','time246.json','course245.txt','time245.json','intent_cases.json','OFL.txt','reminder_cases.json','routing_200.tsv','routing_extra.tsv',
           'tools/project/package-lock.json','tools/project/package.json','tools/round3_tasks.jsonl'}
-EXTRA = {'tools/gestures_246.py','tools/gesture_offline.mjs','tools/daily246.py','time246.json','engine246.py','tools/hardware_246.py','test_246.py','tools/blind245.py','course245.txt','test_245.py','test_245.mjs','time245.json','intent_cases.json','tools/isolated.py','test_genesis1524.py','tools/check_studio.mjs',
+EXTRA = {'test_guards.py','test_work.py','test_answers.py','test_engine.py','test_services.py','test_desktop.py','test_http.py','test_reminders.py','test_refusals.py','routing_ordinary.tsv','tools/gestures_246.py','tools/gesture_offline.mjs','tools/daily246.py','time246.json','engine246.py','tools/hardware_246.py','test_246.py','tools/blind245.py','course245.txt','test_245.py','test_245.mjs','time245.json','intent_cases.json','tools/isolated.py','test_genesis1524.py','tools/check_studio.mjs',
          'studio.py','studio.js','studio.css','advice.py','test_genesis1524.mjs'}
 VOICE = ('campplus.onnx','hey_jarvis_v0.1.onnx','embedding_model.onnx','melspectrogram.onnx',
          'whisper/model.bin','whisper/config.json','whisper/tokenizer.json','whisper/vocabulary.txt')

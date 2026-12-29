@@ -101,18 +101,20 @@ def setup(db):
         opid TEXT PRIMARY KEY, version INTEGER NOT NULL, target BLOB NOT NULL)""")
     # Legacy deadline records did not store the actual title digest separately.
     # A matching row number and clock alone are insufficient evidence.
-    for key,version,target,title,due,done,*fields in db.execute("""SELECT o.opid,r.version,r.target,e.title,e.due,e.done,
-          e.progress,e.effort,e.travel,e.buffer
+    # A repeating reminder moves on after each notice, so version 3 compares the time that was written.
+    for key,version,target,title,due,done,repeat,*fields in db.execute("""SELECT o.opid,r.version,r.target,e.title,o.due,e.done,
+          e.repeat,e.progress,e.effort,e.travel,e.buffer
           FROM operations_v1 o LEFT JOIN effect_receipts r ON o.opid=r.opid
-          LEFT JOIN entries e ON o.entry=e.id AND e.kind='task' AND o.due=e.due
+          LEFT JOIN entries e ON o.entry=e.id AND e.kind='task' AND (o.due=e.due OR r.version=3 AND e.due>o.due)
           WHERE o.state='committed'""").fetchall():
-        expected=[title,due,False]+(fields if version==2 else [])
-        valid=version in (1,2) and title and done==0 and target==Permits.fingerprint('entry',expected)
+        expected=[title,due,False]+(fields if version in (2,3) else [])+([repeat] if version==3 else [])
+        valid=version in (1,2,3) and title and done==0 and target==Permits.fingerprint('entry',expected)
         db.execute("UPDATE operations_v1 SET state=? WHERE opid=?",('reconciled' if valid else 'unknown',key))
 
 
-def receipt(db,key,title,due,fields=(0,0,0,0)):
-    db.execute('INSERT INTO effect_receipts VALUES(?,2,?)',(key,Permits.fingerprint('entry',[title,due,False,*fields])))
+def receipt(db,key,title,due,fields=(0,0,0,0),repeat=''):
+    db.execute('INSERT INTO effect_receipts VALUES(?,?,?)',
+               (key,3 if repeat else 2,Permits.fingerprint('entry',[title,due,False,*fields]+([repeat] if repeat else []))))
 
 
 def require_resolved(db,digest):
@@ -265,13 +267,15 @@ class Book:
 
     @staticmethod
     def reminder_fields(item):
-        return (item.get('title'),item.get('due'),*(item.get(k,0) for k in ('progress','effort','travel','buffer')))
+        return (item.get('title'),item.get('due'),*(item.get(k,0) for k in ('progress','effort','travel','buffer')),item.get('repeat') or '')
 
     def quote(self,item,project,proof=None,prior=None,operation=None):
         if not isinstance(project,str) or len(project)>64 or not isinstance(item,dict):
             raise ValueError('请核对项目和提醒。')
         if type(item.get('due'))!=int or not isinstance(item.get('title'),str) or not 0<len(item['title'].strip())<=240:
             raise ValueError('请核对时间与标题。')
+        if (item.get('repeat') or '') not in ('',*planner.REPEATS):
+            raise ValueError('重复方式仅支持每天或每周。')
         with self.lock:
             now=time.monotonic()
             self.quotes={k:v for k,v in self.quotes.items() if v[0]>now}
@@ -321,7 +325,10 @@ class Book:
         fields=[item.get(k,0) for k in ('progress','effort','travel','buffer')]
         if any(type(v) is not int or not 0<=v<=limit for v,limit in zip(fields,(100,30000,1440,240))):
             raise ValueError('请核对进度、工时和通勤。')
-        digest=Permits.fingerprint('reminder',[title,due]+(fields if any(fields) else []))
+        repeat=item.get('repeat') or ''
+        if repeat not in ('',*planner.REPEATS):
+            raise ValueError('重复方式仅支持每天或每周。')
+        digest=Permits.fingerprint('reminder',[title,due]+(fields if any(fields) else [])+([repeat] if repeat else []))
         with closing(self.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
             require_resolved(db,digest)
@@ -334,18 +341,16 @@ class Book:
                 if due<=time.time() or (expiry is not None and time.monotonic()>=expiry):
                     raise ValueError('提醒或确认时间已过。')
                 link(db,task,position,key)
-                receipt(db,key,title,due,fields)
-                present=db.execute("SELECT id,progress,effort,travel,buffer FROM entries WHERE kind='task' AND title=? AND due=? AND done=0",(title,due)).fetchone()
-                if present and list(present[1:])!=fields:
+                receipt(db,key,title,due,fields,repeat)
+                present=db.execute("SELECT id,progress,effort,travel,buffer,repeat FROM entries WHERE kind='task' AND title=? AND due=? AND done=0",(title,due)).fetchone()
+                if present and list(present[1:])!=[*fields,repeat]:
                     raise ValueError('已有同名同时间提醒，但安排不同，请在待办中核对。')
-                ident=present[0] if present else db.execute("""INSERT INTO entries(kind,title,due,progress,effort,travel,buffer)
-                    VALUES('task',?,?,?,?,?,?)""",(title,due,*fields)).lastrowid
+                ident=present[0] if present else db.execute("""INSERT INTO entries(kind,title,due,progress,effort,travel,buffer,repeat)
+                    VALUES('task',?,?,?,?,?,?,?)""",(title,due,*fields,repeat)).lastrowid
                 expires=int(time.time()+expiry-time.monotonic()) if expiry is not None else None
                 db.execute("INSERT INTO operations_v1 VALUES(?,'reminder',?,?,'committed',?,?,?)",
                            (key,digest,expires,ident,due,int(time.time())))
-        self.verify(ident,title,due,fields)
-        with closing(self.connect()) as db,db:
-            db.execute("UPDATE operations_v1 SET state='verified' WHERE opid=?",(key,))
+        self.settle(key,ident,title,due,fields,repeat)
         return dict(text='已核对提醒。')
 
     def preview(self,text):
@@ -394,14 +399,24 @@ class Book:
                 ident=db.execute("INSERT INTO entries(kind,title,due) VALUES('task',?,?)",(title,due)).lastrowid
                 db.execute("INSERT INTO operations_v1 VALUES(?,'deadline',?,?,'committed',?,?,?)",
                            (opid,digest,int(time.time()+expiry-time.monotonic()),ident,due,int(time.time())))
-            result=self.verify(ident,title,due)
-            with closing(self.connect()) as db,db:
-                db.execute("UPDATE operations_v1 SET state='verified' WHERE opid=?",(opid,))
-            return result
+            return self.settle(opid,ident,title,due)
 
-    def verify(self,ident,title,due,fields=(0,0,0,0)):
+    def settle(self,opid,*entry):
+        """Read the entry back. What reads back differently is listed for a check by hand and is not written again."""
+        try:
+            result=self.verify(*entry)
+        except ValueError:
+            with closing(self.connect()) as db,db:
+                # A result that was verified earlier stays so: the user may have edited the entry since.
+                db.execute("UPDATE operations_v1 SET state='unknown' WHERE opid=? AND state='committed'",(opid,))
+            raise
+        with closing(self.connect()) as db,db:
+            db.execute("UPDATE operations_v1 SET state='verified' WHERE opid=?",(opid,))
+        return result
+
+    def verify(self,ident,title,due,fields=(0,0,0,0),repeat=''):
         with closing(self.connect()) as db:
-            row=db.execute("SELECT title,due,progress,effort,travel,buffer FROM entries WHERE id=? AND kind='task' AND done=0",(ident,)).fetchone()
-            if not row or tuple(row)!=(title,due,*fields):
+            row=db.execute("SELECT title,due,progress,effort,travel,buffer,repeat FROM entries WHERE id=? AND kind='task' AND done=0",(ident,)).fetchone()
+            if not row or tuple(row)!=(title,due,*fields,repeat):
                 raise ValueError('结果未知，请检查待办，不要重试。')
         return dict(text=f'已添加并读回核对开始提醒 · {title} · {stamp(due)} Asia/Kuala_Lumpur。')

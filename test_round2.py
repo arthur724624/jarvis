@@ -4,7 +4,7 @@ from datetime import datetime
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock,patch
-import dispatch, dialogue, flight, server
+import dispatch, dialogue, flight, server, studio
 
 Q='明天下午三点前要交报告，还要做45分钟，帮我安排并提醒'
 def ts(h,m=0):
@@ -21,6 +21,8 @@ class Fixture(unittest.TestCase):
         self.today=datetime(2026,12,27,18,tzinfo=dispatch.KL)
         self.enterContext(patch.object(dispatch,'datetime',wraps=datetime)).now.side_effect=lambda zone:self.today
         self.enterContext(patch('time.time',side_effect=lambda:self.today.timestamp()))
+        # At most 32 course previews may wait. Those of one test must not use up the places of the next.
+        self.enterContext(patch.object(studio,'_pending',{}))
 
     def add(self,h=15,m=30,**fields):
         server.modify(dict(op='add',items=[dict(kind='task',title='实验报告',due=ts(h,m),**fields)]))

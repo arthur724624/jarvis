@@ -8,6 +8,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+import engine246
 from companion import PS, FLAGS
 
 ROOT=Path(__file__).resolve().parent
@@ -31,6 +32,11 @@ def gpu():
     if not exe.is_file() or time.monotonic()<_next or not _gpu_lock.acquire(False):
         return _gpu
     try:
+        if _gpu.get('vram')==0 and engine246.asleep():
+            # Nothing has run since the last reading. Another question would wake the card.
+            _gpu=dict(_gpu,gpu=None,gpuAsleep=True)
+            _next=time.monotonic()+5
+            return _gpu
         output=subprocess.check_output([str(exe),'--query-gpu=name,utilization.gpu,memory.used,memory.total,memory.free',
                 '--format=csv,noheader,nounits'],timeout=3,creationflags=FLAGS,stderr=subprocess.DEVNULL)
         rows=output.decode().strip().splitlines()

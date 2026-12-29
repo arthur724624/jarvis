@@ -43,6 +43,9 @@ try{
  }
  if(!before){
    await page.emulateMedia({reducedMotion:'reduce'});
+   // On a busy computer the first picture can come later than the wait below. An empty canvas is nothing to compare.
+   await page.waitForFunction(()=>document.getElementById('core').dataset.renderer==='canvas');
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
    await page.waitForTimeout(300);
    const pixels=()=>page.locator('#core').evaluate(e=>e.toDataURL());
    const frame=await pixels();
@@ -128,20 +131,34 @@ try{
      await page.emulateMedia({reducedMotion:'no-preference'});
      await page.click('[data-persona=jarvis]');
      await page.selectOption('#displayMode','standard');
+     for(const silent of [false,true]){
      const standalone=await browser.newPage();
-     await standalone.addInitScript(()=>{
+     await standalone.addInitScript(silent=>{
        const original=HTMLCanvasElement.prototype.getContext;
        HTMLCanvasElement.prototype.getContext=function(type,...args){
          return type==='webgl'?null:original.call(this,type,...args);
        };
-     });
+       // Chrome sends no change event to a query that was read just before it. The core must notice by itself.
+       const media=window.matchMedia.bind(window);
+       if(silent)window.matchMedia=query=>{const found=media(query);if(query.includes('reduced-motion'))found.addEventListener=()=>{};return found};
+     },silent);
      await standalone.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
      await standalone.goto(url+'#command');
      await standalone.locator('#taskStation').waitFor({timeout:4500});
      await standalone.waitForTimeout(2800);
      await standalone.waitForFunction(()=>document.getElementById('core').dataset.renderer==='canvas',null,{timeout:4500});
      assert.equal(await standalone.evaluate(()=>localStorage.getItem('jarvis.display')),null);
+     // Without WebGL the core is frozen in place. A first status report repaints it and must not move it.
+     await standalone.emulateMedia({reducedMotion:'reduce'});
+     await standalone.waitForTimeout(200);
+     const core=()=>standalone.locator('#core').evaluate(e=>e.toDataURL());
+     const held=await core();
+     assert.equal(await standalone.evaluate(()=>document.body.dataset.joint),'off');
+     await standalone.evaluate(()=>{delete document.body.dataset.joint});
+     await standalone.waitForTimeout(200);
+     assert.equal((await core())===held,true,'a status report moved the core under reduced motion'+(silent?' without a change event':''));
      await standalone.close();
+     }
      await page.bringToFront();
    }
    await page.keyboard.press('Alt+j');

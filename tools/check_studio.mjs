@@ -7,6 +7,7 @@ const browser=await chromium.launch({channel:'chrome',headless:true});
 try{
  const p=await browser.newPage({timezoneId:'Asia/Kuala_Lumpur',viewport:{width:1366,height:768}});
  const errors=[],external=[],writes=[];
+ let steps=null;
  p.on('pageerror',e=>console.error('page',e.message));
  p.on('pageerror',e=>errors.push(e.message));
  p.setDefaultTimeout(7000);
@@ -14,7 +15,8 @@ try{
  await p.route('**/*',r=>{
    const q=r.request();
    if(!q.url().startsWith(url)){external.push(new URL(q.url()).hostname);return r.abort()}
-   if(q.url().endsWith('/studio')&&q.postDataJSON().op==='model')return r.abort('connectionfailed');
+   if(q.url().endsWith('/studio')&&q.postDataJSON().op==='model')
+     return steps?r.fulfill({json:steps[q.postDataJSON().stage]}):r.abort('connectionfailed');
    if(q.url().endsWith('/entries')&&q.postDataJSON()?.op)writes.push(q.postDataJSON().op);
    return r.continue();
  });
@@ -32,9 +34,17 @@ try{
  await p.getByText(/网页权限 · 麦克风/).waitFor();
  await p.getByText('推理设备与实际驻留',{exact:true}).click();
  await p.getByText(/该模型显存驻留/).waitFor();
+ const notices=[];
+ p.on('dialog',d=>notices.push(d.message()));
+ await p.getByLabel('推理设备',{exact:true}).selectOption('auto');
+ await btn('保存到下次启动').click();
+ await p.getByText(/下次启动 自动加速/).waitFor();
+ // The first use of the card compiles its programs once. Say so before the user waits for it.
+ assert.match(notices.at(-1),/首次使用显卡.*1 到 2 分钟/);
  await p.getByLabel('推理设备',{exact:true}).selectOption('cpu');
  await btn('保存到下次启动').click();
  await p.getByText(/下次启动 仅 CPU/).waitFor();
+ assert.doesNotMatch(notices.at(-1),/首次使用显卡/);
  await p.getByLabel('推理设备',{exact:true}).selectOption('legacy');
  await btn('保存到下次启动').click();
  await p.getByText(/下次启动 沿用原策略/).waitFor();
@@ -60,6 +70,21 @@ try{
  assert.match(content,/图表来源待补/);assert.match(content,/无可提取文字/);assert.doesNotMatch(content,/把文件发给同学/);
  await btn('本机双助理写稿与复核').click();
  await p.locator('#courseCard').getByText(/原稿保留/).waitFor();
+ // A second reader that names a wrong slide. The page shows what the rules proved next to it.
+ const both='待核对。规则：除过渡语外，英文逐字来自幻灯片 1。模型：认为这段出自幻灯片 4。';
+ const text='We study waiting times.',by={model:'fixture',ms:1};
+ steps={audit:{...by,remaining:2,content:{basis:'幻灯片 3',finding:'图表来源未标注。'}},
+   draft:{...by,remaining:1,words:4,links:{'幻灯片 1':''},content:{'幻灯片 1':text}},
+   compare:{...by,remaining:0,limit:40,content:{'幻灯片 1':'待核对'},
+     rows:[{page:'幻灯片 1',requirement:'证据',quote:text,words:4,issue:both,evidence:text,advice:'人工核对上下文和限制条件',priority:'未知'}]}};
+ await btn('本机双助理写稿与复核').click();
+ await btn('采纳 幻灯片 1').waitFor();
+ for(const title of [/^幻灯片 1 · 证据 · 未知$/,/^复核 · /]){
+   const pane=p.locator('#courseCard details').filter({has:p.locator('summary',{hasText:title})});
+   await pane.locator('summary').click();
+   await pane.getByText(both).waitFor();
+ }
+ steps=null;
  const save=p.waitForEvent('download');
  await btn('另存为 Markdown').click();
  const file=await readFile(await (await save).path(),'utf8');

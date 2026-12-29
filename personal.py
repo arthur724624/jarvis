@@ -129,7 +129,7 @@ def merge(connect,data,*,verify=None):
                         and (len(base)==3 or type(base[3]) is int) and (len(base)<5 or type(base[4]) is int)
                         and (base[1] is None or type(base[1]) is int)):
                     raise ValueError('手机记录版本格式无效。')
-                row=db.execute("SELECT title,due,done,revision,progress FROM entries WHERE kind='task' AND id=?",(item['id'],)).fetchone()
+                row=db.execute("SELECT title,due,done,revision,progress FROM entries WHERE kind='task' AND repeat='' AND id=?",(item['id'],)).fetchone()
                 if not row or base!=[row[0],row[1],bool(row[2]),row[3],row[4]][:len(base)]:
                     raise ValueError('电脑端待办已经变化，本批未写入。请重新导出核对。')
                 db.execute('UPDATE entries SET title=?,alerted=CASE WHEN due IS ? AND done=? THEN alerted ELSE 0 END,'
@@ -147,7 +147,8 @@ def snapshot(connect,ids,progress=False):
         return []
     with closing(connect()) as db:
         return [dict(id=r[0],title=r[1],due=r[2],done=bool(r[3]),**({'progress':r[4],'revision':r[5]} if progress else {})) for r in db.execute(
-            "SELECT id,title,due,done,progress,revision FROM entries WHERE kind='task' AND id IN ("+','.join('?' for _ in ids)+')',ids)]
+            # The phone page has no repeat, so it could only turn these into single reminders.
+            "SELECT id,title,due,done,progress,revision FROM entries WHERE kind='task' AND repeat='' AND id IN ("+','.join('?' for _ in ids)+')',ids)]
 
 
 class NoRedirect(http.HTTPRedirectHandler):

@@ -4,7 +4,7 @@ import json, os, socket, subprocess, sys, tempfile, time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import local_ai as ai
 import pulse, engine246
-from contextlib import contextmanager
+from contextlib import closing,contextmanager
 from unittest.mock import patch
 import argparse, http.client, re, threading
 from collections import deque
@@ -140,8 +140,34 @@ def deterministic(query):
             return (due-int(now.timestamp()))//60
 
 
-def sample(model,role,query,detail=None,cancel=None,timeout=55):
-    body=dict(model=model,stream=True,think=False,options=dict(num_ctx=2048,num_predict=36,temperature=0),
+def layers(questions):
+    """The same questions step by step, without a model: the rules, the preview of the app, and what a temporary database holds
+    after the confirmation. In minutes. None means that the app asks for the time."""
+    from datetime import datetime
+    import dispatch,planner,server
+    rows=[]
+    with managed_home() as home,patch.object(server,'DB',Path(home)/'layers.sqlite'):
+        server.setup()
+        book=dispatch.Book(server.connect)
+        for query,_ in questions:
+            now=datetime.now(dispatch.KL).replace(microsecond=0)
+            found=planner.contract(query,now)
+            if preview:=found.get('preview'):
+                book.commit_quote(preview,book.quote(preview,'',preview['proof']),'',now)
+            with closing(server.connect()) as db,db:
+                saved=[r[0] for r in db.execute("SELECT due FROM entries WHERE kind='task'")]
+                db.execute('DELETE FROM entries')
+            shown,*saved=[(due-int(now.timestamp()))/60 for due in (preview['due'] if preview else now.timestamp(),*saved)]
+            rows.append(dict(rule=deterministic(query),preview=shown if preview or found['code']=='B' else None,saved=saved))
+    return rows
+
+
+def consistent(rows,questions):
+    return [(r['rule'],r['preview'],r['saved']) for r in rows]==[(v,v,[v] if v else []) for _,v in questions]
+
+
+def sample(model,role,query,detail=None,cancel=None,timeout=55,context=2048):
+    body=dict(model=model,stream=True,think=False,options=dict(num_ctx=context,num_predict=36,temperature=0),
               format=dict(type='object',properties=dict(minutes=dict(type='integer')),required=['minutes']),
               messages=[dict(role='system',content=role+' Extract requested reminder delay in minutes. Use zero if cancelled or negated.'),
                         dict(role='user',content=query)])
@@ -455,6 +481,32 @@ def backend_env(mode,env,source):
     for key in ('CUDA_VISIBLE_DEVICES','NVIDIA_VISIBLE_DEVICES','GPU_DEVICE_ORDINAL','HIP_VISIBLE_DEVICES','ROCR_VISIBLE_DEVICES'):
         if key in source:env[key]=source[key]
     if mode=='cpu':env['CUDA_VISIBLE_DEVICES']='-1'
+    # Same as the managed card service of the app. "mixed" keeps the engine's own split for comparison.
+    if mode in ('gpu','auto'):env['LLAMA_ARG_MMPROJ_OFFLOAD']='0'
+
+
+def session_cache():
+    """Optional shared driver cache, only inside a dedicated temporary benchmark session."""
+    if not os.environ.get('GENESIS_BENCH_SESSION'):return None
+    cache=Path(os.environ['GENESIS_BENCH_SESSION']).absolute()
+    if (cache.parent!=Path(tempfile.gettempdir()).resolve() or cache.resolve()!=cache
+            or not re.fullmatch('genesis-cuda-[a-z0-9_]+',cache.name) or not cache.is_dir()):
+        raise ValueError('invalid temporary session')
+    return cache
+
+
+@contextmanager
+def scheduler(child,backend):
+    """Send gpu and auto through the app's own scheduler, cpu and mixed straight to the engine."""
+    if backend not in ('gpu','auto'):
+        with patch.object(ai,'_process',child):yield
+        return
+    def refused():
+        # This probe has no separate CPU service. Never time a fallback as a card result.
+        raise pulse.ResourceLimit(ai._last_denial or 'not placed on the card')
+    with patch.multiple(ai,_mode=backend,_process=None,_accelerator=child,_accelerator_url=ai.BASE,_retry_after=0,
+                        _recover_at=0,_whole_after=0),patch.object(pulse,'claim_main',refused):
+        yield
 
 
 def measured(child,args,events,home):
@@ -489,10 +541,12 @@ def measured(child,args,events,home):
             seen.append(state['path'])
             print(json.dumps(dict(stage='residency',requested=args.backend,digest=digest,
                 during=sorted(paths),n=len(reads),ramMin=min((n for _,n in reads if n),default=None),
-                contextRequest=body.get('options',{}).get('num_ctx'),**state)),flush=True)
-    with patch.object(ai,'infer',observe),patch.object(ai,'_process',child):
+                contextRequest=body.get('options',{}).get('num_ctx'),
+                scheduler=(ai._policy if state['path'] in ('gpu','mixed') else ai._last_denial) if args.backend in ('gpu','auto') else None,
+                heldMiB=engine246.footprint(child),**state)),flush=True)
+    with patch.object(ai,'infer',observe),scheduler(child,args.backend):
         code=experiment(child,args,events,home)
-    allowed={'cpu':{'cpu'},'gpu':{'gpu','mixed'},'auto':{'cpu','gpu','mixed'}}
+    allowed={'cpu':{'cpu'},'mixed':{'gpu','mixed'},'gpu':{'gpu','mixed'},'auto':{'cpu','gpu','mixed'}}
     if not seen or set(seen)-allowed[args.backend]:
         print('BACKEND_UNVERIFIED',args.backend,sorted(set(seen)),flush=True)
         return 2
@@ -519,7 +573,8 @@ def managed_home():
 def run():
     parser=argparse.ArgumentParser()
     parser.add_argument('--cold-limit',type=int,choices=[55,180],default=55,help='Bound only the first extraction, seconds')
-    parser.add_argument('--backend',choices=('cpu','gpu','auto'),help='Managed comparison only. Default CPU, gpu requires residency evidence.')
+    parser.add_argument('--backend',choices=('cpu','mixed','gpu','auto'),help='Managed comparison only. Default CPU. '
+                        'mixed: layers split by the engine. gpu, auto: the scheduler of the app. All but cpu and auto require residency evidence.')
     choice=parser.add_mutually_exclusive_group()
     for key,model in zip(('fast','deep','expert'),BUDGET):
         choice.add_argument('--'+key,dest='model',action='store_const',const=model)
@@ -566,13 +621,14 @@ def run():
                   ('In three hours and a quarter, remind me to review notes.',195),
                   ('Ingatkan saya dalam 17 minit untuk rehat.',17)]
     if args.rules:
-        answers=[deterministic(q) for q,_ in cases]
-        print('Deterministic rules only',answers)
-        return int(answers!=[v for _,v in cases])
+        rows=layers(cases)
+        print('Deterministic rules only',[r['rule'] for r in rows])
+        print(json.dumps(dict(stage='layers',expected=[v for _,v in cases],preview=[r['preview'] for r in rows],saved=[r['saved'] for r in rows])))
+        return int(not consistent(rows,cases))
     if args.managed and not args.model:
         parser.error('--managed requires one model')
     if not args.managed:parser.error('Inference requires --managed')
-    if args.backend=='gpu' and engine246.gpu().get('freeMiB',0)<1024:
+    if args.backend in ('gpu','mixed') and engine246.gpu().get('freeMiB',0)<1024:
         print('BLOCKED GPU unavailable or low VRAM')
         return 2
     if not ai.EXE.is_file():
@@ -589,13 +645,10 @@ def run():
                    HOME=tmp,USERPROFILE=tmp,TEMP=tmp,TMP=tmp)
         backend_env(args.backend,env,os.environ)
         env.update(LOCALAPPDATA=tmp,APPDATA=tmp)
-        # Optional shared driver cache only inside a dedicated temporary benchmark session.
-        if os.environ.get('GENESIS_BENCH_SESSION'):
-            cache=Path(os.environ['GENESIS_BENCH_SESSION']).absolute()
-            if (cache.parent!=Path(tempfile.gettempdir()).resolve() or cache.resolve()!=cache
-                    or not re.fullmatch('genesis-cuda-[a-z0-9_]+',cache.name) or not cache.is_dir()):
-                parser.error('invalid temporary session')
-            env['CUDA_CACHE_PATH']=str(cache)
+        try:
+            if cache:=session_cache():env['CUDA_CACHE_PATH']=str(cache)
+        except ValueError as exc:
+            parser.error(str(exc))
         with subprocess.Popen([str(ai.EXE),'serve'],env=env,cwd=tmp,stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as child:
             ai.BASE='http://'+host

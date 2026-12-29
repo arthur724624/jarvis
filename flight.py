@@ -357,7 +357,7 @@ def view(db,row):
 
 def changed(f):
     for i,r in enumerate(f['records']):
-        if not r or any(r[key]!=v for key,v in f['original'][i].items()):
+        if not r or r['repeat'] or any(r[key]!=v for key,v in f['original'][i].items()):
             return True
     return False
 
@@ -501,6 +501,8 @@ def handle(connect,d,*,studio=None):
                 length=number(d.get('minutes'),1,240)
                 f['clock']=dict(index=i,**{'from':now,'until':now+length*60})
             else:
+                if r['repeat']:
+                    raise ValueError('这一步已改成重复提醒，没有完成状态。请先在待办里改为不重复。')
                 if f['clock'] and f['clock']['index']==i:
                     settle(f,now)
                 db.execute("UPDATE entries SET done=1 WHERE kind='task' AND id=?",(r['id'],))

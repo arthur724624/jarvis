@@ -196,7 +196,7 @@ def modify(data):
     with closing(connect()) as db, db:
         if op in ('edit','delete','undo','toggle'):
             db.execute('BEGIN IMMEDIATE')
-            row=db.execute("SELECT revision FROM entries WHERE id=?",(int(data['id']),)).fetchone()
+            row=db.execute("SELECT revision,repeat FROM entries WHERE id=?",(int(data['id']),)).fetchone()
             if row and data.get('revision',row[0])!=row[0]:
                 raise ValueError('记录已被修订，请重新打开最新版本。')
             if op=='undo':
@@ -228,6 +228,8 @@ def modify(data):
         elif op == 'delete':
             db.execute('DELETE FROM entries WHERE id=?', (int(data['id']),))
         elif op == 'toggle':
+            if row and row['repeat']:
+                raise ValueError('重复提醒没有完成状态。不再需要时，请删除它或改为不重复。')
             db.execute("UPDATE entries SET done=1-done,alerted=0 WHERE id=? AND kind='task'", (int(data['id']),))
         elif op == 'edit':
             due = data.get('due')
@@ -244,11 +246,17 @@ def modify(data):
 
 
 def due_now():
+    now=int(time.time())
     with closing(connect()) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        rows = db.execute("""SELECT id,title FROM entries WHERE due<=? AND done=0
-                           AND alerted=0 ORDER BY due""", (int(time.time()),)).fetchall()
-        db.executemany('UPDATE entries SET alerted=1 WHERE id=?', [(r['id'],) for r in rows])
+        # An older version may have marked a repeating entry as notified or done. It still comes back.
+        rows = db.execute("""SELECT id,title,due,repeat FROM entries WHERE due<=?
+                           AND (repeat!='' OR done=0 AND alerted=0) ORDER BY due""", (now,)).fetchall()
+        for r in rows:
+            if r['repeat']:
+                db.execute('UPDATE entries SET due=?,done=0,alerted=0 WHERE id=?',(planner.next_due(r['due'],r['repeat'],now),r['id']))
+            else:
+                db.execute('UPDATE entries SET alerted=1 WHERE id=?',(r['id'],))
         return [r['title'] for r in rows]
 
 
@@ -605,7 +613,8 @@ def _local_chat(data,revalidate):
     deep = mode=='deep' or (mode=='auto' and (specialty or joint or reasoning.needs_review(text) or planner.tier(text)=='deep'))
     prefs=learning.advice(connect,lead,text) if not data.get('isolated') else {}
     deep=deep or (mode=='auto' and prefs.get('deepen'))
-    model = (local_ai.DEEP_MODEL if data.get('attachment') else local_ai.choose()) if deep else local_ai.MODEL
+    model = ((local_ai.DEEP_MODEL if data.get('attachment') else local_ai.choose()) if deep else
+             local_ai.quick() if mode=='auto' else local_ai.MODEL)
     if mode=='deep' and model==local_ai.MODEL and not data.get('_queueOwned'):
         raise ValueError('深度模型尚未就绪。可等待资源释放，或手动选择快速模式。')
     if not model:
@@ -687,6 +696,8 @@ def _local_chat(data,revalidate):
         yield dict(phase='受当前资源、模型安装或退避限制，使用 2B',routeNote='资源、模型安装或退避限制')
     if deep or specialty or data.get('document'):
         yield dict(lead=lead, phase=phase, method=size+(' 深度 · 本机容量选型' if deep else ' 快速'))
+    elif model!=local_ai.MODEL:
+        yield dict(method=size+' 快速 · 已在显卡')
     spoken=data.get('voice') is True and (not deep or data.get('review') is False)
     if spoken:
         body['options']['num_predict']=260
@@ -1250,6 +1261,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError):
             return
         except HTTPError as e:
+            e.close()
             msg = {401:'API Key 未通过验证。', 429:'请求过于频繁，请稍后重试。',
                    400:'请求被拒绝，请检查余额、模型和附件。'}.get(e.code, f'服务返回 HTTP {e.code}')
         except ValueError as e:
@@ -1340,7 +1352,7 @@ if __name__ == '__main__':
     local_ai.schedule()
     def start_ai():
         try:
-            local_ai.start()
+            local_ai.prepare()
         except (OSError, ValueError) as exc:
             print('Local AI unavailable:', exc, flush=True)
     url = f'http://127.0.0.1:{server.server_port}/'
@@ -1356,6 +1368,9 @@ if __name__ == '__main__':
         worker.start()
     timer=threading.Thread(target=reminders,args=(watch.stop,),daemon=True)
     timer.start()
+    rules=threading.Timer(1,planner.prepare)
+    rules.daemon=True
+    rules.start()
     print('JARVIS   ' + url + '   |   Ctrl+C to stop', flush=True)
     if not args.no_browser:
         open_console(url,args.command_window)

@@ -229,7 +229,7 @@ def warm():
     with gate:
         if running or waiting:
             raise ValueError('正在推理，暂不预热。')
-    if 0<local_ai.resources()[0]<3000:
+    if 0<local_ai.resources(False)[0]<3000:
         raise ValueError('可用内存不足 3 GB，跳过预热。')
     start=time.monotonic()
     with slot(local_ai.MODEL):

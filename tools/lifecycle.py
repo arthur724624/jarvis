@@ -9,7 +9,7 @@ for key in list(os.environ):
     if key.startswith(('JARVIS_', 'ANTHROPIC_', 'OLLAMA_', 'GOOGLE_ROUTES_')):
         os.environ.pop(key)
 bootstrap="""
-import runpy,threading,http.server,pathlib,sentinel,companion,local_ai,time
+import runpy,threading,http.server,pathlib,sentinel,companion,local_ai,planner,time
 activate=http.server.ThreadingHTTPServer.server_activate
 def signal_ready(self):
     activate(self)
@@ -18,6 +18,13 @@ http.server.ThreadingHTTPServer.server_activate=signal_ready
 sentinel.AVAILABLE=False
 local_ai.installed=lambda:None
 companion.Companion.check=lambda *a:[]
+# The older reference compiles its rules at import and has no such step.
+prepare=getattr(planner,'prepare',None)
+def prepared():
+    prepare()
+    pathlib.Path('rules').write_text('')
+if prepare:
+    planner.prepare=prepared
 serve=http.server.ThreadingHTTPServer.serve_forever
 def run(self,**kwargs):
     pathlib.Path('serve').write_text(str(time.perf_counter()))
@@ -72,7 +79,7 @@ with tempfile.TemporaryDirectory() as folder:
         shutil.copy(src,folder)
     stop=Path(folder)/'stop'
     for _ in range(20 if profile else 3):
-        for name in ('listen','serve'):
+        for name in ('listen','serve','rules'):
             (Path(folder)/name).unlink(missing_ok=True)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))
@@ -93,6 +100,11 @@ with tempfile.TemporaryDirectory() as folder:
                 mark('cold_http',t)
                 for name in ('listen','serve'):
                     timings[name].append(round((float((Path(folder)/name).read_text())-t)*1000,2))
+                if not profile:
+                    # The rules get ready by themselves once the page is up.
+                    while not (Path(folder)/'rules').exists():
+                        assert child.poll() is None and clock()-t<12
+                        time.sleep(.01)
                 if '--single' not in sys.argv and not profile:
                     assert duplicate_exit(port)==0
                 for i in range(2 if profile else 10):

@@ -33,6 +33,7 @@ const icons={
  calendar:'M3 5h18v16H3ZM7 3v4M17 3v4M3 10h18M7 14h3m4 0h3M7 17h3',
  plus:'M12 4v16M4 12h16',memory:'m12 3 10 5-10 5L2 8zm-10 9 10 5 10-5M2 16l10 5 10-5',
  circle:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',check:'m4 12 5 5L20 6',
+ repeat:'m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
  wble:'m2 9 10-5 10 5-10 5zM6 11v6q6 5 12 0v-6M22 9v7',
  vscode:'m3 7 3-2 15 13-4 3zM3 17l3 2L21 6l-4-3zM17 3l4 2v14l-4 2Z',
  portal:'M2 9h20L12 3zM5 12v6m7-6v6m7-6v6M2 21h20',
@@ -115,6 +116,14 @@ function tick(){
 }
 tick();setInterval(tick,1000);
 const stamp=d=>new Date(d*1000).toLocaleString('zh-CN',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const often=(due,repeat)=>repeat==='weekly'?'每周'+'日一二三四五六'[new Date(due*1000).getDay()]:repeat==='daily'?'每天':'';
+// The weekday and the time of day are easier to check than a date alone.
+function spokenTime(due,repeat){
+  const d=new Date(due*1000),h=d.getHours(),two=n=>String(n).padStart(2,'0');
+  const time=(h<6?'凌晨':h<12?'上午':h<13?'中午':h<18?'下午':'晚上')+' '+(h>12?h-12:h)+':'+two(d.getMinutes())+(d.getSeconds()?':'+two(d.getSeconds()):'');
+  const day=d.toLocaleDateString('zh-CN',{year:d.getFullYear()===new Date().getFullYear()?undefined:'numeric',month:'long',day:'numeric',weekday:'long'});
+  return repeat?often(due,repeat)+' '+time+'，从 '+day+' 开始':day+' '+time;
+}
 function greeting(){
   const h=new Date().getHours();
   return (h<6?'夜深了':h<12?'早上好':h<18?'下午好':'晚上好')+'，'+(voiceProfile().title||prefs.title)+'。';
@@ -134,7 +143,9 @@ function readings(data){
   }
   $('battery').textContent=data.battery==null?'':(data.plugged?'已接电源 ':'电池 ')+data.battery+'%';
   $('total').textContent=data.total?'共 '+data.total+' GB':'';
-  $('vram').textContent=data.vramTotal?'显存 '+(data.vram/1024).toFixed(1)+' / '+(data.vramTotal/1024).toFixed(1)+' GB':'暂无读数';
+  $('vram').textContent=data.vramTotal?'显存 '+(data.gpuAsleep?'':(data.vram/1024).toFixed(1)+' / ')+(data.vramTotal/1024).toFixed(1)+' GB':'暂无读数';
+  // Reading a sleeping card would wake it.
+  if(data.gpuAsleep)$('gpu').textContent='休眠';
   $('gpuRow').title=data.gpuName||'未检测到 NVIDIA 性能数据';
   $('free').textContent=data.free!=null?'剩余容量 '+data.free+' GB':'';
   document.querySelector('.graph').style.display=data.cpu==null?'none':'';
@@ -212,12 +223,15 @@ function render(){
     }
     for(const e of list){
       const row=node('div','','entry');
-      if(tasks){
+      if(tasks&&e.repeat){
+        // It comes back by itself, so there is nothing to tick off.
+        const mark=node('span','','repeats');icon(mark,'repeat');row.append(mark);
+      }else if(tasks){
         const mark=button('',()=>update({op:'toggle',id:e.id,revision:e.revision}),'',e.done?'check':'circle');
         mark.setAttribute('aria-label',(e.done?'恢复':'完成')+e.title);row.append(mark);
       }
       const title=button(e.title,()=>edit(kind,e),e.done?'checked':'');
-      if(e.due)title.append(node('small',stamp(e.due),!e.done&&e.due<=Date.now()/1000?'overdue':''));
+      if(e.due)title.append(node('small',(e.repeat?often(e.due,e.repeat)+' · 下次 ':'')+stamp(e.due),!e.done&&e.due<=Date.now()/1000?'overdue':''));
       if(entryInfo(e))title.append(node('small',entryInfo(e)));
       row.append(title);box.append(row);
     }
@@ -226,7 +240,7 @@ function render(){
 function edit(kind,e={},proposal=false){
   const task=kind==='task';
   dialog((e.id?'编辑':'添加')+(task?'任务':'记忆'),'<form id="editor"><label>内容<textarea id="title" rows="3" required maxlength="240"></textarea></label>'+
-    (task?'<label>提醒时间（本地时间，可留空）<input type="datetime-local" id="due" min="2000-01-01T00:00" max="2099-12-31T23:59"></label>':'')+
+    (task?'<label>提醒时间（本地时间，可留空）<input type="datetime-local" id="due" min="2000-01-01T00:00" max="2099-12-31T23:59"></label><label>重复<select id="repeat"><option value="">不重复</option><option value="daily">每天</option><option value="weekly">每周</option></select></label><small id="whenLine" role="status"></small>':'')+
     '<div class="row" id="edits"><button class="primary">保存</button></div></form>');
   if(!task&&e.id)$('editor').prepend(node('small','第 '+(e.revision||1)+' 版 · '+({local:'本机录入',correction:'手动修订'}[e.revision_source]||'旧记录')+'。编辑或删除会清空当前对话。已保存的历史任务及导出副本可能仍含旧内容。'));
   $('title').value=e.title||'';$('title').focus();
@@ -235,18 +249,25 @@ function edit(kind,e={},proposal=false){
     $('heading').textContent=e.due?'确认提醒':'请补充提醒时间';
     $('due').required=true;
     $('due').parentElement.firstChild.nodeValue='提醒时间（本地时间，必填）';
-    const hint=e.due?'核对日期和时间后再保存，关闭即可取消。':'你想在哪一天、几点收到提醒？请填写具体日期和时间，再确认保存。';
+    const hint=e.note==='repeat'?'目前只能每天或每周重复。请选择重复方式和第一次的时间，或者只提醒一次。':
+      !e.due?e.repeat?'要在'+(e.repeat==='daily'?'每天':'每周哪一天、')+'几点提醒你？请填写第一次的日期和时间，再确认保存。':
+        '你想在哪一天、几点收到提醒？请填写具体日期和时间，再确认保存。':
+      !e.title?'要提醒你做什么？请填写内容，并核对时间。':'核对日期和时间后再保存，关闭即可取消。';
+    if(e.said)$('editor').prepend(node('small','你说的是「'+e.said+'」'));
     $('editor').prepend(node('p',hint,'warn'));
-    if(!e.due){
-      $('title').placeholder='要提醒你做什么？';
-      if(e.title)$('due').focus();
-      answer(hint);
-    }
+    $('title').placeholder='要提醒你做什么？';
+    if(!e.due&&e.title)$('due').focus();
+    if(!e.due||!e.title)answer(hint);
     $('due').step='1';
     $('edits').append(button('取消',()=>{close();answer('已取消，未设置提醒。',false)},'secondary'));
   }
   if(e.due){
     const d=new Date(e.due*1000);$('due').value=new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,proposal?19:16);
+  }
+  if(task){
+    $('repeat').value=e.repeat||'';
+    const line=()=>{const due=Date.parse($('due').value)/1000;$('whenLine').textContent=due?spokenTime(due,$('repeat').value):''};
+    $('due').oninput=$('repeat').onchange=line;line();
   }
   const keep=node('input');keep.type='checkbox';
   if(e.id&&!task){
@@ -269,9 +290,9 @@ function edit(kind,e={},proposal=false){
       const match=correction.value.trim().match(/^(?:不是.+?[，, ]+)?改成(半小时后|(?:上午|下午|晚上|凌晨|中午)?[一二三四五六七八九十两\d]+点(?:半)?)$/);
       if(!match)return toast('请提供明确的新时间。');
       const next=new Date($('due').value),original=new Date(e.due*1000);
-      const h=match[1];
+      const h=match[1],form=$('editor'),repeat=$('repeat').value;
       if(h==='半小时后'){
-        const form=$('editor');
+        if(repeat)return toast('重复提醒请改成具体时间，例如 改成九点。');
         try{
           const intent=await api('intent',{text:h+'提醒我'+$('title').value,preview:true,prior:e.ticket,project:proposalScope});
           if(intent.preview?.ticket&&form.isConnected&&work.project()===proposalScope)
@@ -284,25 +305,26 @@ function edit(kind,e={},proposal=false){
       const day=next.getFullYear()+'年'+(next.getMonth()+1)+'月'+next.getDate()+'日';
       const updated=reminder(day+prefix+h+'提醒我'+$('title').value);
       if(!updated?.due)return toast('该时间已过或不明确，请手动选择。');
-      const form=$('editor');
-      const {ticket}=await api('intent',{op:'form',item:updated,prior:e.ticket,project:proposalScope});
-      if(form.isConnected&&work.project()===proposalScope)edit('task',{...updated,ticket},true);
+      const item={...updated,repeat};
+      const {ticket}=await api('intent',{op:'form',item,prior:e.ticket,project:proposalScope});
+      if(form.isConnected&&work.project()===proposalScope)edit('task',{...item,ticket},true);
     },'secondary'));
   }
   let sent=false;
   $('editor').onsubmit=async ev=>{
     ev.preventDefault();
     if(sent)return;
-    const item={kind,title:$('title').value,due:task&&$('due').value?Date.parse($('due').value)/1000:null,...details()};
+    const item={kind,title:$('title').value,due:task&&$('due').value?Date.parse($('due').value)/1000:null,...(task&&{repeat:$('repeat').value}),...details()};
     if(proposal&&(!item.title.trim()||!Number.isFinite(item.due)||item.due<=Date.now()/1000))
       return failure(Error('请填写提醒内容并选择未来的日期和时间。'));
-    if(item.due&&item.due<Date.now()/1000&&!confirm('此时间已过，保存后会立即提醒。继续吗？'))return;
+    if(item.repeat&&!item.due)return failure(Error('重复提醒需要日期和时间。'));
+    if(item.due&&!item.repeat&&item.due<Date.now()/1000&&!confirm('此时间已过，保存后会立即提醒。继续吗？'))return;
     sent=true;
     const editor=ev.currentTarget;
     try{
       if(proposal){
-        const changed=e.ticket&&(e.due!==item.due||e.title!==item.title);
-        if(changed&&!confirm('按手动修改后的内容重新确认？\n'+stamp(item.due)+' '+item.title)){sent=false;return}
+        const changed=e.ticket&&(e.due!==item.due||e.title!==item.title||(e.repeat||'')!==item.repeat);
+        if(changed&&!confirm('按手动修改后的内容重新确认？\n'+spokenTime(item.due,item.repeat)+' '+item.title)){sent=false;return}
         if(proposalScope!==work.project())throw Error('项目已切换，请重新预览。');
         const timingChanged=['effort','progress','travel','buffer'].some(k=>(e[k]??0)!==(item[k]??0));
         const ticket=changed||timingChanged||!e.ticket?(await api('intent',{op:'form',item,project:proposalScope,prior:e.ticket})).ticket:e.ticket;
@@ -312,7 +334,7 @@ function edit(kind,e={},proposal=false){
       else await update(e.id?{op:'edit',id:e.id,revision:e.revision,keepPrevious:keep.checked,...item}:{op:'add',items:[item]});
       if(!editor.isConnected)return;
       close();
-      if(proposal)answer('已设置提醒 · '+stamp(item.due)+' '+item.title,false);
+      if(proposal)answer('已设置提醒 · '+(item.repeat?spokenTime(item.due,item.repeat):stamp(item.due))+' '+item.title,false);
     }catch(err){
       if(proposal){
         editor.querySelector('.primary').disabled=true;
@@ -1060,11 +1082,12 @@ $('obj').onchange=async e=>{
   }catch(err){failure(err)}
 };
 
-async function ask(text,file,signal,voice=false){
+// chat: the server read the text as a question, so the model gets no tools.
+async function ask(text,file,signal,voice=false,chat=false){
   const isolated=file?.isolated===true;
   const payload={provider:isolated?'local':provider,assistant:prefs.assistant,text,model:prefs.model,search:!isolated&&!localMode()&&prefs.search,
-    tools:localMode()&&!file&&!libraryScope&&prefs.toolsEnabled!==false,
-    planOnly:localMode()&&!file&&!libraryScope&&toolRoute(text)==='plan',
+    tools:!chat&&localMode()&&!file&&!libraryScope&&prefs.toolsEnabled!==false,
+    planOnly:!chat&&localMode()&&!file&&!libraryScope&&toolRoute(text)==='plan',
     mode:prefs.mode,team:teamEnabled(),review:prefs.review!==false,library:!isolated&&localMode()?libraryScope:null,
     share:!isolated&&(localMode()?!!prefs.localShare:prefs.share),history:isolated?[]:(context[prefs.assistant]||[]),
     project:localMode()?work.project():''};
@@ -1205,6 +1228,10 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
   document.body.classList.add('busy');$('send').disabled=true;stopState();
   try{
     const cmd=text.replace(/[。，！!?？.]+$/,'').trim();
+    const agenda=(hello='')=>{
+      const list=entries.filter(e=>e.kind==='task'&&!e.done);
+      return answer(hello+'你有 '+list.length+' 项待办。'+(list.length?'\n'+list.slice(0,6).map(e=>(e.due?stamp(e.due)+'  ':'')+e.title).join('\n'):''));
+    };
     if(!file&&visionCommand(cmd)==='stop'){cameraOff();return answer('已停止画面采集。',false)}
     if(!file&&!libraryScope){
       const query=cmd.replace(/[\s，,]/g,'');
@@ -1297,9 +1324,14 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
       if(/^(?:工作状态|查看建议|分析内存占用|通勤建议|任务安排|今天怎么安排|安排今天的任务|任务试排)$/.test(cmd))return await work.insights();
       if(/^(?:请|帮我)?(?:查看|检查|打开|运行)?(?:电脑安全|安全检查|安全状态|安全报告|安全哨兵|security check)$/i.test(cmd))return await securityDialog();
       const intent=await api('intent',{text:cmd,preview:true,project:work.project()},signal);
+      signal.throwIfAborted();
+      // The words of a reminder are its content. They start nothing else.
+      if(intent.preview?.tool==='reminder')return edit('task',intent.preview,true);
+      if(intent.draft)return edit('task',{...intent.draft,said:cmd},true);
+      if(intent.tasks)return agenda();
+      if(intent.reason==='existing')return agenda('已有的提醒在「任务与提醒」里修改、停止或删除，现在没有改动。');
       if(/^改成半小时后[。.]?$/.test(cmd))return answer('你要修改哪条提醒？请先打开唯一的提醒预览，再更正时间。',false);
       if(intent.contract?.replacement)return answer('要修改哪一条提醒？请在对应提醒里核对时间。',false);
-      signal.throwIfAborted();
       if(intent.code==='N'&&!intent.reference&&/^(?:课表|生成课表|timetable)$|(?:开发|制作|做|生成|创建|设计|build|create|generate).*(?:课表|时间表系统|timetable)/i.test(cmd))return await work.open(cmd);
       if(intent.code!=='B'&&!intent.reference&&/(?:项目|网页).*(?:排版|布局|响应式)|(?:检查|优化|改善).*(?:网页排版|项目布局|项目$|项目有没有问题|项目有没问题)/.test(cmd))return work.audit(cmd);
       if(intent.code!=='B'&&!intent.reference&&/^(?:请|帮我|请帮我)?(?:准备.{0,12}(?:实验课|考试|课程|复习)|制定.{0,20}计划|综合诊断|多步规划)/.test(cmd))return await work.open(cmd);
@@ -1308,10 +1340,8 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
       if(intent.reason==='deferred')return answer('指令带有等待条件，没有执行或预约。准备好后请重新下达指令。',false);
       if(intent.code==='B')
         return answer('这句话包含否定、改口或受限操作。没有执行，请重新说明最终要求。',false);
-      if(intent.reference&&!/^(?:编程与 Debug|代码排错|检查代码|调试代码)$/i.test(cmd))return await ask(text,null,signal,voice);
+      if(intent.reference&&!/^(?:编程与 Debug|代码排错|检查代码|调试代码)$/i.test(cmd))return await ask(text,null,signal,voice,true);
       const route=intent.code==='R'?'':intent.kinds.length>1&&new Set(intent.kinds).size>1?'plan':toolRoute(cmd);
-      if(intent.code==='R'&&intent.preview?.tool==='reminder')return edit('task',intent.preview,true);
-      if(intent.code==='R'&&/提醒我不要忘记/.test(cmd))return edit('task',reminder(cmd)||{title:cmd.split('提醒我')[1],due:null},true);
       if(intent.code==='A'&&/^(?:(?:tolong|boleh|saya nak)\s+)?(?:buka(?:kan)?|lancarkan|mulakan)\s+/i.test(cmd)){
         const query=cmd.replace(/^(?:(?:tolong|boleh|saya nak)\s+)?(?:buka(?:kan)?|lancarkan|mulakan)\s+/i,'').replace(/\s+sekarang$/i,'');
         return await desktop.browse('apps',{query:/^kalkulator$/i.test(query)?'calculator':query,proposed:true});
@@ -1344,14 +1374,12 @@ async function submit(raw,file=null,preserveInput=false,voice=false){
       if(/^(我的记忆|查看记忆|你记得什么|memories)$/i.test(cmd))
         return answer(entries.filter(usableMemory).map(e=>e.title).join('\n')||'当前范围没有保存的记忆。');
       if(/^(早上好|早安|简报|任务|我的任务|今天有什么安排|good morning|briefing|tasks)$/i.test(cmd)){
-        const list=entries.filter(e=>e.kind==='task'&&!e.done);
-        return answer(greeting()+'你有 '+list.length+' 项待办。'+(list.length?'\n'+list.slice(0,6).map(e=>(e.due?stamp(e.due)+'  ':'')+e.title).join('\n'):''));
+        return agenda(greeting());
       }
       if(/^(现在几点|时间|what time is it|time)$/i.test(cmd))return answer($('date').textContent+' '+$('clock').textContent);
       if(/^(系统状态|电脑状态|system status|status)$/i.test(cmd))
         return answer('处理器 '+$('cpu').textContent+'，内存 '+$('ram').textContent+'，磁盘 '+$('disk').textContent+'。'+$('battery').textContent);
-      const item=reminder(cmd),mem=cmd.match(/^(?:记住|记一下|remember\s+)(.+)$/i),task=cmd.match(/^(?:添加任务|新增任务|添加待办|add task\s+)(.+)$/i);
-      if(item)return edit('task',item,true);
+      const mem=cmd.match(/^(?:记住|记一下|remember\s+)(.+)$/i),task=cmd.match(/^(?:添加任务|新增任务|添加待办|add task\s+)(.+)$/i);
       if(mem||task){
         const entry={title:(mem||task)[1].trim(),kind:mem?'memory':'task'};
         if(mem&&work.project())return edit('memory',{...entry,category:'project',project:work.project(),owner:prefs.assistant});

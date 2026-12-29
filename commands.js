@@ -14,7 +14,8 @@ export const wake=/^(?:hey\s+)?(?:jarvis\b|贾维斯|贾维丝|加维斯|嘉维�
 // Guard the direct-command shortcuts too. A mixed request must not be
 // partially executed as a single shortcut before the plan is reviewed.
 export function toolRoute(text){
-  text=text.replace(/提醒我不要忘记/g,'提醒我记得');
+  text=text.replace(/提醒我不要忘记/g,'提醒我记得').replace(/能不能|可不可以/g,'可以');
+  if(/^\s*(?:记住|记一下|新增任务|添加任务|添加待办|remember\b|add task\b)/i.test(text))return '';
   if(/先不打开|没让|不是让|不允许|算了|不必|改成|撤回|\b(?:jangan|tak perlu|batal(?:kan)?|tidak mahu|forget it|never mind|instead)\b/i.test(text))return 'blocked';
   const reminder=/提醒|通知我|喊我|叫我|闹钟|记得|备忘|\b(?:remind|notify|alarm)\b/i;
   const launch=/打开|开启|启动|调出|开个|开一下|拉起|想用|帮我开(?!发)|\b(?:open|launch|start)\b/i;
@@ -24,7 +25,6 @@ export function toolRoute(text){
   if(!kinds.length)return '';
   if(/删[除掉]|付款|转账|支付|下单|清空|卸载|汇款|格式化|\b(?:delete|erase|remove|pay|purchase|transfer|uninstall)\b/i.test(text))return 'blocked';
   if(/不要|不能|不想|不需要|不准|禁止|取消|别(?!忘|让)|\b(?:not|never|don['’]?t|cancel)\b/i.test(text))return 'blocked';
-  if(/^(?:记住|记一下|新增任务|添加任务|添加待办|remember\b|add task\b)/i.test(text))return '';
   if(clauses.filter(c=>kinds.some(rx=>rx.test(c))).length>1&&
      (kinds.length>1||clauses.filter(c=>reminder.test(c)).length>1))return 'plan';
   if(kinds.length>1&&/(?:和|以及|还有|再帮我)/.test(text))return 'plan';

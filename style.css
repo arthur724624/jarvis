@@ -73,6 +73,8 @@ p{margin:6px 0;color:var(--muted);font-size:14px;line-height:1.7}
 .entry{display:flex;align-items:flex-start;padding:6px 0;gap:7px}
 .entry button{text-align:left;align-items:flex-start;justify-content:start;min-width:0;font-size:14px;overflow-wrap:anywhere;padding:6px}
 .entry button:last-child{flex:1;display:block}
+.entry .repeats{padding:6px;color:var(--muted)}
+#whenLine{display:block;min-height:1.4em;color:var(--ice)}
 .entry small,.log small{display:block;margin-top:3px}
 .entry .checked{text-decoration:line-through;color:var(--muted)}
 .entry .overdue,.warn{color:var(--gold)}

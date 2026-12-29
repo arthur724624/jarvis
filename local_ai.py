@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import subprocess
 import threading
-import ctypes
 import socket
 import select
 import time
@@ -41,6 +40,8 @@ _mode='legacy'
 _last_device=None
 _last_denial=''
 _recover_at=0
+_recover_model=''
+_whole_after=0
 _actor=ContextVar('actor',default=None)
 _MODEL_DIR=HOME/'models'
 
@@ -65,6 +66,9 @@ def set_preference(mode,confirmed):
 
 def diagnostics():
     data=engine246.inspect()
+    total=(data.get('gpu') or {}).get('totalMiB')
+    # By the size of the card. The free part also shrinks because of our own loaded model.
+    data['whole']=[m for m in (MODEL,DEEP_MODEL) if type(total)==int and engine246.whole(m==DEEP_MODEL,total-150,total)]
     with pulse.gate:
         last=pulse.samples[-1] if pulse.samples else {}
         data.update(mode=_mode,pending=preference(),reason=_last_denial,path='idle',
@@ -105,17 +109,13 @@ def request_stop():
     _stopped.set()
 
 
-def resources():
-    if os.name!='nt':
+def resources(card=True):
+    """Free memory and free card memory in MiB. A sleeping card takes 1 to 2 seconds to answer, so ask it only if its number is used."""
+    ram=engine246.memory()[1]
+    if not ram:
         return 0,0
     import vision
-    gpu=vision.gpu()
-    # MEMORYSTATUSEX begins with two DWORDs, then seven DWORDLONGs.
-    info=(ctypes.c_uint64*8)()
-    info[0]=ctypes.sizeof(info)
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(info)):
-        return 0,0
-    return info[2]//1048576,gpu.get('vramFree',0)
+    return ram,vision.gpu().get('vramFree',0) if card else 0
 
 
 def runtime():
@@ -155,10 +155,10 @@ def capacity(names,ram,loaded,vram=0):
 
 
 def inventory():
-    ram,vram=resources()
+    ram,vram=resources(os.environ.get('JARVIS_GPU')=='1')
     with endpoint('/api/ps',timeout=1) as response:
         loaded=json.load(response)['models']
-    return ram,loaded,vram if os.environ.get('JARVIS_GPU')=='1' else 0
+    return ram,loaded,vram
 
 
 def available_for(model,ram,loaded):
@@ -167,6 +167,22 @@ def available_for(model,ram,loaded):
     if not isinstance(loaded,(list,tuple)):return 0
     same=[row for row in loaded if isinstance(row,dict) and row.get('name')==model and 'size_vram' in row]
     return budget(ram,same)
+
+
+def _held(model,row,child):
+    """MiB that a loaded model already takes out of the free memory. Its next answer does not need them again."""
+    held=engine246.footprint(child)
+    if held is None:
+        held=max(0,row['bytes']-row['vramBytes'])//1048576 if row['path'] in ('cpu','mixed','gpu') else 0
+    return min(held,BUDGET[model])
+
+
+def _room(model,ram,loaded):
+    """Free MiB for the next answer of the main service, with what its loaded model already holds."""
+    row=engine246.resident(loaded,model)
+    if row['path'] in ('cpu','mixed','gpu') and engine246.footprint(_process) is not None:
+        return ram+_held(model,row,_process)
+    return available_for(model,ram,loaded)
 
 
 def choose(*,expert=False):
@@ -178,16 +194,16 @@ def choose(*,expert=False):
         ram,loaded,vram=inventory()
         # This credit is for selection only. The selected service must independently
         # validate its own residency and budget at dispatch, including CPU fallback.
+        # There is one lane, so whatever the card service holds is reused or makes room.
+        spare=0
         if _mode in ('auto','gpu') and _accelerator and accelerator_allowed():
-            resident=engine246.owned(_client,_accelerator_url,_accelerator,DEEP_MODEL)
-            if resident['path'] in ('gpu','mixed') and resident.get('context')==4096:
-                loaded=[*loaded,dict(name=DEEP_MODEL,size=resident['bytes'],size_vram=resident['vramBytes'])]
+            spare=_held(DEEP_MODEL,engine246.owned(_client,_accelerator_url,_accelerator,DEEP_MODEL),_accelerator)
         with pulse.gate:
             # A main-lane caller will wait for its predecessor. Only the
             # separate accelerator may remain active at dispatch time.
             ram-=pulse.reservations.get('fast',0)
             now=time.monotonic()
-            eligible=[m for m in ((EXPERT_MODEL,DEEP_MODEL,MODEL) if expert else (DEEP_MODEL,MODEL)) if m in names and available_for(m,ram,loaded)>=REQUEST_BUDGET[m]
+            eligible=[m for m in ((EXPERT_MODEL,DEEP_MODEL,MODEL) if expert else (DEEP_MODEL,MODEL)) if m in names and _room(m,ram,loaded)+(spare if m!=EXPERT_MODEL else 0)>=REQUEST_BUDGET[m]
                       and pulse.failures.get(m,(0,0))[1]<=now]
             best=next(iter(eligible),None)
             old,stamp=_last_choice
@@ -198,6 +214,14 @@ def choose(*,expert=False):
             return best
     except (OSError,ValueError,KeyError,TypeError,AttributeError):
         return None
+
+
+def quick():
+    """Model for a short question. A 4B that is already on the card answers sooner than a change to the 2B."""
+    if _mode in ('auto','gpu') and _accelerator and accelerator_allowed():
+        row=engine246.owned(_client,_accelerator_url,_accelerator,DEEP_MODEL)
+        if row['path']=='gpu' and row.get('context')==4096:return DEEP_MODEL
+    return MODEL
 
 
 def _context_extra(body):
@@ -220,7 +244,7 @@ def admit(body):
         raise ValueError('无法确认所选模型已安装，请检查本地服务或更换模型。')
     try:
         ram,loaded,vram=inventory()
-        available=available_for(model,ram,loaded)
+        available=_room(model,ram,loaded)
         need=REQUEST_BUDGET[model]+_context_extra(body)
     except (OSError,KeyError,ValueError,TypeError,AttributeError):
         raise pulse.ResourceLimit('无法读取本机资源，暂缓推理。') from None
@@ -267,8 +291,7 @@ def release_after_stage(model):
         if not free or not total or free>=REQUEST_BUDGET[model]:return
         row=engine246.owned(_client,url,child,model)
         if row['path'] not in ('mixed','cpu','gpu'):return
-        cpu=max(0,row['bytes']-row['vramBytes'])//1048576
-        if free+min(cpu,BUDGET[model])>=REQUEST_BUDGET[model]+192:return
+        if free+_held(model,row,child)>=REQUEST_BUDGET[model]+192:return
         pulse.check()
         if prev is not _last_device or child.poll() is not None or stopping():return
         req=request.Request(url+'/api/generate',json.dumps(dict(model=model,keep_alive=0)).encode(),
@@ -334,20 +357,23 @@ def _gpu_service(model=MODEL,managed=False):
         if _stopped.is_set(): raise pulse.Cancelled('服务已停止。')
         if time.monotonic()<_retry_after:
             return ''
-        ram,vram=resources()
         if _accelerator and _accelerator.poll() is None:
+            if managed:return _accelerator_url
             try:
                 with _client.open(_accelerator_url+'/api/ps',timeout=1) as response:
                     loaded=any(m.get('name')==model for m in json.load(response)['models'])
-                if loaded or managed:
+                if loaded:
                     return _accelerator_url
+                ram,vram=resources()
                 if ram>=2800 and vram>=3000:
                     return _accelerator_url
             except (OSError,KeyError,ValueError):
                 _retry_after=time.monotonic()+30
             _policy='加速服务暂缓 · 主服务接管'
             return ''
-        if not managed and (ram<2800 or vram<3000):
+        # The scheduler has checked a managed request already.
+        ram,vram=(2800,3000) if managed else resources()
+        if ram<2800 or vram<3000:
             _policy='资源紧张 · 单服务排队'
             return ''
         with socket.socket() as probe:
@@ -358,6 +384,9 @@ def _gpu_service(model=MODEL,managed=False):
         env=dict(os.environ,OLLAMA_HOST=host,OLLAMA_MODELS=str(_MODEL_DIR),OLLAMA_NO_CLOUD='1',
                  OLLAMA_KEEP_ALIVE='45s',OLLAMA_NUM_PARALLEL='1',OLLAMA_MAX_LOADED_MODELS='1',
                  USERPROFILE=str(HOME),HOME=str(HOME),CUDA_CACHE_PATH=str(cache))
+        if managed:
+            # Only pictures need this part of the model. Its 860 MiB stay in RAM so that every text layer fits on the card.
+            env['LLAMA_ARG_MMPROJ_OFFLOAD']='0'
         for key in ('ANTHROPIC_API_KEY','JARVIS_HA_TOKEN','OLLAMA_API_KEY','OLLAMA_ORIGINS','GOOGLE_ROUTES_API_KEY'):
             env.pop(key,None)
         with (HOME/'accelerator.log').open('wb') as log:
@@ -386,29 +415,71 @@ def _gpu_service(model=MODEL,managed=False):
         return ''
 
 
+def _unload(url,child):
+    """Unload the idle models of one own service and wait until their memory is free again."""
+    try:
+        for row in engine246.loaded(_client,url,child):
+            req=request.Request(url+'/api/generate',json.dumps(dict(model=row['name'],keep_alive=0)).encode(),
+                                {'Content-Type':'application/json'})
+            with _open(req,8) as res:
+                if json.load(res).get('done') is not True:return
+        for delay in (.1,.2,.4,.8,1.5):
+            pulse.check()
+            if not engine246.footprint(child):return
+            time.sleep(delay)
+    except pulse.Cancelled:raise
+    except (OSError,ValueError,TypeError,KeyError):pass
+
+
 def adaptive(body):
-    global _last_denial,_recover_at,_policy
+    """URL of the card service for this request, or '' for the main service. The caller holds the inference slot."""
+    global _last_denial,_recover_at,_recover_model,_policy
     model=body['model']
     if not accelerator_allowed():
         _last_denial='外部设备限制'
         return ''
-    total,free=engine246.memory()
-    gpu=engine246.gpu()
-    state=engine246.owned(_client,_accelerator_url,_accelerator,model)
+    state=pulse._active.get() or {}
+    context=body.get('options',{}).get('num_ctx',4096)
     extra=_context_extra(body)
-    reusable=state['path'] in ('mixed','gpu') and state.get('context')==body.get('options',{}).get('num_ctx',4096)
-    credit=(state['bytes']-state['vramBytes'])//1048576 if reusable else 0
-    choice=engine246.select(_mode,model==DEEP_MODEL,min(total,free+min(credit,BUDGET[model])) if free and total else None,
-        total,gpu.get('freeMiB'),extra,reusable,gpu.get('load'),bool((pulse._active.get() or {}).get('voice')))
-    if not choice['gpu']:
-        _last_denial=choice['reason']
-        _recover_at=time.monotonic()+10
-        return ''
-    if time.monotonic()<_recover_at and not reusable:
+    rows=engine246.loaded(_client,_accelerator_url,_accelerator)
+    row=engine246.resident(rows,model)
+    reusable=row['path'] in ('mixed','gpu') and row.get('context')==context
+    credit=_held(model,row,_accelerator) if reusable else 0
+    if model==_recover_model and time.monotonic()<_recover_at and not reusable:
         _last_denial='等待资源稳定后恢复加速'
         return ''
-    pulse.reserve(max(0,REQUEST_BUDGET[model]+extra-min(credit,BUDGET[model])),free)
+
+    def decide(ram=0,vram=0):
+        total,free=engine246.memory()
+        gpu={} if reusable else engine246.gpu()
+        room=gpu.get('freeMiB')
+        if room is not None:room=min(room+vram,gpu.get('totalMiB') or room)
+        # A split model stays split until it is unloaded. Another layer count would load it again.
+        fits=row['path']=='gpu' if reusable else time.monotonic()>=_whole_after and engine246.whole(
+            model==DEEP_MODEL,room,gpu.get('totalMiB'),context)
+        return free,fits,engine246.select(_mode,model==DEEP_MODEL,min(total,free+credit+ram) if free and total else None,
+            total,room,extra,reusable,gpu.get('load'),bool(state.get('voice')),fits)
+
+    free,fits,choice=decide()
+    if not choice['gpu'] and state.get('lane')=='main':
+        # The only lane is ours, so the other models of this app are idle. Unload them only if that is enough.
+        own=[*([] if reusable else [(_accelerator_url,_accelerator)]),(BASE,_process)]
+        idle=[(url,child,held) for url,child in own if (held:=engine246.footprint(child))]
+        vram=0 if reusable else sum(m['size_vram'] for m in rows if isinstance(m,dict) and type(m.get('size_vram'))==int)//1048576
+        if idle and decide(sum(held for *_,held in idle),vram)[2]['gpu']:
+            for url,child,_ in idle:
+                _unload(url,child)
+                free,fits,choice=decide()
+                if choice['gpu']:break
+    if not choice['gpu']:
+        _last_denial=choice['reason']
+        _recover_at,_recover_model=time.monotonic()+10,model
+        return ''
+    pulse.reserve(max(0,REQUEST_BUDGET[model]+extra-credit),free)
     _policy=choice['reason']
+    # Between two questions of a conversation the model stays, unless memory is short.
+    left=free if reusable else free-(2048 if fits else 3072)
+    state.update(whole=fits,cold=not reusable,ttl='3m' if left>=2560 else '45s' if left>=1536 else '15s')
     url=_gpu_service(model,True)
     if not url:_last_denial='加速服务正在冷却或未就绪'
     return url
@@ -416,8 +487,13 @@ def adaptive(body):
 
 def infer(body,timeout):
     """Dispatch inference only. Never replay streamed tokens or actions."""
-    global _policy,_retry_after,_last_device,_last_denial
+    global _policy,_retry_after,_last_device,_last_denial,_whole_after
     pulse.ready(body['model'])
+    options=body.get('options') or {}
+    if options.get('num_ctx',4096)<4096:
+        # Another context size makes the engine load the whole model again, 4 to 13 seconds.
+        body={**body,'options':{**options,'num_ctx':4096}}
+    plan={}
     managed=_mode in ('auto','gpu') and body['model'] in (MODEL,DEEP_MODEL)
     if managed or (_scheduled and body['model']==MODEL):
         try:
@@ -431,10 +507,11 @@ def infer(body,timeout):
         try:
             if url and time.monotonic()>=_retry_after:
                 # expire under pressure through Ollama's idle timer, never evict live generations
-                ttl='15s' if managed and (engine246.memory()[1] or 0)<4096 else '45s'
-                data={**body,'keep_alive':ttl}
+                plan=(pulse._active.get() or {}) if managed else {}
+                data={**body,'keep_alive':plan.get('ttl','45s')}
+                if plan.get('whole'):data['options']={**body.get('options',{}),'num_gpu':99}
                 req=request.Request(url+'/api/chat',json.dumps(data).encode(),{'Content-Type':'application/json'})
-                if not managed:pulse.reserve(1200+_context_extra(body),resources()[0])
+                if not managed:pulse.reserve(1200+_context_extra(body),resources(False)[0])
                 pulse.check()
                 res=_open(req,timeout)
                 _last_device=('accelerator',url,_accelerator,body['model'],_actor.get(),time.time())
@@ -445,6 +522,9 @@ def infer(body,timeout):
         except (OSError,ValueError) as exc:
             _retry_after=time.monotonic()+60
             _policy=_last_denial='加速请求失败 · 后续请求由主服务接管'
+            if plan.get('whole') and plan.get('cold') and isinstance(exc,HTTPError):
+                # The whole model did not load. Let the engine split it for the next ten minutes.
+                _whole_after=time.monotonic()+600
             # A refused TCP connection cannot have delivered the request. Never
             # replay a timeout, partial stream, 500, or another unknown outcome.
             if not isinstance(getattr(exc,'reason',exc),ConnectionRefusedError):raise
@@ -549,12 +629,22 @@ def status(model=MODEL):
     return availability(installed(),model)
 
 
+def _unused():
+    """True if nobody listens on the port of the main service. To ask a closed port takes 1.5 seconds on Windows, to try to take it takes none."""
+    with socket.socket() as probe:
+        try:
+            probe.bind(('127.0.0.1',int(HOST.rsplit(':',1)[1])))
+            return True
+        except OSError:
+            return False
+
+
 def start():
     global _process
     with _lock:
         pulse.check()
         if _stopped.is_set(): raise pulse.Cancelled('服务已停止。')
-        if status() != 'offline':
+        if not _unused() and status() != 'offline':
             return
         if not EXE.is_file():
             raise ValueError('未找到便携版 Ollama，请检查 .local-ai 文件夹。')
@@ -587,6 +677,13 @@ def start():
                 return
             time.sleep(.25)
         raise ValueError('Ollama 启动失败，请检查 .local-ai/runtime.log。')
+
+
+def prepare():
+    """Start the services of the chosen mode without loading a model."""
+    start()
+    if _mode in ('auto','gpu') and accelerator_allowed():
+        _gpu_service(MODEL,True)
 
 
 @atexit.register

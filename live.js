@@ -20,7 +20,7 @@ export function connectPhone({$,dialog,api,node,button,entries,refresh,close,toa
     if(current){body.append(node('small','一次仅允许一台手机。更换设备前请先断开并撤销当前配对。'),current.box);return}
     const box=node('div','','agentForm'),list=node('details'),choices=[];
     list.append(node('summary','选择共享待办（默认不共享，最多 40 项）'));
-    for(const r of entries().filter(r=>r.kind==='task')){
+    for(const r of entries().filter(r=>r.kind==='task'&&!r.repeat)){
       const c=node('input'),label=node('label','','inline');c.type='checkbox';label.append(c,r.title);
       choices.push([r.id,c]);list.append(label);
     }

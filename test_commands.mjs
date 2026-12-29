@@ -64,6 +64,10 @@ for(const q of ['不要打开记事本','打开软件后删除文件','打开银
 for(const q of ['提醒我明天打开记事本','请打开记事本和计算器','打开计算器并最大化','帮我开个记事本吧','我想用一下计算器，帮我调出来吧']){
   assert.equal(toolRoute(q),'',q);
 }
+for(const q of ['能不能打开 Word','可不可以帮我打开计算器','记住我把专业改成了计算机','添加任务 付款给房东']){
+  assert.equal(toolRoute(q),'',q);
+}
+assert.equal(toolRoute('能不能不要打开 Word'),'blocked');
 import {parseDesktop,matches,emergency} from './desktop.js';
 assert.deepEqual(parseDesktop('打开计算器并最大化'),{type:'launch',query:'计算器',verb:'maximize'});
 assert.deepEqual(parseDesktop('打开 Discord 和 Word'),{type:'multiple',items:['Discord','Word']});

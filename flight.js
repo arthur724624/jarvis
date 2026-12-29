@@ -405,7 +405,7 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
     const pos=chart.querySelector('.flightMap')?.scrollLeft||0;
     chart.classList.remove('pending');chart.inert=false;chart.replaceChildren();
     const count=f?.records.filter(r=>r?.done).length;
-    const moved=f?.records.some((r,i)=>!r||r.title!==f.original[i].title||r.due!==f.original[i].due||r.effort!==f.original[i].effort);
+    const moved=f?.records.some((r,i)=>!r||r.repeat||r.title!==f.original[i].title||r.due!==f.original[i].due||r.effort!==f.original[i].effort);
     setStatus(f?'已发布 · '+date(f.created)+'　'+(moved?'待办有变动，图中保留原排程。请核对当前待办。':'完成状态与待办同步。'):
       d.source+'　仅试排，尚未写入待办'+(l.unestimated?' · '+l.unestimated+' 个到期点，各预留所在分钟':''),!!moved);
     const header=node('div','','flightSummary');
@@ -626,7 +626,7 @@ export function flightDeck({$,api,node,button,dialog,toast,failure,refresh}){
       const undo=btn('撤销整批待办',()=>{
         if(confirm('撤销本计划和对应的 '+f.ids.length+' 条待办？只允许撤销尚未开始且未修改的计划。'))return write('undo');
       },'danger');
-      undo.disabled=!!f.clock||f.spent.some(Boolean)||f.notes.some(Boolean)||f.records.some((r,i)=>!r||Object.entries(f.original[i]).some(([k,v])=>r[k]!==v));
+      undo.disabled=!!f.clock||f.spent.some(Boolean)||f.notes.some(Boolean)||f.records.some((r,i)=>!r||r.repeat||Object.entries(f.original[i]).some(([k,v])=>r[k]!==v));
       bar.append(undo,btn('移除计划记录',()=>{
         if(confirm('移除计划和计时记录？已创建的待办会保留。'))return write('forget');
       },'danger'));

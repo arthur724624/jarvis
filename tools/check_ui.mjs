@@ -129,6 +129,87 @@ if(process.argv.includes('--round2')){
  assert.deepEqual(errors,[]);
  await browser.close();console.log('Round2 memory cross-tab + HTTP replay PASS');process.exit(0);
 }
+{
+ // It names a file to open and memory to check, but it is a question. The model gets it without tools.
+ let body;
+ await p.route('**/chat',r=>{body=r.request().postDataJSON();return r.fulfill({body:'{"text":"Use a with block"}\n{"done":true}\n'})});
+ await send('How do I open a file and check memory usage in Python?');
+ await p.locator('#response').getByText('Use a with block').waitFor();
+ assert.equal(body.tools,false);assert.equal(body.planOnly,false);
+ await p.unroute('**/chat');
+ console.log('question answered without tools ok');
+}
+{
+ // Reminders: the form shows what was understood, keeps the repeat and never guesses.
+ let chats=0;
+ const model=r=>{chats++;return r.fulfill({body:'{"text":"chat answer"}\n{"done":true}\n'})},store=r=>r.continue();
+ await p.route('**/chat',model);await p.route('**/entries',store);
+ const row=p.locator('#tasks .entry').filter({hasText:'吃药测试'}),line=p.locator('#whenLine');
+ const opened=async()=>{await p.locator('#editor').waitFor();return [await p.innerText('#heading'),await p.inputValue('#title'),await p.inputValue('#due'),await p.inputValue('#repeat')]};
+ await send('每天早上8点提醒我吃药测试');
+ let [head,title,due,repeat]=await opened();
+ assert.deepEqual([head,title,repeat],['确认提醒','吃药测试','daily']);assert.match(due,/T08:00(:00)?$/);
+ assert.match(await line.innerText(),/^每天 上午 8:00，从 .*星期. 开始$/);
+ await p.fill('#editor input[aria-label="更正提醒时间"]','改成晚上九点半');await btn('更新预览').click();
+ await p.waitForFunction(()=>/T21:30/.test(document.querySelector('#due')?.value));
+ assert.equal(await p.inputValue('#repeat'),'daily');
+ assert.match(await line.innerText(),/^每天 晚上 9:30/);
+ await btn('保存').click();
+ await p.locator('#response').getByText(/已设置提醒 · 每天 晚上 9:30.*吃药测试/).waitFor();
+ await row.getByText(/每天 · 下次 /).waitFor();
+ assert.equal(await row.getByRole('button',{name:/^完成/}).count(),0);
+ await row.getByRole('button').first().click();await opened();
+ await p.selectOption('#repeat','weekly');assert.match(await line.innerText(),/^每周[日一二三四五六] 晚上 9:30/);
+ await btn('保存').click();
+ await row.getByText(/每周[日一二三四五六] · 下次 /).waitFor();
+ await row.getByRole('button').first().click();await opened();
+ await btn('删除').click();await row.waitFor({state:'detached'});
+ for(const [text,kept,hint] of [['每两天提醒我浇花','浇花',/只能每天或每周重复/],['两三天后提醒我续证件','续证件',/哪一天、几点/],
+     ['每天提醒我喝水','喝水',/每天几点/],['过几天提醒我交表','交表',/哪一天、几点/],['设一个明天下午三点的提醒','',/提醒你做什么/]]){
+   await send(text);
+   [head,title,due]=await opened();
+   assert.equal(title,kept,text);assert.equal(!due,!text.includes('三点'),text);
+   assert.match(await p.innerText('#editor .warn'),hint,text);assert((await p.innerText('#editor')).includes(text));
+   await close();
+ }
+ // Which reminders exist is answered from the list, without a form and without a model.
+ for(const text of ['今天还有哪些提醒','Did you remind me to call mom?']){
+   await send(text);
+   await p.locator('#response').getByText(/你有 \d+ 项待办。[\s\S]*Local test task/).waitFor();
+   assert.equal(await p.locator('#editor').count(),0,text);
+   await send('现在几点');await p.locator('#response').getByText(/\d:\d\d/).waitFor();
+ }
+ // To stop or move a reminder is not a new reminder. The answer says where to do it and changes nothing.
+ for(const text of ['取消明天的提醒','停止每天的提醒','change my alarm to 8 am']){
+   await send(text);
+   await p.locator('#response').getByText(/「任务与提醒」[\s\S]*没有改动[\s\S]*你有 \d+ 项待办。[\s\S]*Local test task/).waitFor();
+   assert.equal(await p.locator('#editor').count(),0,text);
+   await send('现在几点');await p.locator('#response').getByText(/\d:\d\d/).waitFor();
+ }
+ // The task may stand before the noun, and it may be to change something.
+ for(const [text,kept,time] of [['设一个修改简历的提醒，明天晚上10点','修改简历',/T22:00/],['set a laundry timer for 40 minutes','laundry',/T/],['明天早上7点设个闹钟','闹钟',/T07:00/]]){
+   await send(text);
+   [head,title,due]=await opened();
+   assert.deepEqual([head,title],['确认提醒',kept],text);assert.match(due,time,text);
+   await close();
+ }
+ // The words of a reminder are not a request to inspect the project.
+ await send('提醒我明天下午3点检查项目');
+ [head,title,due]=await opened();
+ assert.deepEqual([head,title],['确认提醒','检查项目']);assert.match(due,/T15:00/);
+ await close();
+ assert.equal(chats,0);
+ await p.unroute('**/chat',model);await p.unroute('**/entries',store);
+ console.log('repeating and unclear reminders ok');
+ // A sleeping card is not asked, and the page says so instead of showing an old number.
+ const asleep={cpu:3,ram:40,disk:50,gpu:null,gpuName:'RTX',vram:0,vramTotal:4096,vramFree:3962,gpuAsleep:true};
+ await p.route('**/metrics',r=>r.fulfill({json:asleep}));
+ await p.route('**/state',async r=>{const answer=await r.fetch();await r.fulfill({response:answer,json:{...await answer.json(),metrics:asleep}})});
+ await p.waitForFunction(()=>document.getElementById('gpu').textContent==='休眠');
+ assert.match(await p.locator('#vram').textContent(),/^显存 4\.0 GB$/);
+ await p.unroute('**/metrics');await p.unroute('**/state');
+ console.log('sleeping card ok');
+}
 const phone=await browser.newPage({viewport:{width:390,height:820},isMobile:true,hasTouch:true});
 phone.setDefaultTimeout(6000);phone.on('pageerror',e=>errors.push(e.message));
 {
